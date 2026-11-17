@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+use crate::config::{load_config, resolve_cache_dir, resolve_versions_dir};
 use crate::venv::VenvPackages;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -162,6 +163,43 @@ pub(super) fn plan(
         return plan;
     }
 
+    // Where this root really keeps its runtimes and downloads. A relative setting moves with the
+    // root; one that points outside it would end up shared by the old and the new install.
+    let config = match load_config(from) {
+        Ok(config) => config,
+        Err(error) => {
+            plan.blockers
+                .push(format!("cannot read the settings in the old root: {error}"));
+            return plan;
+        }
+    };
+    let versions_dir = resolve_versions_dir(from, &config);
+    let cache_dir = resolve_cache_dir(from, &config);
+    for (setting, configured, resolved) in [
+        (
+            "storage.versions_dir",
+            config.storage.versions_dir.is_some(),
+            &versions_dir,
+        ),
+        (
+            "storage.cache_dir",
+            config.storage.cache_dir.is_some(),
+            &cache_dir,
+        ),
+    ] {
+        if configured && !resolved.starts_with(from) {
+            plan.blockers.push(format!(
+                "config.toml sets {setting} to {}, outside the root. That folder is not moved, so the old and the new install would share it. Remove the setting (or move the folder inside the root) and run this again",
+                resolved.display()
+            ));
+        }
+    }
+    if !plan.blockers.is_empty() {
+        return plan;
+    }
+    let versions_name = relative_name(from, &versions_dir, "versions");
+    let cache_name = relative_name(from, &cache_dir, "cache");
+
     let classic = from.join("libexec").is_dir() || from.join(".git").is_dir();
     let skipped = |name: &str| options.skip.iter().any(|wanted| wanted.trim() == name);
     let mut runtimes_moving: Vec<String> = Vec::new();
@@ -206,21 +244,21 @@ pub(super) fn plan(
             }
         }
     }
-    if from.join("cache").is_dir() {
+    if cache_dir.is_dir() {
         if options.keep_cache {
             add(
                 &mut plan,
                 ItemKind::Cache,
-                "cache",
+                &cache_name,
                 Action::Copy,
                 "downloaded sources and metadata, so reinstalling is faster".to_string(),
             );
-            plan.bytes_needed += dir_size(&from.join("cache"));
+            plan.bytes_needed += dir_size(&cache_dir);
         } else {
             add(
                 &mut plan,
                 ItemKind::Cache,
-                "cache",
+                &cache_name,
                 Action::Leave,
                 "dropped (--no-cache); it is rebuilt on demand".to_string(),
             );
@@ -228,7 +266,6 @@ pub(super) fn plan(
     }
 
     // Runtimes.
-    let versions_dir = from.join("versions");
     let mut entries: Vec<PathBuf> = fs::read_dir(&versions_dir)
         .into_iter()
         .flatten()
@@ -247,7 +284,7 @@ pub(super) fn plan(
             add(
                 &mut plan,
                 ItemKind::Other,
-                &format!("versions/{name}"),
+                &format!("{versions_name}/{name}"),
                 Action::Leave,
                 format!(
                     "an alias to {}; recreate it with `enchi venv` if you still need it",
@@ -265,7 +302,7 @@ pub(super) fn plan(
             add(
                 &mut plan,
                 ItemKind::Other,
-                &format!("versions/{name}"),
+                &format!("{versions_name}/{name}"),
                 Action::Leave,
                 "not a runtime Enchi recognises".to_string(),
             );
@@ -304,7 +341,7 @@ pub(super) fn plan(
             add(
                 &mut plan,
                 ItemKind::Other,
-                &format!("versions/{name}/envs/{env}"),
+                &format!("{versions_name}/{name}/envs/{env}"),
                 Action::Leave,
                 "a classic pyenv-virtualenv environment, which Enchi does not manage; adopt it by copying it to venvs/<runtime>/<name> and running `enchi venv upgrade`".to_string(),
             );
@@ -396,27 +433,33 @@ pub(super) fn plan(
             "a git clone of classic pyenv (libexec, .git, ...) is not Enchi's, so it stays in the old root".to_string(),
         );
     }
-    let known = [
+    let first_component = |name: &str| name.split('/').next().unwrap_or(name).to_string();
+    let known: Vec<String> = [
         "bin",
         "shims",
         "config.toml",
         "version",
-        "versions",
         "venvs",
         "pyenv.d",
         "plugins",
-        "cache",
         "logs",
         ".migration",
         ".git",
         "libexec",
-    ];
+    ]
+    .iter()
+    .map(|name| name.to_string())
+    .chain([
+        first_component(&versions_name),
+        first_component(&cache_name),
+    ])
+    .collect();
     let mut unknown: Vec<String> = fs::read_dir(from)
         .into_iter()
         .flatten()
         .filter_map(|entry| entry.ok())
         .filter_map(|entry| entry.file_name().to_str().map(str::to_string))
-        .filter(|name| !known.contains(&name.as_str()) && !name.starts_with(".pyenv-"))
+        .filter(|name| !known.contains(name) && !name.starts_with(".pyenv-"))
         .collect();
     unknown.sort();
     if !classic && !unknown.is_empty() {
@@ -432,7 +475,7 @@ pub(super) fn plan(
             "some runtimes or venvs stay behind, so the old root is not moved aside and no compatibility link is made".to_string(),
         );
     }
-    if from.join("venvs").is_dir() || from.join("versions").is_dir() {
+    if from.join("venvs").is_dir() || versions_dir.is_dir() {
         plan.warnings.push(
             "project `.venv` folders you created yourself are not touched; one that points into the old root keeps working while the old root stays reachable".to_string(),
         );
@@ -449,6 +492,21 @@ pub(super) fn plan(
         ));
     }
     plan
+}
+
+/// `path` relative to `root` with `/` separators, or `default` when it is not under `root`.
+fn relative_name(root: &Path, path: &Path, default: &str) -> String {
+    path.strip_prefix(root)
+        .ok()
+        .map(|relative| {
+            relative
+                .components()
+                .map(|part| part.as_os_str().to_string_lossy().into_owned())
+                .collect::<Vec<_>>()
+                .join("/")
+        })
+        .filter(|name| !name.is_empty())
+        .unwrap_or_else(|| default.to_string())
 }
 
 fn add(plan: &mut MigrationPlan, kind: ItemKind, name: &str, action: Action, reason: String) {

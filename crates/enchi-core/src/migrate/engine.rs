@@ -10,6 +10,7 @@ use std::path::Path;
 
 use super::journal::{Journal, Phase, Status};
 use super::plan::{Action, ItemKind, MigrationPlan, PlanItem, PlanOptions, plan, venv_python};
+use crate::config::{load_config, resolve_versions_dir};
 use crate::venv::VenvPackages;
 
 /// The parts of a migration that touch the network or the user's shell.
@@ -183,16 +184,13 @@ fn run_item(
             Ok(String::new())
         }
         ItemKind::Runtime => {
-            if to
-                .join("versions")
-                .join(&item.name)
-                .join(".pyenv-install.json")
-                .is_file()
-            {
+            // The settings were copied first, so the new root's own config says where runtimes go.
+            let versions = resolve_versions_dir(to, &load_config(to).unwrap_or_default());
+            let target = versions.join(&item.name);
+            if target.join(".pyenv-install.json").is_file() {
                 return Ok("already installed in the new root".to_string());
             }
             // A half-built runtime from a crashed attempt must not be mistaken for a finished one.
-            let target = to.join("versions").join(&item.name);
             if target.exists() {
                 fs::remove_dir_all(&target)
                     .map_err(|error| format!("cannot clear {}: {error}", target.display()))?;

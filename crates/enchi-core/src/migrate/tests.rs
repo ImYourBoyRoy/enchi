@@ -58,7 +58,9 @@ impl Backend for Fake {
         if self.fail_runtimes.contains(name) {
             return Err("download failed".to_string());
         }
-        let dir = to.join("versions").join(name);
+        let versions =
+            crate::config::resolve_versions_dir(to, &crate::config::load_config(to).unwrap());
+        let dir = versions.join(name);
         fs::create_dir_all(dir.join("bin")).unwrap();
         fs::write(dir.join(".pyenv-install.json"), "{}").unwrap();
         Ok(())
@@ -267,6 +269,78 @@ fn a_classic_checkout_and_its_plugins_stay_in_the_old_root() {
     assert_eq!(
         find(&migration, "classic pyenv checkout").action,
         Action::Leave
+    );
+}
+
+#[test]
+fn storage_inside_the_root_moves_with_it_and_outside_the_root_is_refused() {
+    // A relative setting: the runtimes live in `runtimes/` and the cache in `dl/`, both under the root.
+    let sb = sandbox();
+    fs::rename(sb.from.join("versions"), sb.from.join("runtimes")).unwrap();
+    fs::rename(sb.from.join("cache"), sb.from.join("dl")).unwrap();
+    write(
+        &sb.from.join("config.toml"),
+        "[storage]\nversions_dir = \"runtimes\"\ncache_dir = \"dl\"\n",
+    );
+    let fake = Fake::default();
+    let migration = plan(&sb.from, &sb.to, &options().plan, &|p| fake.inspect_venv(p));
+    assert!(migration.can_start(), "{:?}", migration.blockers);
+    assert_eq!(find(&migration, "3.14.10").action, Action::Reinstall);
+    assert_eq!(find(&migration, "dl").kind, ItemKind::Cache);
+    assert_eq!(
+        find(&migration, "runtimes/3.15.2/envs/old-env").kind,
+        ItemKind::Other
+    );
+    assert!(
+        migration
+            .warnings
+            .iter()
+            .all(|w| !w.contains("runtimes") && !w.contains("dl")),
+        "the configured folders are Enchi's, not strays: {:?}",
+        migration.warnings
+    );
+
+    // It applies: the runtime lands in the new root's own `runtimes/`.
+    let mut fake = Fake::default();
+    let journal = apply(&sb.from, &sb.to, &options(), &mut fake, false, &mut |_| {}).unwrap();
+    assert_eq!(journal.phase, Phase::Complete);
+    assert!(sb.to.join("runtimes/3.14.10/.pyenv-install.json").is_file());
+    assert!(!sb.to.join("versions").exists());
+    assert!(sb.to.join("dl/packages/Python-3.15.2.tgz").is_file());
+
+    // An absolute setting outside the root cannot move.
+    let outside = tempfile::tempdir().unwrap();
+    let sb2 = sandbox();
+    write(
+        &sb2.from.join("config.toml"),
+        &format!(
+            "[storage]\nversions_dir = {:?}\n",
+            outside.path().display().to_string()
+        ),
+    );
+    let blockers = plan(&sb2.from, &sb2.to, &options().plan, &|p| {
+        fake.inspect_venv(p)
+    })
+    .blockers;
+    assert!(
+        blockers
+            .iter()
+            .any(|b| b.contains("storage.versions_dir") && b.contains("outside the root")),
+        "{blockers:?}"
+    );
+
+    // A config that does not parse is a clear refusal, not a crash.
+    let sb3 = sandbox();
+    write(&sb3.from.join("config.toml"), "settings");
+    let blockers = plan(&sb3.from, &sb3.to, &options().plan, &|p| {
+        fake.inspect_venv(p)
+    })
+    .blockers;
+    assert!(
+        blockers
+            .iter()
+            .any(|b| b.contains("cannot read the settings")),
+        "{blockers:?}"
     );
 }
 

@@ -109,7 +109,9 @@ pub fn apply(
     }
 
     if journal.phase == Phase::Rewired {
-        finish_link(from, &mut journal, running_from_old_root, progress)?;
+        // Windows cannot rename a directory that holds the running program.
+        let defer = running_from_old_root && cfg!(windows);
+        finish_link(from, &mut journal, defer, progress)?;
     }
     Ok(journal)
 }
@@ -254,11 +256,15 @@ fn write_version_file(
         .map_err(|error| format!("cannot write the new version file: {error}"))
 }
 
+/// The note left while the last step waits for a program outside the old root.
+const DEFERRED_NOTE: &str = "the program that is running lives in";
+
 /// Move the old root aside and leave a link to the new one, if that was asked for and is safe.
-fn finish_link(
+/// With `defer` the step is left for a later run (from the new root) and a note says so.
+pub(super) fn finish_link(
     from: &Path,
     journal: &mut Journal,
-    running_from_old_root: bool,
+    defer: bool,
     progress: &mut dyn FnMut(&str),
 ) -> Result<(), String> {
     if !journal.compat_link {
@@ -268,9 +274,9 @@ fn finish_link(
             .push("the old root was left where it is".to_string());
         return journal.save();
     }
-    if running_from_old_root && cfg!(windows) {
+    if defer {
         let message = format!(
-            "the program that is running lives in {}, which Windows cannot move while it runs; open a new terminal and run `enchi migrate --apply` again to finish",
+            "{DEFERRED_NOTE} {}, which Windows cannot move while it runs; open a new terminal and run `enchi migrate --apply` again to finish",
             from.display()
         );
         progress(&message);
@@ -300,6 +306,10 @@ fn finish_link(
             from.display()
         ));
     }
+    // The step that note was waiting for is done; leaving it would tell the user to run it again.
+    journal
+        .notes
+        .retain(|note| !note.starts_with(DEFERRED_NOTE));
     journal.phase = Phase::Complete;
     journal.save()
 }

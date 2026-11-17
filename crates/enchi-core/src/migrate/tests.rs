@@ -475,6 +475,41 @@ fn cleanup_removes_only_the_backup_and_only_after_the_migration_finished() {
     );
 }
 
+#[cfg(unix)]
+#[test]
+fn a_deferred_last_step_leaves_a_note_that_disappears_once_it_is_done() {
+    use super::engine::finish_link;
+    let sb = sandbox();
+    fs::create_dir_all(&sb.to).unwrap();
+    let mut journal = Journal::new(&sb.from, &sb.to, true);
+    journal.phase = Phase::Rewired;
+    let mut messages = Vec::new();
+
+    // The program lives in the old root: wait, and say so (Windows).
+    finish_link(&sb.from, &mut journal, true, &mut |m| {
+        messages.push(m.to_string())
+    })
+    .unwrap();
+    assert_eq!(journal.phase, Phase::Rewired);
+    assert_eq!(journal.notes.len(), 1);
+    assert!(journal.notes[0].contains("run `enchi migrate --apply` again"));
+    // Asking twice does not pile up notes.
+    finish_link(&sb.from, &mut journal, true, &mut |_| {}).unwrap();
+    assert_eq!(journal.notes.len(), 1);
+    assert!(sb.from.join("versions").is_dir(), "nothing moved yet");
+
+    // Run again from the new root: the step happens and the stale advice goes away.
+    finish_link(&sb.from, &mut journal, false, &mut |_| {}).unwrap();
+    assert_eq!(journal.phase, Phase::Complete);
+    assert!(journal.notes.is_empty(), "{:?}", journal.notes);
+    assert!(
+        sb.from
+            .with_file_name(".pyenv.pre-enchi")
+            .join("versions")
+            .is_dir()
+    );
+}
+
 #[test]
 fn rollback_without_a_record_says_so() {
     let sb = sandbox();

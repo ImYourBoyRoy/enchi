@@ -293,6 +293,10 @@ pub fn cmd_uninstall(ctx: &AppContext, versions: &[String], force: bool) -> Comm
                 ));
                 dependency_failure = true;
             } else {
+                crate::fs_util::prune_empty_parents(
+                    path,
+                    &crate::venv_paths::managed_venvs_root(ctx),
+                );
                 stdout.push(format!("enchi: removed dependent managed venv {spec}"));
             }
         }

@@ -9,7 +9,7 @@ use std::process::{Command, Output};
 use crate::command::CommandReport;
 use crate::context::AppContext;
 use crate::error::PyenvError;
-use crate::fs_util::{remove_dir_all_with_retry, rename_with_retry};
+use crate::fs_util::{prune_empty_parents, remove_dir_all_with_retry, rename_with_retry};
 use crate::venv_paths::{managed_venv_dir, managed_venv_spec, managed_venvs_root};
 use crate::version::{cmd_global, cmd_local, installed_version_dir};
 
@@ -298,10 +298,13 @@ pub fn cmd_venv_delete(ctx: &AppContext, spec: &str, force: bool) -> CommandRepo
     }
 
     match fs::remove_dir_all(&info.path) {
-        Ok(_) => CommandReport::success(vec![
-            format!("Removed managed venv {}", info.spec),
-            "Hint: update any `.python-version` files that pointed at this venv.".to_string(),
-        ]),
+        Ok(_) => {
+            prune_empty_parents(&info.path, &managed_venvs_root(ctx));
+            CommandReport::success(vec![
+                format!("Removed managed venv {}", info.spec),
+                "Hint: update any `.python-version` files that pointed at this venv.".to_string(),
+            ])
+        }
         Err(error) => CommandReport::failure(
             vec![format!(
                 "enchi: failed to remove managed venv {}: {error}",
@@ -457,12 +460,15 @@ fn create_managed_venv(
         ));
     }
 
+    // Output is captured, never inherited: this also runs inside hosts whose stdout is a protocol
+    // channel (the MCP server) or a JSON document (`enchi migrate --json`).
     let status = Command::new(&interpreter_path)
         .headless()
         .arg("-m")
         .arg("venv")
         .arg(&venv_path)
-        .status()
+        .output()
+        .map(|output| output.status)
         .map_err(|error| {
             PyenvError::Io(format!(
                 "enchi: failed to run '{}' -m venv {}: {error}",
@@ -487,7 +493,8 @@ fn create_managed_venv(
         let pip_upgrade = Command::new(python_path)
             .headless()
             .args(["-m", "pip", "install", "-U", "pip"])
-            .status();
+            .output()
+            .map(|output| output.status);
         match pip_upgrade {
             Ok(status) if status.success() => {
                 progress_steps.push("pip: pip upgraded successfully".to_string());
@@ -830,10 +837,13 @@ fn venv_upgrade_impl(
     let mut warnings = Vec::new();
     stdout.push("  - cleanup: removing old virtual environment...".to_string());
     match remove_dir_all_with_retry(&info.path) {
-        Ok(()) => stdout.push(format!(
-            "    - removed old managed venv at {}",
-            info.path.display()
-        )),
+        Ok(()) => {
+            prune_empty_parents(&info.path, &managed_venvs_root(ctx));
+            stdout.push(format!(
+                "    - removed old managed venv at {}",
+                info.path.display()
+            ))
+        }
         Err(error) => {
             warnings.push(format!(
                 "the old venv at {} could not be fully removed ({error}); close anything using it (editors, shells, language servers) and run `enchi venv delete {} --force`",
@@ -871,6 +881,158 @@ fn venv_upgrade_impl(
     CommandReport::success(stdout)
 }
 
+/// What a managed venv holds, as far as moving it to another root is concerned.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct VenvPackages {
+    /// Installed distributions, not counting pip, setuptools and wheel.
+    pub count: usize,
+    /// Packages that a rebuild from `pip freeze` cannot reproduce faithfully, with the reason:
+    /// builds with a local version label (`torch+cu126`, installed from another index), VCS and URL
+    /// installs, and editable installs.
+    pub unreproducible: Vec<String>,
+}
+
+/// Read the packages of the venv at `python_path` and flag the ones a rebuild cannot reproduce.
+pub fn inspect_venv_packages(python_path: &Path) -> Result<VenvPackages, String> {
+    let snapshot = snapshot_packages(Some(python_path))?;
+    Ok(VenvPackages {
+        count: snapshot.package_count,
+        unreproducible: unreproducible_requirements(&snapshot.exact_requirements),
+    })
+}
+
+fn unreproducible_requirements(requirements: &[String]) -> Vec<String> {
+    let mut flagged = Vec::new();
+    for line in requirements {
+        let line = line.trim();
+        if line.starts_with("-e ") || line.starts_with("--editable") {
+            flagged.push(format!("{line} (editable install)"));
+        } else if line.contains(" @ ") || line.contains("://") || line.starts_with("git+") {
+            flagged.push(format!("{line} (installed from a URL or VCS)"));
+        } else if let Some((name, version)) = line.split_once("==")
+            && let Some((_, label)) = version.split_once('+')
+            && !label.is_empty()
+        {
+            flagged.push(format!(
+                "{name}=={version} (local build +{label}, installed from another index; the default index would substitute a different build)"
+            ));
+        }
+    }
+    flagged
+}
+
+/// How a rebuilt venv was restored.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RebuildMode {
+    /// Every package at its exact version.
+    Exact,
+    /// Exact versions were not available; ordinary pins were retried as lower bounds.
+    Compatible,
+}
+
+/// The result of [`rebuild_venv_in_root`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct VenvRebuild {
+    pub packages: usize,
+    pub mode: RebuildMode,
+    pub path: std::path::PathBuf,
+}
+
+/// Rebuild the venv whose interpreter is `source_python` as `<runtime>/envs/<name>` under the
+/// root of `dest`, from a snapshot of its packages. The source is only read. The new venv is built
+/// at its final path (a venv bakes its own path into scripts, so it cannot be renamed into place),
+/// must pass `pip check`, and is removed again if anything fails.
+///
+/// A venv that holds packages a rebuild cannot reproduce is refused (see
+/// [`inspect_venv_packages`]): restoring `torch==2.14.1+cu126` from the default index would
+/// quietly install a different build.
+pub fn rebuild_venv_in_root(
+    source_python: &Path,
+    runtime: &str,
+    name: &str,
+    dest: &AppContext,
+) -> Result<VenvRebuild, String> {
+    let snapshot = snapshot_packages(Some(source_python))?;
+    let flagged = unreproducible_requirements(&snapshot.exact_requirements);
+    if !flagged.is_empty() {
+        return Err(format!(
+            "cannot be rebuilt faithfully: {}",
+            flagged.join("; ")
+        ));
+    }
+
+    let runtime_version =
+        resolve_installed_runtime_version(dest, runtime).map_err(|error| error.to_string())?;
+    let destination = managed_venv_dir(dest, &runtime_version, name);
+    if destination.exists() {
+        remove_dir_all_with_retry(&destination).map_err(|error| {
+            format!(
+                "cannot clear a previous attempt at {}: {error}",
+                destination.display()
+            )
+        })?;
+    }
+
+    let build = |dest: &AppContext| -> Result<super::types::ManagedVenvInfo, String> {
+        let (info, _, _) = create_managed_venv(dest, &runtime_version, name, false, false, false)
+            .map_err(|error| error.to_string())?;
+        Ok(info)
+    };
+    let fail = |reason: String| -> Result<VenvRebuild, String> {
+        let _ = remove_dir_all_with_retry(&destination);
+        prune_empty_parents(&destination, &managed_venvs_root(dest));
+        Err(reason)
+    };
+
+    let mut info = match build(dest) {
+        Ok(info) => info,
+        Err(error) => return fail(error),
+    };
+    let mut python = match info.python_path.clone().filter(|path| path.exists()) {
+        Some(path) => path,
+        None => return fail("the new environment has no usable interpreter".to_string()),
+    };
+
+    let mut mode = RebuildMode::Exact;
+    if let Err(exact_error) =
+        restore_packages_and_verify(&python, &info.path, &snapshot.exact_requirements, false)
+    {
+        if snapshot.package_count == 0 {
+            return fail(format!(
+                "verification failed for the fresh environment: {exact_error}"
+            ));
+        }
+        if let Err(error) = remove_dir_all_with_retry(&info.path) {
+            return fail(format!("could not reset the staging environment: {error}"));
+        }
+        info = match build(dest) {
+            Ok(info) => info,
+            Err(error) => return fail(error),
+        };
+        python = match info.python_path.clone().filter(|path| path.exists()) {
+            Some(path) => path,
+            None => return fail("the new environment has no usable interpreter".to_string()),
+        };
+        if let Err(error) = restore_packages_and_verify(
+            &python,
+            &info.path,
+            &snapshot.compatible_requirements,
+            true,
+        ) {
+            return fail(format!(
+                "exact restore failed ({exact_error}) and so did the lower-bound retry ({error})"
+            ));
+        }
+        mode = RebuildMode::Compatible;
+    }
+
+    Ok(VenvRebuild {
+        packages: snapshot.package_count,
+        mode,
+        path: info.path,
+    })
+}
+
 /// Roll back a failed upgrade: drop the partially built target and restore any replaced target.
 /// The source venv is never touched before this point, so it is always left unchanged.
 pub(super) fn abort_upgrade(
@@ -882,13 +1044,19 @@ pub(super) fn abort_upgrade(
     if let Some(reason) = reason {
         stdout.push(reason);
     }
-    if destination.exists()
-        && let Err(error) = remove_dir_all_with_retry(destination)
-    {
-        stdout.push(format!(
-            "enchi: could not remove the partially built environment at {}: {error}",
-            destination.display()
-        ));
+    if destination.exists() {
+        match remove_dir_all_with_retry(destination) {
+            // `venvs/<runtime>/<name>`: drop the runtime folder too if this was its only venv.
+            Ok(()) => {
+                if let Some(venvs_root) = destination.parent().and_then(Path::parent) {
+                    prune_empty_parents(destination, venvs_root);
+                }
+            }
+            Err(error) => stdout.push(format!(
+                "enchi: could not remove the partially built environment at {}: {error}",
+                destination.display()
+            )),
+        }
     }
     if let Some(backup) = backup {
         if destination.exists() {

@@ -37,6 +37,23 @@ pub(crate) fn remove_dir_all_with_retry(path: &Path) -> io::Result<()> {
     })
 }
 
+/// Remove the directories above `path` that a removal left empty, up to but not including `stop`.
+///
+/// Removing `venvs/3.14.10/envs/api` leaves `venvs/3.14.10` behind once it was the last venv of
+/// that runtime. Anything that is not empty (or cannot be removed) simply ends the walk.
+pub(crate) fn prune_empty_parents(path: &Path, stop: &Path) {
+    let mut current = path.parent();
+    while let Some(dir) = current {
+        if dir == stop || !dir.starts_with(stop) {
+            break;
+        }
+        if fs::remove_dir(dir).is_err() {
+            break;
+        }
+        current = dir.parent();
+    }
+}
+
 /// Remove a single file; a missing file counts as success.
 pub(crate) fn remove_file_with_retry(path: &Path) -> io::Result<()> {
     retry_io(|| match fs::remove_file(path) {
@@ -124,5 +141,37 @@ mod tests {
     #[test]
     fn current_process_exists() {
         assert!(process_exists(std::process::id()));
+    }
+
+    #[test]
+    fn pruning_removes_emptied_parents_up_to_the_stop_directory_only() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("venvs");
+        let kept = root.join("3.14.10").join("keep");
+        let gone = root.join("3.15.2").join("only");
+        fs::create_dir_all(&kept).unwrap();
+        fs::create_dir_all(&gone).unwrap();
+        fs::remove_dir_all(&gone).unwrap();
+
+        prune_empty_parents(&gone, &root);
+        assert!(
+            !root.join("3.15.2").exists(),
+            "the runtime folder had no other venv"
+        );
+        assert!(root.exists(), "the stop directory itself is never removed");
+
+        // A runtime folder that still holds another venv stays.
+        let also = root.join("3.14.10").join("other");
+        fs::create_dir_all(&also).unwrap();
+        fs::remove_dir_all(&also).unwrap();
+        prune_empty_parents(&also, &root);
+        assert!(root.join("3.14.10").join("keep").is_dir());
+
+        // A path that is not under the stop directory is left alone.
+        let outside = temp.path().join("elsewhere").join("x");
+        fs::create_dir_all(&outside).unwrap();
+        fs::remove_dir_all(&outside).unwrap();
+        prune_empty_parents(&outside, &root);
+        assert!(temp.path().join("elsewhere").is_dir());
     }
 }

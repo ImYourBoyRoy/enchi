@@ -57,6 +57,7 @@ MAINTENANCE:
   self-update        Check for or install the latest published Enchi release
   self-uninstall     Uninstall Enchi from your system
   agent-skills       Install the Enchi skill for coding assistants
+  migrate            Move your pyenv root to ~/.enchi (shows a plan first)
 
 SUPPORT:
   help               Display help for a command
@@ -77,6 +78,7 @@ SUPPORT:
 - `enchi install --list` — List all installable Python versions, including explicitly labeled alpha, beta, and release-candidate builds.
 - `enchi install <version>` — Download and install a specific Python version.
 - `enchi upgrade [--check] [--no-venvs] [--no-repin] [--remove-old] [--json] [versions-or-lines...]` — Move installed CPython runtimes to the newest patch of the same `major.minor` line (for example `3.14.1` to `3.14.10`). Installs the new patch, migrates the managed venvs that used the old one (same `pip check`-gated path as `venv upgrade`), and rewrites matching global/local version-file lines. It never crosses a minor line (use `venv upgrade` for 3.14 to 3.15), skips PyPy, free-threaded and pre-release installs, and keeps the old runtime unless `--remove-old` is given and nothing depends on it. `--check` (alias `--dry-run`) only reports. Project `.venv` directories and `.python-version` files in other folders are not touched.
+- `enchi migrate [--to <dir>] [--apply] [--rollback] [--cleanup] [--no-compat-link] [--no-cache] [--skip <name>] [--json]` — Move an existing root (`~/.pyenv`) to a new one (default `~/.enchi`). Prints the plan unless `--apply` is given: runtimes are reinstalled, managed venvs rebuilt from a package snapshot and verified with `pip check`, settings and the cache copied, and the shell profile and shims rewired last. The old root is kept as `<root>.pre-enchi` and the old path becomes a link to the new root. Anything that cannot be reproduced is left behind and reported. Progress is journaled so an interrupted run resumes; `--rollback` undoes it and `--cleanup` removes the backup. See docs/MIGRATING.md.
 - `enchi uninstall <version>` — Remove an installed version.
 
 ### Introspection

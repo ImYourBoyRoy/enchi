@@ -19,11 +19,28 @@ Update the way you always did. You end up with `enchi` and keep working.
 
 - **Script, Windows setup, or portable installs:** run `pyenv self-update` (or re-run `install.sh` / `install.ps1`). The old binary downloads the release asset it has always used, `pyenv-native-<platform>-<arch>`, and runs the `pyenv` binary inside it. Every release therefore also publishes those legacy archives: same contents as the `enchi-<platform>-<arch>` archives plus a `pyenv` copy of the CLI. The upgrade installs `enchi`, `enchi-mcp` (and `enchi-gui` where it ships) and keeps `pyenv` / `pyenv-mcp` / `pyenv-gui` as aliases in the install's `bin/` directory.
 - **Package managers:** the package is now called `enchi` and replaces `pyenv-native` (see the table below), so the normal upgrade command swaps one for the other.
-- **Your root stays where it is.** An existing `~/.pyenv` (Windows `%USERPROFILE%\.pyenv`) keeps being used: installed Pythons, managed venvs, shims, and config are untouched, and nothing is moved automatically. A later, opt-in `enchi migrate` that moves an existing root to `~/.enchi` is **planned** and does not exist yet. You never have to move it; only fresh installs default to `~/.enchi`.
+- **Your root stays where it is.** An existing `~/.pyenv` (Windows `%USERPROFILE%\.pyenv`) keeps being used: installed Pythons, managed venvs, shims, and config are untouched, and nothing is moved automatically. You never have to move it; only fresh installs default to `~/.enchi`. If you want the move, `enchi migrate` does it (see below).
 - **Environment variables.** Set `ENCHI_ROOT` to choose a root. `PYENV_ROOT` is still accepted as a fallback (classic-pyenv compatibility). `PYENV_VERSION`, `PYENV_SHELL`, `PYENV_DIR`, `PYENV_LANG`, and the other `PYENV_*` variables keep their names. Set `ENCHI_RELEASE_BASE_URL` for mirrors and offline tests; `PYENV_NATIVE_RELEASE_BASE_URL` still works.
 - **MCP configs** that launch `pyenv-mcp` keep working. To move to the new name, run `enchi-mcp print-config` and replace the old entry (the server is called `enchi`). The tools are the same.
 - **Agent skills:** run `enchi agent-skills --agent all`. The skill is now named `enchi`; the Claude Code plugin is `enchi@enchi-skills` (`/plugin install enchi@enchi-skills`).
 - **Scripts and CI** that call `pyenv ...` keep working through the alias. Prefer `enchi ...` in new code.
+
+## Moving an existing root to `~/.enchi` (`enchi migrate`)
+
+Optional and never automatic. It prints a plan first and changes nothing until you add `--apply`:
+
+```text
+enchi migrate                 # the plan: what is reinstalled, rebuilt, copied or left behind, and why
+enchi migrate --apply         # do it
+enchi migrate --rollback      # undo it: restore the old root and point the shell back at it
+enchi migrate --cleanup       # delete the backup of the old root once you are happy
+```
+
+- **Runtimes are installed again** in the new root (a source build bakes its install path into itself, so it cannot be moved). **Managed venvs are rebuilt** from a snapshot of their packages and must pass `pip check` before they count; a venv's scripts hold absolute paths, so it cannot be moved either. `config.toml` and the download cache are copied (`--no-cache` skips the cache). The shell profile and shims are pointed at the new root last.
+- **Nothing is deleted.** The old root is moved to `<root>.pre-enchi` and the old path becomes a link (a junction on Windows) to the new root, so scripts, editors and services that hard-code `~/.pyenv/...` keep working. `--no-compat-link` leaves the old root where it is instead.
+- **What it will not do for you:** a venv holding something a rebuild cannot reproduce (a CUDA build of PyTorch from another index, an editable or VCS install), a classic pyenv checkout, classic `pyenv-virtualenv` environments and aliases are left in the old root and reported, and then the old root is **not** moved aside. `--skip <runtime or venv>` leaves things behind on purpose.
+- **Safe to interrupt.** Progress is journaled in the new root, so running `enchi migrate --apply` again resumes. If any item fails, the old root and your shell profile are untouched. On Windows, if the running program lives in the old root, the last step (moving it aside) is finished by running `enchi migrate --apply` once more from the new location.
+- Running shells and processes keep the old paths until restarted. Project `.venv` folders you made yourself are not touched.
 
 ## If you came from classic (bash) pyenv
 

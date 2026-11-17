@@ -17,6 +17,7 @@ mod install;
 mod installer;
 mod manage;
 mod meta;
+mod migrate;
 mod path_safety;
 mod pip;
 mod plugin;
@@ -84,6 +85,10 @@ pub use manage::{VersionsCommandOptions, cmd_prefix, cmd_uninstall, cmd_versions
 pub use meta::{
     EnvironmentStatus, ManagedVenvSummary, build_environment_status, cmd_commands, cmd_completions,
     cmd_help, cmd_prompt, cmd_shims, cmd_status,
+};
+pub use migrate::{
+    ApplyOptions as MigrateApplyOptions, MigrateOptions, MigrationPlan, cmd_migrate,
+    default_new_root,
 };
 pub use pip::{
     BulkScope, BulkSummary, BulkUpdateOptions, BulkUpdateReport, DependencyConflict, HeldPackage,

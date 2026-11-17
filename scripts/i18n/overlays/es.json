@@ -515,6 +515,7 @@
   "cli-self-install-about": "Instalar o reparar Enchi desde un paquete de versión",
   "cli-self-uninstall-about": "Desinstalar Enchi del sistema",
   "cli-agent-skills-about": "Instalar la skill de Enchi para asistentes de programación",
+  "cli-migrate-about": "Migrar tu raíz de pyenv a ~/.enchi (muestra primero un plan)",
   "cli-status-about": "Mostrar el estado completo del entorno (versiones, orígenes, venvs)",
   "cli-venv-create-about": "Crear un entorno virtual gestionado bajo un runtime concreto",
   "cli-venv-delete-about": "Eliminar un entorno virtual gestionado",

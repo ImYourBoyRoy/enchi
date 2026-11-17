@@ -10,12 +10,12 @@ use std::process::ExitCode;
 use clap::{CommandFactory, FromArgMatches};
 use enchi_core::{
     AgentSkillsOptions, AppContext, BulkScope, BulkUpdateOptions, CommandReport, DoctorFix,
-    InstallCommandOptions, PowerShell7Mode, Scope as AgentScope, SelfInstallOptions,
-    SelfUninstallOptions, SelfUpdateOptions, ShellKind, UpgradeOptions, VenvUseScope,
-    VersionsCommandOptions, apply_doctor_fixes, cmd_activate, cmd_agent_skills, cmd_available,
-    cmd_commands, cmd_completions, cmd_config_get, cmd_config_path, cmd_config_set,
+    InstallCommandOptions, MigrateOptions, PowerShell7Mode, Scope as AgentScope,
+    SelfInstallOptions, SelfUninstallOptions, SelfUpdateOptions, ShellKind, UpgradeOptions,
+    VenvUseScope, VersionsCommandOptions, apply_doctor_fixes, cmd_activate, cmd_agent_skills,
+    cmd_available, cmd_commands, cmd_completions, cmd_config_get, cmd_config_path, cmd_config_set,
     cmd_config_show, cmd_deactivate, cmd_doctor, cmd_environment, cmd_exec, cmd_external,
-    cmd_global, cmd_help, cmd_hooks, cmd_init, cmd_install, cmd_latest, cmd_local,
+    cmd_global, cmd_help, cmd_hooks, cmd_init, cmd_install, cmd_latest, cmd_local, cmd_migrate,
     cmd_pip_analyze_imports, cmd_pip_check, cmd_pip_install, cmd_pip_list, cmd_pip_outdated,
     cmd_pip_precheck_requirements, cmd_pip_update, cmd_pip_update_all, cmd_prefix, cmd_preflight,
     cmd_prompt, cmd_rehash, cmd_root, cmd_self_uninstall_with, cmd_self_update, cmd_sh_activate,
@@ -194,6 +194,7 @@ fn localized_help_template() -> String {
                 ("self-update", "cli-self-update-about"),
                 ("self-uninstall", "cli-self-uninstall-about"),
                 ("agent-skills", "cli-agent-skills-about"),
+                ("migrate", "cli-migrate-about"),
             ],
         ),
         help_section(
@@ -570,6 +571,29 @@ fn run_command(ctx: &mut AppContext, command: Commands) -> CommandReport {
             repo_url,
             ..
         } => dispatch_agent_skills(&agent, &scope, repo_url),
+        Commands::Migrate {
+            to,
+            apply,
+            rollback,
+            cleanup,
+            no_compat_link,
+            no_cache,
+            skip,
+            json,
+        } => cmd_migrate(
+            ctx,
+            &MigrateOptions {
+                to,
+                apply,
+                rollback,
+                cleanup,
+                no_compat_link,
+                no_cache,
+                skip,
+                json,
+            },
+            &mut |line| eprintln!("{line}"),
+        ),
         Commands::Update {
             check,
             yes,

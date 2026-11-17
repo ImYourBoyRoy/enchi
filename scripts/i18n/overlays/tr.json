@@ -511,6 +511,7 @@
   "cli-self-install-about": "Enchi’yi bir sürüm paketinden kur veya onar",
   "cli-self-uninstall-about": "Enchi’yi sistemden kaldır",
   "cli-agent-skills-about": "Kodlama asistanları için Enchi becerisini kur",
+  "cli-migrate-about": "pyenv kökünü ~/.enchi konumuna taşı (önce bir plan gösterir)",
   "cli-status-about": "Kapsamlı ortam durumunu göster (sürümler, kaynaklar, venv’ler)",
   "cli-venv-create-about": "Belirli bir çalışma zamanı altında yönetilen sanal ortam oluştur",
   "cli-venv-delete-about": "Yönetilen sanal ortamı kaldır",

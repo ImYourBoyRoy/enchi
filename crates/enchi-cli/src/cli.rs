@@ -65,6 +65,7 @@ MAINTENANCE:
   self-update        Check for or install the latest published Enchi release
   self-uninstall     Uninstall Enchi from your system
   agent-skills       Install the Enchi skill for coding assistants
+  migrate            Move your pyenv root to ~/.enchi (shows a plan first)
 
 SUPPORT:
   help               Display help for a command
@@ -610,6 +611,47 @@ pub(crate) enum Commands {
         )]
         repo_url: Option<String>,
         #[arg(long = "json", help = "Output the result as JSON")]
+        json: bool,
+    },
+
+    #[command(
+        about = "Move your pyenv root to ~/.enchi (shows a plan first)",
+        long_about = "Moves an existing root such as ~/.pyenv to a new one (default ~/.enchi). Without --apply it only prints the plan: what is reinstalled, rebuilt, copied or left behind, and why. With --apply, runtimes are installed again in the new root, managed venvs are rebuilt from a snapshot of their packages and checked with `pip check`, settings and the download cache are copied, and the shell profile and shims are pointed at the new root last. Nothing in the old root is deleted: it is moved to <root>.pre-enchi and the old path becomes a link to the new root, so scripts and editors that hard-code it keep working. A venv that cannot be reproduced (for example one holding a CUDA build of torch from another index) is left behind and reported, and then the old root is not moved. Progress is journaled in the new root, so an interrupted run resumes when you run it again. --rollback undoes it; --cleanup removes the backup once you are happy."
+    )]
+    Migrate {
+        #[arg(long = "to", value_name = "DIR", help = "New root (default: ~/.enchi)")]
+        to: Option<PathBuf>,
+        #[arg(long = "apply", help = "Do it; without this only the plan is shown")]
+        apply: bool,
+        #[arg(
+            long = "rollback",
+            conflicts_with_all = ["apply", "cleanup"],
+            help = "Undo a migration: restore the old root and point the shell back at it"
+        )]
+        rollback: bool,
+        #[arg(
+            long = "cleanup",
+            conflicts_with_all = ["apply", "rollback"],
+            help = "Remove the backup of the old root after a finished migration"
+        )]
+        cleanup: bool,
+        #[arg(
+            long = "no-compat-link",
+            help = "Leave the old root where it is instead of moving it aside and linking it to the new root"
+        )]
+        no_compat_link: bool,
+        #[arg(
+            long = "no-cache",
+            help = "Do not copy the download cache (it is rebuilt on demand)"
+        )]
+        no_cache: bool,
+        #[arg(
+            long = "skip",
+            value_name = "NAME",
+            help = "Leave a runtime or venv in the old root (for example 3.14.10 or 3.14.10/envs/api); repeatable"
+        )]
+        skip: Vec<String>,
+        #[arg(long = "json", help = "Output the plan or result as JSON")]
         json: bool,
     },
 

@@ -511,6 +511,7 @@
   "cli-self-install-about": "रिलीज़ बंडल से Enchi इंस्टॉल या रिपेयर करें",
   "cli-self-uninstall-about": "सिस्टम से Enchi अनइंस्टॉल करें",
   "cli-agent-skills-about": "कोडिंग असिस्टेंट के लिए Enchi स्किल इंस्टॉल करें",
+  "cli-migrate-about": "pyenv रूट को ~/.enchi में ले जाएँ (पहले योजना दिखाता है)",
   "cli-status-about": "व्यापक वातावरण स्थिति दिखाएँ (संस्करण, स्रोत, venv)",
   "cli-venv-create-about": "किसी विशिष्ट रनटाइम के अंतर्गत प्रबंधित आभासी वातावरण बनाएँ",
   "cli-venv-delete-about": "प्रबंधित आभासी वातावरण हटाएँ",

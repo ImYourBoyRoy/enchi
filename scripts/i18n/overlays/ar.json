@@ -511,6 +511,7 @@
   "cli-self-install-about": "تثبيت Enchi أو إصلاحه من حزمة إصدار",
   "cli-self-uninstall-about": "إلغاء تثبيت Enchi من النظام",
   "cli-agent-skills-about": "تثبيت مهارة Enchi لمساعدي البرمجة",
+  "cli-migrate-about": "نقل جذر pyenv إلى ~/.enchi (يعرض خطة أولاً)",
   "cli-status-about": "عرض حالة البيئة الشاملة (الإصدارات والمصادر وvenv)",
   "cli-venv-create-about": "إنشاء بيئة افتراضية مُدارة تحت وقت تشغيل محدد",
   "cli-venv-delete-about": "إزالة بيئة افتراضية مُدارة",

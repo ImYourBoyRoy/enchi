@@ -511,6 +511,7 @@
   "cli-self-install-about": "نصب یا تعمیر Enchi از بستهٔ انتشار",
   "cli-self-uninstall-about": "حذف نصب Enchi از سیستم",
   "cli-agent-skills-about": "نصب مهارت Enchi برای دستیارهای برنامه‌نویسی",
+  "cli-migrate-about": "انتقال ریشهٔ pyenv به ~/.enchi (ابتدا یک برنامه نشان می‌دهد)",
   "cli-status-about": "نمایش وضعیت جامع محیط (نسخه‌ها، مبدأها، venvها)",
   "cli-venv-create-about": "ایجاد یک محیط مجازی مدیریت‌شده زیر یک ران‌تایم مشخص",
   "cli-venv-delete-about": "حذف یک محیط مجازی مدیریت‌شده",

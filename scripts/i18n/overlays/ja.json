@@ -516,6 +516,7 @@
   "cli-self-install-about": "リリースバンドルから Enchi をインストールまたは修復する",
   "cli-self-uninstall-about": "システムから Enchi をアンインストールする",
   "cli-agent-skills-about": "コーディングアシスタント向けに Enchi のスキルをインストールする",
+  "cli-migrate-about": "pyenv のルートを ~/.enchi に移行する（最初に計画を表示）",
   "cli-status-about": "包括的な環境ステータス（バージョン、由来、venv）を表示する",
   "cli-venv-create-about": "指定ランタイムの下に管理対象の仮想環境を作成する",
   "cli-venv-delete-about": "管理対象の仮想環境を削除する",

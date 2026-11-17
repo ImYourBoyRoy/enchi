@@ -155,6 +155,14 @@ package sets, and a failed bulk update can be undone with one command.
 
 ## Phase 6b — Root migration (`~/.pyenv` → `~/.enchi`)
 
+**Status: built (0.9.0).** `enchi migrate` plans by default and applies with `--apply`, journals every step
+in the new root so an interrupted run resumes, rebuilds venvs with the `venv upgrade` restore logic,
+refuses to rebuild what it cannot reproduce faithfully (local-label builds such as `torch+cu126`, URL/VCS
+and editable installs), leaves the old root in place when anything stays behind, and offers `--rollback`
+and `--cleanup`. Verified on Linux with a real source-built runtime and a real venv. Not done: snapshots
+as the safety net (Phase 6), the uv backend, prebuilt installs (Phase 2); runtimes are always reinstalled
+with the default provider. The spec below is the original design.
+
 Opt-in, never automatic. The bridge release (Phase 1) moves nothing: existing installs keep their
 root and Enchi records where it is. This phase adds a proper way to move, built on snapshots
 (Phase 6), prebuilt installs (Phase 2) and the uv backend (Phase 3), which is why it comes after them.

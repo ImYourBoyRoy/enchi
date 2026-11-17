@@ -38,6 +38,7 @@ cli-version-file-read-about = .python-version 파일 내용을 읽습니다
 cli-self-install-about = 릴리스 번들에서 Enchi를 설치하거나 복구합니다
 cli-self-uninstall-about = 시스템에서 Enchi를 제거합니다
 cli-agent-skills-about = 코딩 어시스턴트용 Enchi 스킬을 설치합니다
+cli-migrate-about = pyenv 루트를 ~/.enchi로 이전합니다(먼저 계획을 보여 줍니다)
 cli-help-about = 명령 도움말을 표시합니다
 cli-commands-about = 사용 가능한 모든 enchi 명령을 나열합니다
 cli-hooks-about = 지정한 명령의 실행 가능한 훅을 나열합니다

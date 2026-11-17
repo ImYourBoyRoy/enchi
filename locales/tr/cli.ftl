@@ -38,6 +38,7 @@ cli-version-file-read-about = Bir .python-version dosyasının içeriğini oku
 cli-self-install-about = Enchi’yi bir sürüm paketinden kur veya onar
 cli-self-uninstall-about = Enchi’yi sistemden kaldır
 cli-agent-skills-about = Kodlama asistanları için Enchi becerisini kur
+cli-migrate-about = pyenv kökünü ~/.enchi konumuna taşı (önce bir plan gösterir)
 cli-help-about = Bir komutun yardımını göster
 cli-commands-about = Kullanılabilir tüm enchi komutlarını listele
 cli-hooks-about = Verilen komutun çalıştırılabilir kancalarını listele

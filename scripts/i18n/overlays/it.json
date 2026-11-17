@@ -511,6 +511,7 @@
   "cli-self-install-about": "Installare o riparare Enchi da un bundle di rilascio",
   "cli-self-uninstall-about": "Disinstallare Enchi dal sistema",
   "cli-agent-skills-about": "Installare la skill Enchi per gli assistenti di programmazione",
+  "cli-migrate-about": "Migrare la radice di pyenv in ~/.enchi (mostra prima un piano)",
   "cli-status-about": "Mostrare lo stato completo dell’ambiente (versioni, origini, venv)",
   "cli-venv-create-about": "Creare un ambiente virtuale gestito sotto un runtime specifico",
   "cli-venv-delete-about": "Rimuovere un ambiente virtuale gestito",

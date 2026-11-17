@@ -1,0 +1,490 @@
+// ./crates/enchi-core/src/migrate/tests.rs
+//! Migration behaviour with a fake backend: planning, order of steps, failures that leave the old
+//! root alone, resuming, the link swap, rollback and cleanup.
+
+use std::collections::BTreeSet;
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use tempfile::TempDir;
+
+#[cfg(unix)]
+use super::engine::cleanup;
+use super::engine::{ApplyOptions, Backend, apply, rollback};
+use super::journal::{Journal, Phase, Status};
+use super::plan::{Action, ItemKind, PlanOptions, human_bytes, plan};
+use crate::venv::VenvPackages;
+
+#[derive(Default)]
+struct Fake {
+    calls: Vec<String>,
+    fail_runtimes: BTreeSet<String>,
+    unreproducible: BTreeSet<String>,
+}
+
+impl Backend for Fake {
+    fn inspect_venv(&self, python: &Path) -> Result<VenvPackages, String> {
+        let name = python
+            .parent()
+            .and_then(Path::parent)
+            .and_then(Path::file_name)
+            .unwrap()
+            .to_string_lossy()
+            .to_string();
+        Ok(VenvPackages {
+            count: 3,
+            unreproducible: if self.unreproducible.contains(&name) {
+                vec!["torch==2.14.1+cu126 (local build +cu126)".to_string()]
+            } else {
+                Vec::new()
+            },
+        })
+    }
+
+    fn install_enchi(&mut self, to: &Path, _: &mut dyn FnMut(&str)) -> Result<(), String> {
+        self.calls.push("install_enchi".into());
+        fs::create_dir_all(to.join("bin")).unwrap();
+        fs::write(to.join("bin").join("enchi"), "binary").unwrap();
+        Ok(())
+    }
+
+    fn install_runtime(
+        &mut self,
+        to: &Path,
+        name: &str,
+        _: &mut dyn FnMut(&str),
+    ) -> Result<(), String> {
+        self.calls.push(format!("install_runtime {name}"));
+        if self.fail_runtimes.contains(name) {
+            return Err("download failed".to_string());
+        }
+        let dir = to.join("versions").join(name);
+        fs::create_dir_all(dir.join("bin")).unwrap();
+        fs::write(dir.join(".pyenv-install.json"), "{}").unwrap();
+        Ok(())
+    }
+
+    fn rebuild_venv(
+        &mut self,
+        _python: &Path,
+        to: &Path,
+        runtime: &str,
+        name: &str,
+        _: &mut dyn FnMut(&str),
+    ) -> Result<String, String> {
+        self.calls
+            .push(format!("rebuild_venv {runtime}/envs/{name}"));
+        let dir = to.join("venvs").join(runtime).join(name);
+        fs::create_dir_all(dir.join("bin")).unwrap();
+        fs::write(dir.join("bin").join("python"), "").unwrap();
+        Ok("3 packages restored with exact versions".to_string())
+    }
+
+    fn rewire(&mut self, root: &Path, _: &mut dyn FnMut(&str)) -> Result<(), String> {
+        self.calls.push(format!(
+            "rewire {}",
+            root.file_name().unwrap().to_string_lossy()
+        ));
+        Ok(())
+    }
+}
+
+struct Sandbox {
+    _home: TempDir,
+    from: PathBuf,
+    to: PathBuf,
+}
+
+fn write(path: &Path, text: &str) {
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    fs::write(path, text).unwrap();
+}
+
+/// A root shaped like a real 0.7 install: two runtimes, a venv that can be rebuilt, one that cannot,
+/// a classic env, an alias, settings, hooks and a cache.
+fn sandbox() -> Sandbox {
+    let home = tempfile::tempdir().unwrap();
+    let from = home.path().join(".pyenv");
+    let to = home.path().join(".enchi");
+    write(&from.join("bin").join("pyenv"), "old binary");
+    write(&from.join("config.toml"), "[install]\narch = \"auto\"\n");
+    write(&from.join("version"), "3.15.2\n3.14.10\nmissing-runtime\n");
+    write(
+        &from
+            .join("cache")
+            .join("packages")
+            .join("Python-3.15.2.tgz"),
+        "tarball",
+    );
+    write(
+        &from.join("pyenv.d").join("install").join("hook.sh"),
+        "echo hi",
+    );
+    for runtime in ["3.14.10", "3.15.2"] {
+        write(
+            &from
+                .join("versions")
+                .join(runtime)
+                .join("bin")
+                .join("python"),
+            "",
+        );
+        write(
+            &from
+                .join("versions")
+                .join(runtime)
+                .join(".pyenv-install.json"),
+            "{}",
+        );
+    }
+    // A classic pyenv-virtualenv environment inside a runtime.
+    write(
+        &from
+            .join("versions")
+            .join("3.15.2")
+            .join("envs")
+            .join("old-env")
+            .join("pyvenv.cfg"),
+        "home = /x",
+    );
+    write(
+        &from
+            .join("venvs")
+            .join("3.15.2")
+            .join("api")
+            .join("bin")
+            .join("python"),
+        "",
+    );
+    write(
+        &from
+            .join("venvs")
+            .join("3.15.2")
+            .join("gpu")
+            .join("bin")
+            .join("python"),
+        "",
+    );
+    write(&from.join("shims").join("python"), "shim");
+    write(&from.join("logs").join("install.log"), "log");
+    write(&from.join("notes.txt"), "mine");
+    Sandbox {
+        from,
+        to,
+        _home: home,
+    }
+}
+
+fn options() -> ApplyOptions {
+    ApplyOptions {
+        plan: PlanOptions {
+            compat_link: false,
+            keep_cache: true,
+            ..PlanOptions::default()
+        },
+    }
+}
+
+fn find<'a>(plan: &'a super::plan::MigrationPlan, name: &str) -> &'a super::plan::PlanItem {
+    plan.items
+        .iter()
+        .find(|item| item.name == name)
+        .unwrap_or_else(|| panic!("no plan item {name}: {:?}", plan.items))
+}
+
+#[test]
+fn the_plan_says_what_happens_to_everything_and_why() {
+    let sb = sandbox();
+    let mut fake = Fake::default();
+    fake.unreproducible.insert("gpu".into());
+    let migration = plan(&sb.from, &sb.to, &options().plan, &|p| fake.inspect_venv(p));
+
+    assert!(migration.can_start(), "{:?}", migration.blockers);
+    assert_eq!(find(&migration, "bin").action, Action::Install);
+    assert_eq!(find(&migration, "config.toml").action, Action::Copy);
+    assert_eq!(find(&migration, "pyenv.d").action, Action::Copy);
+    assert_eq!(find(&migration, "cache").action, Action::Copy);
+    assert_eq!(find(&migration, "3.14.10").action, Action::Reinstall);
+    assert!(
+        find(&migration, "3.14.10")
+            .reason
+            .contains("bakes its install path")
+    );
+    assert_eq!(find(&migration, "3.15.2/envs/api").action, Action::Rebuild);
+    let gpu = find(&migration, "3.15.2/envs/gpu");
+    assert_eq!(gpu.action, Action::Leave);
+    assert!(gpu.reason.contains("+cu126"), "{}", gpu.reason);
+    assert_eq!(
+        find(&migration, "versions/3.15.2/envs/old-env").kind,
+        ItemKind::Other
+    );
+    assert!(
+        find(&migration, "versions/3.15.2/envs/old-env")
+            .reason
+            .contains("pyenv-virtualenv")
+    );
+    // Shims and logs are not items; stray files are mentioned.
+    assert!(
+        migration
+            .items
+            .iter()
+            .all(|i| i.name != "shims" && i.name != "logs")
+    );
+    assert!(
+        migration.warnings.iter().any(|w| w.contains("notes.txt")),
+        "{:?}",
+        migration.warnings
+    );
+    // A venv that stays behind means the old root must not be moved away.
+    let mut linked = options().plan;
+    linked.compat_link = true;
+    let with_link = plan(&sb.from, &sb.to, &linked, &|p| fake.inspect_venv(p));
+    assert!(!with_link.compat_link);
+    assert!(
+        with_link
+            .warnings
+            .iter()
+            .any(|w| w.contains("no compatibility link"))
+    );
+}
+
+#[test]
+fn a_classic_checkout_and_its_plugins_stay_in_the_old_root() {
+    let sb = sandbox();
+    write(&sb.from.join("libexec").join("pyenv"), "classic");
+    write(
+        &sb.from
+            .join("plugins")
+            .join("pyenv-virtualenv")
+            .join("bin")
+            .join("x"),
+        "",
+    );
+    let fake = Fake::default();
+    let migration = plan(&sb.from, &sb.to, &options().plan, &|p| fake.inspect_venv(p));
+    assert_eq!(find(&migration, "plugins").action, Action::Leave);
+    assert_eq!(find(&migration, "pyenv.d").action, Action::Leave);
+    assert_eq!(
+        find(&migration, "classic pyenv checkout").action,
+        Action::Leave
+    );
+}
+
+#[test]
+fn things_that_cannot_work_are_blockers() {
+    let sb = sandbox();
+    let fake = Fake::default();
+    let blockers = |from: &Path, to: &Path, opts: &PlanOptions| {
+        plan(from, to, opts, &|p| fake.inspect_venv(p))
+            .blockers
+            .join("\n")
+    };
+    assert!(blockers(&sb.from.join("nope"), &sb.to, &options().plan).contains("does not exist"));
+    assert!(blockers(&sb.from, &sb.from, &options().plan).contains("same directory"));
+    assert!(blockers(&sb.from, &sb.from.join("inside"), &options().plan).contains("nested"));
+
+    write(&sb.to.join("something"), "x");
+    assert!(blockers(&sb.from, &sb.to, &options().plan).contains("not empty"));
+
+    let mut managed = options().plan;
+    managed.package_managed = Some("deb".into());
+    let empty = tempfile::tempdir().unwrap();
+    assert!(
+        blockers(&sb.from, &empty.path().join("new"), &managed).contains("system package manager")
+    );
+}
+
+#[test]
+fn applying_moves_everything_in_order_and_rewires_last() {
+    let sb = sandbox();
+    let mut fake = Fake::default();
+    fake.unreproducible.insert("gpu".into());
+    let mut skip = options();
+    skip.plan.skip = vec!["3.15.2/envs/gpu".into()];
+    let mut log = Vec::new();
+    let journal = apply(&sb.from, &sb.to, &skip, &mut fake, false, &mut |l| {
+        log.push(l.to_string())
+    })
+    .unwrap();
+
+    assert_eq!(journal.phase, Phase::Complete);
+    assert_eq!(
+        fake.calls,
+        [
+            "install_enchi",
+            "install_runtime 3.14.10",
+            "install_runtime 3.15.2",
+            "rebuild_venv 3.15.2/envs/api",
+            "rewire .enchi"
+        ]
+    );
+    // Copied files arrive intact; the old root is untouched (no link was asked for).
+    assert_eq!(
+        fs::read_to_string(sb.to.join("config.toml")).unwrap(),
+        "[install]\narch = \"auto\"\n"
+    );
+    assert_eq!(
+        fs::read_to_string(sb.to.join("cache/packages/Python-3.15.2.tgz")).unwrap(),
+        "tarball"
+    );
+    assert!(sb.to.join("pyenv.d/install/hook.sh").is_file());
+    assert!(sb.from.join("versions/3.15.2").is_dir());
+    // The global version keeps what moved and drops what did not.
+    assert_eq!(
+        fs::read_to_string(sb.to.join("version")).unwrap(),
+        "3.15.2\n3.14.10\n"
+    );
+    assert!(log.iter().any(|l| l.contains("missing-runtime")), "{log:?}");
+    assert!(Journal::load(&sb.to).is_some());
+}
+
+#[test]
+fn a_failure_stops_before_the_shell_is_touched_and_a_rerun_resumes() {
+    let sb = sandbox();
+    let mut fake = Fake::default();
+    fake.fail_runtimes.insert("3.15.2".into());
+    let mut opts = options();
+    opts.plan.skip = vec!["3.15.2/envs/gpu".into()];
+    let journal = apply(&sb.from, &sb.to, &opts, &mut fake, false, &mut |_| {}).unwrap();
+
+    assert_eq!(journal.phase, Phase::NeedsAttention);
+    assert!(
+        !fake.calls.iter().any(|c| c.starts_with("rewire")),
+        "{:?}",
+        fake.calls
+    );
+    let failures = journal.failures();
+    assert!(
+        failures
+            .iter()
+            .any(|(key, state)| key.as_str() == "runtime:3.15.2"
+                && state.message.contains("download failed"))
+    );
+    // The venv that needs the failed runtime failed too, and the other runtime still moved.
+    assert!(
+        failures
+            .iter()
+            .any(|(key, _)| key.as_str() == "venv:3.15.2/envs/api")
+    );
+    assert_eq!(journal.status("runtime:3.14.10"), Status::Done);
+    assert!(
+        sb.from.join("bin").is_dir(),
+        "the old root must be untouched"
+    );
+
+    // Fixed; run again. Only what failed runs again.
+    let mut fixed = Fake::default();
+    let journal = apply(&sb.from, &sb.to, &opts, &mut fixed, false, &mut |_| {}).unwrap();
+    assert_eq!(journal.phase, Phase::Complete);
+    assert_eq!(
+        fixed.calls,
+        [
+            "install_runtime 3.15.2",
+            "rebuild_venv 3.15.2/envs/api",
+            "rewire .enchi"
+        ]
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn the_compatibility_link_swaps_the_roots_and_rollback_undoes_it() {
+    let sb = sandbox();
+    let mut fake = Fake::default();
+    let mut opts = options();
+    opts.plan.compat_link = true;
+    opts.plan.skip = vec![];
+    // gpu is reproducible here so nothing stays behind.
+    let journal = apply(&sb.from, &sb.to, &opts, &mut fake, false, &mut |_| {}).unwrap();
+
+    assert_eq!(journal.phase, Phase::Complete);
+    let backup = sb.from.with_file_name(".pyenv.pre-enchi");
+    assert!(
+        backup.join("versions/3.14.10").is_dir(),
+        "the old root is kept"
+    );
+    assert_eq!(fs::read_link(&sb.from).unwrap(), sb.to);
+    assert!(
+        sb.from.join("versions/3.14.10").is_dir(),
+        "old paths reach the new root"
+    );
+
+    // Already finished: a second apply says so instead of redoing anything.
+    let again = apply(
+        &sb.from,
+        &sb.to,
+        &opts,
+        &mut Fake::default(),
+        false,
+        &mut |_| {},
+    );
+    assert!(again.unwrap_err().contains("already finished"));
+
+    let mut undo = Fake::default();
+    let rolled = rollback(&sb.from, &sb.to, &mut undo, &mut |_| {}).unwrap();
+    assert_eq!(rolled.phase, Phase::RolledBack);
+    assert!(
+        !fs::symlink_metadata(&sb.from)
+            .unwrap()
+            .file_type()
+            .is_symlink()
+    );
+    assert!(sb.from.join("versions/3.14.10").is_dir());
+    assert!(!backup.exists());
+    assert_eq!(undo.calls, ["rewire .pyenv"]);
+    assert!(
+        rollback(&sb.from, &sb.to, &mut undo, &mut |_| {})
+            .unwrap_err()
+            .contains("already rolled back")
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn cleanup_removes_only_the_backup_and_only_after_the_migration_finished() {
+    let sb = sandbox();
+    let mut fake = Fake::default();
+    let mut opts = options();
+    opts.plan.compat_link = true;
+
+    // Not finished yet: refused.
+    fake.fail_runtimes.insert("3.14.10".into());
+    apply(&sb.from, &sb.to, &opts, &mut fake, false, &mut |_| {}).unwrap();
+    assert!(
+        cleanup(&sb.to, &mut |_| {})
+            .unwrap_err()
+            .contains("not finished")
+    );
+
+    apply(
+        &sb.from,
+        &sb.to,
+        &opts,
+        &mut Fake::default(),
+        false,
+        &mut |_| {},
+    )
+    .unwrap();
+    let backup = sb.from.with_file_name(".pyenv.pre-enchi");
+    assert!(backup.is_dir());
+    cleanup(&sb.to, &mut |_| {}).unwrap();
+    assert!(!backup.exists());
+    assert!(
+        sb.to.join("versions/3.14.10").is_dir(),
+        "the new root is never touched by cleanup"
+    );
+}
+
+#[test]
+fn rollback_without_a_record_says_so() {
+    let sb = sandbox();
+    let error = rollback(&sb.from, &sb.to, &mut Fake::default(), &mut |_| {}).unwrap_err();
+    assert!(error.contains("no migration record"), "{error}");
+}
+
+#[test]
+fn sizes_read_like_people_say_them() {
+    assert_eq!(human_bytes(512), "512 B");
+    assert_eq!(human_bytes(1536), "1.5 KB");
+    assert_eq!(human_bytes(3 * 1024 * 1024 * 1024), "3.0 GB");
+}

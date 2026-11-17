@@ -38,6 +38,7 @@ cli-version-file-read-about = Leer el contenido de un archivo .python-version
 cli-self-install-about = Instalar o reparar Enchi desde un paquete de versión
 cli-self-uninstall-about = Desinstalar Enchi del sistema
 cli-agent-skills-about = Instalar la skill de Enchi para asistentes de programación
+cli-migrate-about = Migrar tu raíz de pyenv a ~/.enchi (muestra primero un plan)
 cli-help-about = Mostrar la ayuda de un comando
 cli-commands-about = Listar todos los comandos enchi disponibles
 cli-hooks-about = Listar los ganchos ejecutables de un comando dado

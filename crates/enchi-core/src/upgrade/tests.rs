@@ -73,6 +73,8 @@ fn text_report_lists_status_venvs_and_dry_run_hint() {
                 status: UpgradeStatus::Available,
                 message: String::new(),
                 venvs: vec![],
+                carried_packages: None,
+                carry_error: None,
                 repinned: vec![],
                 removed_old: false,
             },
@@ -82,6 +84,8 @@ fn text_report_lists_status_venvs_and_dry_run_hint() {
                 status: UpgradeStatus::UpToDate,
                 message: String::new(),
                 venvs: vec![],
+                carried_packages: None,
+                carry_error: None,
                 repinned: vec![],
                 removed_old: false,
             },
@@ -102,6 +106,8 @@ fn partial_and_failed_items_are_failures() {
         status: UpgradeStatus::Partial,
         message: "x".into(),
         venvs: vec![],
+        carried_packages: None,
+        carry_error: None,
         repinned: vec![],
         removed_old: false,
     };
@@ -116,4 +122,144 @@ fn partial_and_failed_items_are_failures() {
     assert!(report(UpgradeStatus::Failed).has_failures());
     assert!(!report(UpgradeStatus::Upgraded).has_failures());
     assert!(!report(UpgradeStatus::Skipped).has_failures());
+}
+
+mod finishing {
+    use super::*;
+    use crate::test_support::{context, freeze, pip_install, real_runtime, write_wheel};
+
+    fn available(old: &str, new: &str) -> RuntimeUpgrade {
+        RuntimeUpgrade {
+            installed: old.into(),
+            latest: Some(new.into()),
+            status: UpgradeStatus::Available,
+            message: String::new(),
+            venvs: vec![],
+            carried_packages: None,
+            carry_error: None,
+            repinned: vec![],
+            removed_old: false,
+        }
+    }
+
+    #[test]
+    fn the_global_pin_moves_only_after_the_packages_arrived() {
+        let temp = TempDir::new().unwrap();
+        let ctx = context(&temp.path().join("root"));
+        let wheels = temp.path().join("wheels");
+        write_wheel(&wheels, "demo-pkg", "1.0");
+        let (Some(old), Some(new)) = (
+            real_runtime(&ctx, "3.14.1", &wheels),
+            real_runtime(&ctx, "3.14.9", &wheels),
+        ) else {
+            return;
+        };
+        pip_install(&old, "demo-pkg==1.0");
+        fs::write(ctx.root.join("version"), "3.14.1\n").unwrap();
+
+        let mut item = available("3.14.1", "3.14.9");
+        let mut log = Vec::new();
+        finish_upgrade(
+            &ctx,
+            &UpgradeOptions::default(),
+            &mut item,
+            "3.14.1",
+            "3.14.9",
+            &mut |l| log.push(l.to_string()),
+        );
+
+        assert_eq!(item.status, UpgradeStatus::Upgraded, "{}", item.message);
+        assert_eq!(item.carried_packages, Some(1));
+        assert_eq!(freeze(&new), ["demo-pkg==1.0"]);
+        assert_eq!(
+            fs::read_to_string(ctx.root.join("version")).unwrap(),
+            "3.14.9\n"
+        );
+        assert!(
+            log.iter().any(|l| l.contains("carried 1 package")),
+            "{log:?}"
+        );
+    }
+
+    #[test]
+    fn packages_that_cannot_be_carried_keep_the_pin_on_the_old_patch() {
+        let temp = TempDir::new().unwrap();
+        let ctx = context(&temp.path().join("root"));
+        let wheels = temp.path().join("wheels");
+        write_wheel(&wheels, "gpu-pkg", "1.0+cu126");
+        let (Some(old), Some(_new)) = (
+            real_runtime(&ctx, "3.14.1", &wheels),
+            real_runtime(&ctx, "3.14.9", &wheels),
+        ) else {
+            return;
+        };
+        pip_install(&old, "gpu-pkg==1.0+cu126");
+        fs::write(ctx.root.join("version"), "3.14.1\n").unwrap();
+
+        let options = UpgradeOptions {
+            remove_old: true,
+            ..UpgradeOptions::default()
+        };
+        let mut item = available("3.14.1", "3.14.9");
+        finish_upgrade(&ctx, &options, &mut item, "3.14.1", "3.14.9", &mut |_| {});
+
+        assert_eq!(item.status, UpgradeStatus::Partial);
+        assert!(
+            item.carry_error
+                .as_deref()
+                .is_some_and(|e| e.contains("+cu126"))
+        );
+        assert!(
+            item.message.contains("pins stay on 3.14.1"),
+            "{}",
+            item.message
+        );
+        assert_eq!(
+            fs::read_to_string(ctx.root.join("version")).unwrap(),
+            "3.14.1\n",
+            "the pin must not move to a runtime without its packages"
+        );
+        assert!(item.repinned.is_empty());
+        assert!(
+            !item.removed_old,
+            "the old runtime holds the packages, so it stays"
+        );
+        assert!(ctx.versions_dir().join("3.14.1").is_dir());
+        assert!(
+            render_text(&UpgradeReport {
+                dry_run: false,
+                items: vec![item]
+            })
+            .join("\n")
+            .contains("packages NOT carried")
+        );
+    }
+
+    #[test]
+    fn no_packages_skips_the_carry_and_moves_the_pin_as_before() {
+        let temp = TempDir::new().unwrap();
+        let ctx = context(&temp.path().join("root"));
+        let wheels = temp.path().join("wheels");
+        write_wheel(&wheels, "demo-pkg", "1.0");
+        let (Some(old), Some(new)) = (
+            real_runtime(&ctx, "3.14.1", &wheels),
+            real_runtime(&ctx, "3.14.9", &wheels),
+        ) else {
+            return;
+        };
+        pip_install(&old, "demo-pkg==1.0");
+        fs::write(ctx.root.join("version"), "3.14.1\n").unwrap();
+        let options = UpgradeOptions {
+            skip_packages: true,
+            ..UpgradeOptions::default()
+        };
+        let mut item = available("3.14.1", "3.14.9");
+        finish_upgrade(&ctx, &options, &mut item, "3.14.1", "3.14.9", &mut |_| {});
+        assert_eq!(item.status, UpgradeStatus::Upgraded);
+        assert!(freeze(&new).is_empty());
+        assert_eq!(
+            fs::read_to_string(ctx.root.join("version")).unwrap(),
+            "3.14.9\n"
+        );
+    }
 }

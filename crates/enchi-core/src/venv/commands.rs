@@ -1033,6 +1033,103 @@ pub fn rebuild_venv_in_root(
     })
 }
 
+/// Packages carried from one runtime to another by [`carry_runtime_packages`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RuntimeCarry {
+    /// Third-party packages in the old runtime (pip, setuptools and wheel are not counted).
+    pub packages: usize,
+    /// How they were restored; `None` when there was nothing to carry.
+    pub mode: Option<RebuildMode>,
+}
+
+/// Install the third-party packages of runtime `old` into runtime `new`, so that moving a global
+/// or local pin from one patch to the next does not leave `python` without its packages.
+///
+/// The packages are restored at their exact versions, then (if that fails) with ordinary pins as
+/// lower bounds, and `pip check` must pass. Anything a snapshot cannot reproduce faithfully (a
+/// local build such as `torch+cu126`, a URL or VCS install, an editable install) is refused up
+/// front. If the restore fails, whatever it installed is removed again so the new runtime is left
+/// as it was. The old runtime is only read.
+pub fn carry_runtime_packages(
+    ctx: &AppContext,
+    old: &str,
+    new: &str,
+) -> Result<RuntimeCarry, String> {
+    let old_prefix = installed_version_dir(ctx, old);
+    let new_prefix = installed_version_dir(ctx, new);
+    let old_python = super::helpers::interpreter_for_prefix(&old_prefix)
+        .ok_or_else(|| format!("{old} has no interpreter"))?;
+    let new_python = super::helpers::interpreter_for_prefix(&new_prefix)
+        .ok_or_else(|| format!("{new} has no interpreter"))?;
+
+    let snapshot = snapshot_packages(Some(&old_python))?;
+    if snapshot.package_count == 0 {
+        return Ok(RuntimeCarry {
+            packages: 0,
+            mode: None,
+        });
+    }
+    let flagged = unreproducible_requirements(&snapshot.exact_requirements);
+    if !flagged.is_empty() {
+        return Err(format!(
+            "cannot be carried over faithfully: {}",
+            flagged.join("; ")
+        ));
+    }
+
+    if let Err(exact_error) = restore_packages_and_verify(
+        &new_python,
+        &new_prefix,
+        &snapshot.exact_requirements,
+        false,
+    ) {
+        uninstall_requirements(&new_python, &snapshot.exact_requirements);
+        if let Err(lower_error) = restore_packages_and_verify(
+            &new_python,
+            &new_prefix,
+            &snapshot.compatible_requirements,
+            true,
+        ) {
+            uninstall_requirements(&new_python, &snapshot.compatible_requirements);
+            return Err(format!(
+                "exact restore failed ({exact_error}) and so did the lower-bound retry ({lower_error}); {new} was returned to a clean state"
+            ));
+        }
+        return Ok(RuntimeCarry {
+            packages: snapshot.package_count,
+            mode: Some(RebuildMode::Compatible),
+        });
+    }
+    Ok(RuntimeCarry {
+        packages: snapshot.package_count,
+        mode: Some(RebuildMode::Exact),
+    })
+}
+
+/// Remove the packages named by freeze-style `requirements`, ignoring what is not installed.
+fn uninstall_requirements(python: &Path, requirements: &[String]) {
+    let names: Vec<String> = requirements
+        .iter()
+        .filter(|line| !line.trim().starts_with('-'))
+        .filter_map(|line| {
+            let name = line
+                .split(['=', '<', '>', '!', '~', '@', ' ', ';', '['])
+                .next()
+                .unwrap_or_default()
+                .trim();
+            (!name.is_empty()).then(|| name.to_string())
+        })
+        .collect();
+    if names.is_empty() {
+        return;
+    }
+    let _ = Command::new(python)
+        .headless()
+        .args(["-m", "pip", "uninstall", "-y"])
+        .args(&names)
+        .output();
+}
+
 /// Roll back a failed upgrade: drop the partially built target and restore any replaced target.
 /// The source venv is never touched before this point, so it is always left unchanged.
 pub(super) fn abort_upgrade(

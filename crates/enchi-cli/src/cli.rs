@@ -240,6 +240,11 @@ pub(crate) enum Commands {
         )]
         no_venvs: bool,
         #[arg(
+            long = "no-packages",
+            help = "Do not install the old patch's packages into the new one"
+        )]
+        no_packages: bool,
+        #[arg(
             long = "no-repin",
             help = "Leave global/local version files on the old patch"
         )]

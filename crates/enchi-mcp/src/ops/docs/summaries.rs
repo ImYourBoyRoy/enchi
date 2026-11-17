@@ -335,6 +335,7 @@ pub(super) fn build_tool_summaries() -> Vec<ToolSummary> {
                 ToolArgument { name: "targets".to_string(), required: false, data_type: "string[]".to_string(), description: "Installed runtimes or major.minor lines such as 3.14. Omit for every installed CPython.".to_string() },
                 ToolArgument { name: "apply".to_string(), required: false, data_type: "boolean".to_string(), description: "false (default) returns the plan; true performs the upgrade.".to_string() },
                 ToolArgument { name: "migrate_venvs".to_string(), required: false, data_type: "boolean".to_string(), description: "Move managed venvs onto the new patch. Default true.".to_string() },
+                ToolArgument { name: "carry_packages".to_string(), required: false, data_type: "boolean".to_string(), description: "Install the old patch's own packages into the new one before any pin moves; if they cannot be carried faithfully the pins stay on the old patch. Default true.".to_string() },
                 ToolArgument { name: "repin".to_string(), required: false, data_type: "boolean".to_string(), description: "Re-point global/local version files. Default true.".to_string() },
                 ToolArgument { name: "remove_old".to_string(), required: false, data_type: "boolean".to_string(), description: "Uninstall the old patch once nothing depends on it. Default false.".to_string() },
             ],

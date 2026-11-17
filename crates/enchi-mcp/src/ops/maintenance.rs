@@ -59,6 +59,7 @@ pub fn upgrade_runtimes_response(
     targets: Vec<String>,
     apply: bool,
     migrate_venvs: bool,
+    carry_packages: bool,
     repin: bool,
     remove_old: bool,
 ) -> Result<JsonForwardResponse> {
@@ -69,6 +70,7 @@ pub fn upgrade_runtimes_response(
             targets,
             dry_run: !apply,
             skip_venvs: !migrate_venvs,
+            skip_packages: !carry_packages,
             skip_repin: !repin,
             remove_old,
         },

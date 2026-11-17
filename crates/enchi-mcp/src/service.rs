@@ -595,7 +595,7 @@ impl EnchiMcpServer {
     #[tool(
         name = "upgrade_runtimes",
         annotations(read_only_hint = false, destructive_hint = true),
-        description = "Move installed CPython runtimes to the newest patch of the same major.minor line (3.14.1 -> 3.14.10), migrate their managed venvs onto it, and re-point global/local pins. Plan-only unless apply=true; call it without apply first and show the user the plan. Never crosses a minor line (use venv_upgrade for 3.14 -> 3.15) and keeps the old runtime unless remove_old=true. Returns per-runtime status, per-venv results and progress_steps; progress is also written to <root>/logs/operation-progress.jsonl."
+        description = "Move installed CPython runtimes to the newest patch of the same major.minor line (3.14.1 -> 3.14.10), migrate their managed venvs onto it, carry the old patch's own installed packages over (pip check gated; if they cannot be carried faithfully the pins stay on the old patch), and re-point global/local pins. Plan-only unless apply=true; call it without apply first and show the user the plan. Never crosses a minor line (use venv_upgrade for 3.14 -> 3.15) and keeps the old runtime unless remove_old=true. Returns per-runtime status, per-venv results and progress_steps; progress is also written to <root>/logs/operation-progress.jsonl."
     )]
     pub async fn upgrade_runtimes(
         &self,
@@ -608,6 +608,7 @@ impl EnchiMcpServer {
                 params.targets.unwrap_or_default(),
                 params.apply.unwrap_or(false),
                 params.migrate_venvs.unwrap_or(true),
+                params.carry_packages.unwrap_or(true),
                 params.repin.unwrap_or(true),
                 params.remove_old.unwrap_or(false),
             )

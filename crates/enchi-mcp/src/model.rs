@@ -355,6 +355,9 @@ pub struct UpgradeRuntimesParams {
     pub apply: Option<bool>,
     /// Migrate managed venvs onto the new patch (default true).
     pub migrate_venvs: Option<bool>,
+    /// Install the old patch's own third-party packages into the new one before any pin moves
+    /// (default true). If they cannot be carried over faithfully the pins stay on the old patch.
+    pub carry_packages: Option<bool>,
     /// Re-point global/local version files from the old patch (default true).
     pub repin: Option<bool>,
     /// Uninstall the old patch once nothing depends on it (default false).

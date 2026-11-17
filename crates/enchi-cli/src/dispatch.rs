@@ -698,6 +698,7 @@ fn run_command(ctx: &mut AppContext, command: Commands) -> CommandReport {
         Commands::Upgrade {
             check,
             no_venvs,
+            no_packages,
             no_repin,
             remove_old,
             json,
@@ -707,6 +708,7 @@ fn run_command(ctx: &mut AppContext, command: Commands) -> CommandReport {
                 targets,
                 dry_run: check,
                 skip_venvs: no_venvs,
+                skip_packages: no_packages,
                 skip_repin: no_repin,
                 remove_old,
             };

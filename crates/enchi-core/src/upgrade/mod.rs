@@ -17,7 +17,7 @@ use crate::context::AppContext;
 use crate::error::PyenvError;
 use crate::install::{install_runtime_plan_with_progress, resolve_install_plan};
 use crate::manage::cmd_uninstall;
-use crate::venv::{cmd_venv_upgrade_noninteractive, list_managed_venvs};
+use crate::venv::{carry_runtime_packages, cmd_venv_upgrade_noninteractive, list_managed_venvs};
 use crate::version::version_file_path;
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -28,6 +28,10 @@ pub struct UpgradeOptions {
     pub dry_run: bool,
     /// Skip migrating the managed venvs that sit on the old patch.
     pub skip_venvs: bool,
+    /// Do not install the old patch's third-party packages into the new one. By default they are
+    /// carried over (and `pip check` must pass) before any version pin moves, because a pin that
+    /// moves to a runtime without its packages leaves `python` without them.
+    pub skip_packages: bool,
     /// Leave global/local version files pointing at the old patch.
     pub skip_repin: bool,
     /// Uninstall the old patch once every venv has moved off it.
@@ -64,6 +68,10 @@ pub struct RuntimeUpgrade {
     pub status: UpgradeStatus,
     pub message: String,
     pub venvs: Vec<VenvMigration>,
+    /// Third-party packages carried from the old patch's own site-packages into the new one.
+    pub carried_packages: Option<usize>,
+    /// Why they could not be carried. Then the global/local pins stay on the old patch.
+    pub carry_error: Option<String>,
     pub repinned: Vec<String>,
     pub removed_old: bool,
 }
@@ -135,6 +143,8 @@ pub fn plan_upgrades(
             status: UpgradeStatus::Skipped,
             message: String::new(),
             venvs: Vec::new(),
+            carried_packages: None,
+            carry_error: None,
             repinned: Vec::new(),
             removed_old: false,
         };
@@ -229,7 +239,44 @@ fn upgrade_one(
         }
     }
 
+    finish_upgrade(ctx, options, item, &old, &new, on_progress);
+}
+
+/// Everything after the new patch is installed: carry the old patch's packages, migrate venvs,
+/// re-point version files and optionally remove the old patch. Split out so it can be tested
+/// without installing a runtime.
+fn finish_upgrade(
+    ctx: &AppContext,
+    options: &UpgradeOptions,
+    item: &mut RuntimeUpgrade,
+    old: &str,
+    new: &str,
+    on_progress: &mut dyn FnMut(&str),
+) {
     let mut problems = 0usize;
+
+    // The old patch's own packages come first: a pin must not move to a runtime that lacks them.
+    let mut keep_pins_on_old = false;
+    if !options.skip_packages {
+        on_progress(&format!("{old} -> {new}: carrying installed packages"));
+        match carry_runtime_packages(ctx, &old, &new) {
+            Ok(carry) if carry.packages > 0 => {
+                item.carried_packages = Some(carry.packages);
+                on_progress(&format!(
+                    "{old} -> {new}: carried {} package(s)",
+                    carry.packages
+                ));
+            }
+            Ok(_) => {}
+            Err(error) => {
+                on_progress(&format!("{old} -> {new}: packages not carried: {error}"));
+                item.carry_error = Some(error);
+                keep_pins_on_old = true;
+                problems += 1;
+            }
+        }
+    }
+
     if !options.skip_venvs {
         let venvs = list_managed_venvs(ctx).unwrap_or_default();
         for venv in venvs.into_iter().filter(|venv| venv.base_version == old) {
@@ -259,7 +306,7 @@ fn upgrade_one(
         }
     }
 
-    if !options.skip_repin {
+    if !options.skip_repin && !keep_pins_on_old {
         let mut files = vec![ctx.root.join("version")];
         let local = version_file_path(ctx, None);
         if !files.contains(&local) {
@@ -278,7 +325,7 @@ fn upgrade_one(
             .unwrap_or(true);
         if problems == 0 && !still_used {
             // `force` only skips the prompt here: the check above guarantees no venv depends on it.
-            let removal = cmd_uninstall(ctx, std::slice::from_ref(&old), true);
+            let removal = cmd_uninstall(ctx, &[old.to_string()], true);
             item.removed_old = removal.exit_code == 0;
             if !item.removed_old {
                 problems += 1;
@@ -288,7 +335,12 @@ fn upgrade_one(
         }
     }
 
-    if problems == 0 {
+    if let Some(error) = &item.carry_error {
+        item.status = UpgradeStatus::Partial;
+        item.message = format!(
+            "{new} is installed, but the packages in {old} could not be carried over ({error}); version pins stay on {old} so `python` keeps its packages"
+        );
+    } else if problems == 0 {
         item.status = UpgradeStatus::Upgraded;
         item.message = format!("upgraded to {new}");
     } else {
@@ -400,6 +452,18 @@ fn render_text(report: &UpgradeReport) -> Vec<String> {
                 if venv.ok { "ok  " } else { "FAIL" },
                 venv.spec,
                 venv.message
+            ));
+        }
+        if let Some(count) = item.carried_packages {
+            out.push(format!(
+                "    carried {count} package(s) from {}",
+                item.installed
+            ));
+        }
+        if let Some(error) = &item.carry_error {
+            out.push(format!(
+                "    packages NOT carried from {}: {error}",
+                item.installed
             ));
         }
         for file in &item.repinned {

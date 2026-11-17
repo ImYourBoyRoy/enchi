@@ -101,6 +101,8 @@ scripts/          publish, packaging, validation, and smoke-test helpers
 
 ### Installer module
 
+`crates/enchi-core/src/upgrade/mod.rs` carries a runtime's own packages to the new patch before any pin moves (`venv::carry_runtime_packages`, built on the same snapshot/restore/`pip check` logic as `venv upgrade`), and `crates/enchi-core/src/migrate/` backs `enchi migrate` (plan, journal, engine behind a `Backend` trait, real backend).
+
 `crates/enchi-core/src/agent_skills.rs` backs `enchi agent-skills`: the skill (`skills/enchi/SKILL.md`) is compiled in with `include_str!`, so installing it needs no checkout; a test fails when `skills/` and the embedded list differ, or when the Claude plugin names drift from `.claude-plugin/*.json`.
 
 `crates/enchi-core/src/installer/` is the single implementation of install, update, and uninstall (`enchi self-install`, `self-update`, `self-uninstall`):

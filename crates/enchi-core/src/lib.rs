@@ -27,6 +27,8 @@ mod runtime;
 mod self_update;
 mod shell;
 mod shim;
+#[cfg(test)]
+mod test_support;
 mod text;
 mod upgrade;
 mod venv;

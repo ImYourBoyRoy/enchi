@@ -293,3 +293,101 @@ fn failed_upgrade_discards_partial_target_and_restores_replaced_target() {
     );
     assert!(!backup.exists());
 }
+
+// --- carrying a runtime's packages to another runtime (real interpreters, wheels built by hand) ---
+
+mod carry {
+    use super::super::{RebuildMode, carry_runtime_packages};
+    use crate::test_support::{context, freeze, pip_install, real_runtime, write_wheel};
+
+    #[test]
+    fn packages_move_to_the_new_runtime_and_the_old_one_is_untouched() {
+        let temp = tempfile::tempdir().unwrap();
+        let ctx = context(&temp.path().join("root"));
+        let wheels = temp.path().join("wheels");
+        write_wheel(&wheels, "demo-pkg", "1.0");
+        write_wheel(&wheels, "other-pkg", "2.5");
+        let (Some(old), Some(new)) = (
+            real_runtime(&ctx, "3.14.1", &wheels),
+            real_runtime(&ctx, "3.14.9", &wheels),
+        ) else {
+            return; // no Python with venv on this machine
+        };
+        pip_install(&old, "demo-pkg==1.0");
+        pip_install(&old, "other-pkg==2.5");
+        let before = freeze(&old);
+
+        let carry = carry_runtime_packages(&ctx, "3.14.1", "3.14.9").unwrap();
+        assert_eq!(carry.packages, 2);
+        assert_eq!(carry.mode, Some(RebuildMode::Exact));
+        assert_eq!(freeze(&new), ["demo-pkg==1.0", "other-pkg==2.5"]);
+        assert_eq!(freeze(&old), before, "the old runtime is only read");
+    }
+
+    #[test]
+    fn a_runtime_with_nothing_installed_has_nothing_to_carry() {
+        let temp = tempfile::tempdir().unwrap();
+        let ctx = context(&temp.path().join("root"));
+        let wheels = temp.path().join("wheels");
+        std::fs::create_dir_all(&wheels).unwrap();
+        let (Some(_), Some(_)) = (
+            real_runtime(&ctx, "3.14.1", &wheels),
+            real_runtime(&ctx, "3.14.9", &wheels),
+        ) else {
+            return;
+        };
+        let carry = carry_runtime_packages(&ctx, "3.14.1", "3.14.9").unwrap();
+        assert_eq!((carry.packages, carry.mode), (0, None));
+    }
+
+    #[test]
+    fn a_local_build_is_refused_up_front_and_nothing_is_installed() {
+        let temp = tempfile::tempdir().unwrap();
+        let ctx = context(&temp.path().join("root"));
+        let wheels = temp.path().join("wheels");
+        write_wheel(&wheels, "gpu-pkg", "1.0+cu126");
+        write_wheel(&wheels, "demo-pkg", "1.0");
+        let (Some(old), Some(new)) = (
+            real_runtime(&ctx, "3.14.1", &wheels),
+            real_runtime(&ctx, "3.14.9", &wheels),
+        ) else {
+            return;
+        };
+        pip_install(&old, "demo-pkg==1.0");
+        pip_install(&old, "gpu-pkg==1.0+cu126");
+
+        let error = carry_runtime_packages(&ctx, "3.14.1", "3.14.9").unwrap_err();
+        assert!(error.contains("+cu126"), "{error}");
+        assert!(
+            freeze(&new).is_empty(),
+            "nothing was installed: {:?}",
+            freeze(&new)
+        );
+    }
+
+    #[test]
+    fn a_failed_restore_leaves_the_new_runtime_clean() {
+        let temp = tempfile::tempdir().unwrap();
+        let ctx = context(&temp.path().join("root"));
+        let old_wheels = temp.path().join("old-wheels");
+        let new_wheels = temp.path().join("new-wheels");
+        write_wheel(&old_wheels, "demo-pkg", "2.0");
+        write_wheel(&old_wheels, "other-pkg", "1.0");
+        // The new runtime can only see other-pkg, so demo-pkg (needed first alphabetically, or not)
+        // cannot be restored: exact fails, the lower-bound retry fails, and other-pkg, which may
+        // already have been installed, must be removed again.
+        write_wheel(&new_wheels, "other-pkg", "1.0");
+        let (Some(old), Some(new)) = (
+            real_runtime(&ctx, "3.14.1", &old_wheels),
+            real_runtime(&ctx, "3.14.9", &new_wheels),
+        ) else {
+            return;
+        };
+        pip_install(&old, "other-pkg==1.0");
+        pip_install(&old, "demo-pkg==2.0");
+
+        let error = carry_runtime_packages(&ctx, "3.14.1", "3.14.9").unwrap_err();
+        assert!(error.contains("clean state"), "{error}");
+        assert!(freeze(&new).is_empty(), "left behind: {:?}", freeze(&new));
+    }
+}

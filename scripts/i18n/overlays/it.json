@@ -58,6 +58,8 @@
   "doctor-termux-lib-ok": "la libreria Termux { $lib } è installata",
   "doctor-termux-lib-missing": "manca il pacchetto di libreria Termux { $lib }; installarlo",
   "doctor-venv-missing": "il venv gestito selezionato `{ $value }` è assente; eseguire `enchi venv list` per ispezionare gli ambienti disponibili o `enchi venv create <runtime> <name>` per ricrearlo",
+  "doctor-migrate-available": "questa radice ({ $path }) può essere spostata in { $to } con `enchi migrate`; mostra un piano e non cambia nulla finché non aggiungi --apply (facoltativo)",
+  "doctor-migrate-unfinished": "una migrazione verso { $to } non è terminata ({ $phase }); esegui `enchi migrate --apply` per continuare o `enchi migrate --rollback` per annullarla",
   "doctor-pyenv-win-root": "PYENV_ROOT è impostato su `{ $path }`, che sembra un percorso pyenv-win; Enchi lo sostituisce in fase di esecuzione, ma è consigliabile rimuovere la variabile: togliere PYENV_ROOT dalle variabili d’ambiente utente",
   "doctor-command-ok": "{ $command } disponibile in { $path }",
   "doctor-command-missing": "{ $reason }; ricerca effettuata per { $commands }",

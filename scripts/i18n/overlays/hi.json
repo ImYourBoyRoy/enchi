@@ -58,6 +58,8 @@
   "doctor-termux-lib-ok": "Termux लाइब्रेरी { $lib } स्थापित है",
   "doctor-termux-lib-missing": "Termux लाइब्रेरी पैकेज { $lib } गायब है; कृपया इसे स्थापित करें",
   "doctor-venv-missing": "चयनित प्रबंधित venv `{ $value }` मौजूद नहीं है; उपलब्ध एनवायरनमेंट देखने के लिए `enchi venv list` चलाएँ या उसे दोबारा बनाने के लिए `enchi venv create <runtime> <name>` चलाएँ",
+  "doctor-migrate-available": "इस रूट ({ $path }) को `enchi migrate` से { $to } में ले जाया जा सकता है; यह केवल योजना दिखाता है और --apply जोड़ने तक कुछ नहीं बदलता (वैकल्पिक)",
+  "doctor-migrate-unfinished": "{ $to } में माइग्रेशन अधूरा है ({ $phase }); जारी रखने के लिए `enchi migrate --apply` या वापस करने के लिए `enchi migrate --rollback` चलाएँ",
   "doctor-pyenv-win-root": "PYENV_ROOT `{ $path }` पर सेट है जो pyenv-win पथ जैसा लगता है; Enchi इसे रनटाइम पर ओवरराइड करता है, पर पर्यावरण चर हटाना अनुशंसित है: उपयोगकर्ता पर्यावरण चर से PYENV_ROOT हटाएँ",
   "doctor-command-ok": "{ $command } { $path } पर उपलब्ध है",
   "doctor-command-missing": "{ $reason }; { $commands } खोजा गया",

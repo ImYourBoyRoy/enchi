@@ -58,6 +58,8 @@
   "doctor-termux-lib-ok": "Termux ライブラリ { $lib } はインストール済みです",
   "doctor-termux-lib-missing": "Termux ライブラリパッケージ { $lib } がありません。インストールしてください",
   "doctor-venv-missing": "選択中の管理対象仮想環境 `{ $value }` がありません。`enchi venv list` で確認するか、`enchi venv create <runtime> <name>` で再作成してください",
+  "doctor-migrate-available": "このルート（{ $path }）は `enchi migrate` で { $to } に移せます。計画を表示するだけで、--apply を付けるまで何も変更しません（任意）",
+  "doctor-migrate-unfinished": "{ $to } への移行が未完了です（{ $phase }）。続けるには `enchi migrate --apply`、元に戻すには `enchi migrate --rollback` を実行してください",
   "doctor-pyenv-win-root": "PYENV_ROOT が `{ $path }` に設定されており、pyenv-win のパスに見えます。Enchi は実行時に上書きしますが、ユーザー環境変数から PYENV_ROOT を削除することを推奨します",
   "doctor-command-ok": "{ $command } は { $path } で利用できます",
   "doctor-command-missing": "{ $reason }。検索対象: { $commands }",

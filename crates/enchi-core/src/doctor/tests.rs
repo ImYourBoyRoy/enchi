@@ -308,4 +308,64 @@ mod cases {
         assert!(refused.is_err(), "got {refused:?}");
         assert!(other.join("python.exe").is_file());
     }
+
+    mod migrate_hint {
+        use super::super::super::checks::migrate_checks;
+        use super::*;
+        use crate::migrate::{Journal, Phase};
+
+        #[test]
+        fn a_classic_root_is_offered_a_migration_that_is_only_informational() {
+            let (temp, ctx) = test_context();
+            let new_root = temp.path().join(".enchi");
+            let checks = migrate_checks(&ctx, Some(&new_root));
+            assert_eq!(checks.len(), 1, "{checks:?}");
+            assert_eq!(checks[0].name, "migrate-available");
+            assert_eq!(checks[0].status, DoctorStatus::Info);
+            assert!(
+                checks[0].detail.contains("enchi migrate"),
+                "{}",
+                checks[0].detail
+            );
+        }
+
+        #[test]
+        fn nothing_is_offered_once_the_new_root_exists_or_for_other_roots() {
+            let (temp, mut ctx) = test_context();
+            let new_root = temp.path().join(".enchi");
+            fs::create_dir_all(&new_root).expect("new root");
+            assert!(migrate_checks(&ctx, Some(&new_root)).is_empty());
+
+            let elsewhere = temp.path().join("custom-root");
+            fs::create_dir_all(&elsewhere).expect("custom");
+            ctx.root = elsewhere;
+            let fresh = temp.path().join("fresh");
+            assert!(migrate_checks(&ctx, Some(&fresh)).is_empty());
+            assert!(migrate_checks(&ctx, None).is_empty());
+        }
+
+        #[test]
+        fn an_unfinished_migration_is_a_warning_and_a_finished_one_is_not() {
+            let (temp, ctx) = test_context();
+            let new_root = temp.path().join(".enchi");
+            let mut journal = Journal::new(&ctx.root, &new_root, true);
+            journal.phase = Phase::NeedsAttention;
+            journal.save().expect("save journal");
+
+            let checks = migrate_checks(&ctx, Some(&new_root));
+            assert_eq!(checks.len(), 1, "{checks:?}");
+            assert_eq!(checks[0].name, "migrate-unfinished");
+            assert_eq!(checks[0].status, DoctorStatus::Warn);
+            assert!(
+                checks[0].detail.contains("needs_attention"),
+                "{}",
+                checks[0].detail
+            );
+
+            journal.phase = Phase::Complete;
+            journal.save().expect("save journal");
+            // The new root now exists, so there is nothing to offer either.
+            assert!(migrate_checks(&ctx, Some(&new_root)).is_empty());
+        }
+    }
 }

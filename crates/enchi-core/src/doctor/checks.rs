@@ -119,6 +119,11 @@ pub(super) fn collect_checks_for_platform(
         detail: selected_detail,
     });
 
+    checks.extend(migrate_checks(
+        ctx,
+        crate::migrate::default_new_root().as_deref(),
+    ));
+
     if platform == "windows" {
         checks.extend(pyenv_win_conflict_checks(ctx));
         checks.push(windows_store_alias_check(ctx, options.desktop_session));
@@ -407,6 +412,55 @@ fn plugin_path_search_check(ctx: &AppContext) -> DoctorCheck {
             detail: crate::i18n::lookup("doctor-plugin-path-search-off"),
         }
     }
+}
+
+/// Offer `enchi migrate` for a root that is not at the default location, and warn about a
+/// migration that was started and not finished. Never more than informational for the offer:
+/// moving a root is optional and is never pushed.
+pub(super) fn migrate_checks(ctx: &AppContext, new_root: Option<&Path>) -> Vec<DoctorCheck> {
+    use crate::migrate::{Journal, Phase};
+
+    let Some(to) = new_root else {
+        return Vec::new();
+    };
+    if let Some(journal) = Journal::load(to)
+        && (journal.from == ctx.root || journal.to == ctx.root)
+        && matches!(
+            journal.phase,
+            Phase::Running | Phase::NeedsAttention | Phase::Rewired
+        )
+    {
+        return vec![DoctorCheck {
+            name: "migrate-unfinished".to_string(),
+            status: DoctorStatus::Warn,
+            detail: crate::i18n::lookup_with_args(
+                "doctor-migrate-unfinished",
+                &std::collections::HashMap::from([
+                    ("to".to_string(), to.display().to_string()),
+                    ("phase".to_string(), journal.phase.as_str().to_string()),
+                ]),
+            ),
+        }];
+    }
+
+    let is_classic_root = ctx.root.file_name().is_some_and(|name| name == ".pyenv");
+    let is_link = std::fs::symlink_metadata(&ctx.root)
+        .map(|metadata| metadata.file_type().is_symlink())
+        .unwrap_or(false);
+    if is_classic_root && ctx.root.is_dir() && !is_link && !to.exists() {
+        return vec![DoctorCheck {
+            name: "migrate-available".to_string(),
+            status: DoctorStatus::Info,
+            detail: crate::i18n::lookup_with_args(
+                "doctor-migrate-available",
+                &std::collections::HashMap::from([
+                    ("path".to_string(), ctx.root.display().to_string()),
+                    ("to".to_string(), to.display().to_string()),
+                ]),
+            ),
+        }];
+    }
+    Vec::new()
 }
 
 fn path_detail(ok: bool, ok_id: &str, missing_id: &str, path: &Path) -> String {

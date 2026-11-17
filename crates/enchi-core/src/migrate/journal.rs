@@ -28,6 +28,19 @@ pub enum Phase {
     RolledBack,
 }
 
+impl Phase {
+    /// The name used in the journal file and in messages.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Phase::Running => "running",
+            Phase::NeedsAttention => "needs_attention",
+            Phase::Rewired => "rewired",
+            Phase::Complete => "complete",
+            Phase::RolledBack => "rolled_back",
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Status {

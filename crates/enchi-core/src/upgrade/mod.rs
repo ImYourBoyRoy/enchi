@@ -259,7 +259,7 @@ fn finish_upgrade(
     let mut keep_pins_on_old = false;
     if !options.skip_packages {
         on_progress(&format!("{old} -> {new}: carrying installed packages"));
-        match carry_runtime_packages(ctx, &old, &new) {
+        match carry_runtime_packages(ctx, old, new) {
             Ok(carry) if carry.packages > 0 => {
                 item.carried_packages = Some(carry.packages);
                 on_progress(&format!(
@@ -281,7 +281,7 @@ fn finish_upgrade(
         let venvs = list_managed_venvs(ctx).unwrap_or_default();
         for venv in venvs.into_iter().filter(|venv| venv.base_version == old) {
             on_progress(&format!("{old} -> {new}: migrating venv {}", venv.spec));
-            let report = cmd_venv_upgrade_noninteractive(ctx, &venv.spec, &new, false, false);
+            let report = cmd_venv_upgrade_noninteractive(ctx, &venv.spec, new, false, false);
             let ok = report.exit_code == 0;
             if !ok {
                 problems += 1;
@@ -313,7 +313,7 @@ fn finish_upgrade(
             files.push(local);
         }
         for file in files {
-            if replace_pin_in_file(&file, &old, &new) {
+            if replace_pin_in_file(&file, old, new) {
                 item.repinned.push(file.display().to_string());
             }
         }

@@ -98,6 +98,20 @@ pub struct ProjectPathParams {
     pub project_dir: Option<PathBuf>,
 }
 
+/// Arguments for the read-only `migrate_plan` tool.
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, Default)]
+pub struct MigratePlanParams {
+    pub project_dir: Option<PathBuf>,
+    /// New root to plan for. Defaults to `~/.enchi`.
+    pub to: Option<PathBuf>,
+    /// Runtimes or venvs (`3.14.10`, `3.14.10/envs/api`) to leave in the old root.
+    pub skip: Option<Vec<String>>,
+    /// Plan without copying the download cache.
+    pub no_cache: Option<bool>,
+    /// Plan without leaving a compatibility link at the old path.
+    pub no_compat_link: Option<bool>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, Default)]
 pub struct DoctorFixParams {
     pub project_dir: Option<PathBuf>,

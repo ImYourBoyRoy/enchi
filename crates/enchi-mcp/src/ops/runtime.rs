@@ -91,6 +91,51 @@ pub fn doctor_fix_response(ctx: &AppContext, apply: bool) -> Result<JsonForwardR
     })
 }
 
+/// Plan moving an existing root to a new one. Read-only: applying it is a user-approved
+/// `enchi migrate --apply`, never an MCP action, because it reinstalls runtimes and rewires the
+/// shell profile.
+pub fn migrate_plan_response(
+    ctx: &AppContext,
+    to: Option<PathBuf>,
+    skip: Vec<String>,
+    no_cache: bool,
+    no_compat_link: bool,
+) -> Result<JsonForwardResponse> {
+    let options = enchi_core::MigrateOptions {
+        to: to.clone(),
+        skip,
+        no_cache,
+        no_compat_link,
+        json: true,
+        ..Default::default()
+    };
+    let report = enchi_core::cmd_migrate(ctx, &options, &mut |_| {});
+    // A plan with blockers exits non-zero but is exactly what the caller needs to see, so parse
+    // the plan whatever the exit code and only fail when there is no plan at all.
+    let plan = serde_json::from_str::<Value>(&report.stdout.join("\n")).map_err(|_| {
+        let text = report
+            .stderr
+            .iter()
+            .chain(report.stdout.iter())
+            .cloned()
+            .collect::<Vec<_>>()
+            .join("\n");
+        anyhow!("enchi migrate could not produce a plan: {text}")
+    })?;
+    let mut command = String::from("enchi migrate --apply");
+    if let Some(to) = &to {
+        command.push_str(&format!(" --to {}", to.display()));
+    }
+    Ok(JsonForwardResponse {
+        payload: serde_json::json!({
+            "applied": false,
+            "plan": plan,
+            "apply_with": command,
+            "note": "Read-only. Applying reinstalls runtimes, rebuilds venvs and rewires the shell profile, so ask the user to run the command (or use the GUI) rather than doing it yourself.",
+        }),
+    })
+}
+
 pub fn preflight_response(ctx: &AppContext) -> Result<JsonForwardResponse> {
     let intel = build_platform_intelligence(ctx);
     Ok(JsonForwardResponse {

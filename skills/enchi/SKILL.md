@@ -53,6 +53,15 @@ MCP:  doctor / doctor_fix
 CLI:  enchi doctor [--json] [--fix]
 ```
 
+### 6. Move a classic `~/.pyenv` root to `~/.enchi` (optional, never automatic)
+
+```
+MCP:  migrate_plan            (read-only: shows the plan, never applies it)
+CLI:  enchi migrate           (plan)   enchi migrate --apply   enchi migrate --rollback   enchi migrate --cleanup
+```
+
+`doctor` reports `migrate-available` for a classic root and `migrate-unfinished` for a stopped migration. Show the user the plan and let them run `--apply`; it reinstalls runtimes, rebuilds venvs and rewires the shell profile, so do not apply it on your own. Anything it cannot reproduce is left in the old root and reported.
+
 ## Recommended MCP tool order
 
 1. `get_toolkit_guide`

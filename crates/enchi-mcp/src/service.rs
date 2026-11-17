@@ -12,8 +12,8 @@ use rmcp::{
 use crate::model::{
     AvailableVersionsParams, ConfigGetParams, ConfigSetParams, DoctorFixParams,
     EnsureProjectVenvParams, EnsureRuntimeParams, InstallInstructionParams, JsonForwardResponse,
-    PipAnalyzeParams, PipInstallParams, PipListParams, PipPrecheckParams, PipUpdateParams,
-    ProjectPathParams, ProjectVenvResponse, RuntimeInventory, SelfUpdateParams,
+    MigratePlanParams, PipAnalyzeParams, PipInstallParams, PipListParams, PipPrecheckParams,
+    PipUpdateParams, ProjectPathParams, ProjectVenvResponse, RuntimeInventory, SelfUpdateParams,
     SetGlobalVersionParams, SetLocalVersionParams, ToolkitGuide, UninstallRuntimeParams,
     UpdateAllPackagesParams, UpgradeRuntimesParams, VenvDeleteParams, VenvRenameParams,
     VenvUpgradeParams, VersionCatalogResponse, VersionSelectionResponse, WhichParams,
@@ -22,13 +22,13 @@ use crate::ops::{
     DEFAULT_GITHUB_REPO, DEFAULT_SERVER_NAME, build_context, build_install_instructions,
     build_toolkit_guide, doctor_fix_response, doctor_response, ensure_project_venv_response,
     ensure_runtime_response, get_config_response, inspect_environment_response,
-    list_available_versions_response, list_venvs_response, pip_analyze_imports_response,
-    pip_check_response, pip_install_response, pip_list_response, pip_outdated_response,
-    pip_precheck_response, pip_update_response, preflight_response, resolve_runtime_inventory,
-    self_update_response, set_config_response, set_global_versions_response,
-    set_local_versions_response, uninstall_runtime_response, update_all_packages_response,
-    upgrade_runtimes_response, venv_delete_response, venv_rename_response, venv_upgrade_response,
-    which_response,
+    list_available_versions_response, list_venvs_response, migrate_plan_response,
+    pip_analyze_imports_response, pip_check_response, pip_install_response, pip_list_response,
+    pip_outdated_response, pip_precheck_response, pip_update_response, preflight_response,
+    resolve_runtime_inventory, self_update_response, set_config_response,
+    set_global_versions_response, set_local_versions_response, uninstall_runtime_response,
+    update_all_packages_response, upgrade_runtimes_response, venv_delete_response,
+    venv_rename_response, venv_upgrade_response, which_response,
 };
 
 #[derive(Debug, Clone)]
@@ -168,6 +168,27 @@ impl EnchiMcpServer {
         doctor_fix_response(
             &ctx,
             params.apply == Some(true) || params.force == Some(true),
+        )
+        .map(Json)
+        .map_err(|error| error.to_string())
+    }
+
+    #[tool(
+        name = "migrate_plan",
+        annotations(read_only_hint = true, open_world_hint = false),
+        description = "Plan moving a classic ~/.pyenv root to ~/.enchi: what moves, what is rebuilt, what cannot be reproduced, disk needed and blockers. Read-only; it never applies. Applying is a user-approved `enchi migrate --apply` (or the GUI), so show the plan and ask."
+    )]
+    pub async fn migrate_plan(
+        &self,
+        Parameters(params): Parameters<MigratePlanParams>,
+    ) -> Result<Json<JsonForwardResponse>, String> {
+        let ctx = build_context(params.project_dir).map_err(|error| error.to_string())?;
+        migrate_plan_response(
+            &ctx,
+            params.to,
+            params.skip.unwrap_or_default(),
+            params.no_cache == Some(true),
+            params.no_compat_link == Some(true),
         )
         .map(Json)
         .map_err(|error| error.to_string())

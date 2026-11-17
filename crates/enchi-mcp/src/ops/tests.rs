@@ -69,6 +69,7 @@ mod cases {
             "self_update",
             "venv_upgrade",
             "doctor_fix",
+            "migrate_plan",
             "list_venvs",
             "which",
             "uninstall_runtime",
@@ -110,5 +111,58 @@ mod cases {
         } else {
             assert!(path.ends_with("bin/python"));
         }
+    }
+
+    #[test]
+    fn migrate_plan_is_read_only_and_survives_blockers() {
+        use enchi_core::{AppConfig, AppContext};
+
+        let temp = TempDir::new().expect("tempdir");
+        let root = temp.path().join(".pyenv");
+        std::fs::create_dir_all(root.join("versions")).expect("versions");
+        let ctx = AppContext {
+            root: root.clone(),
+            dir: temp.path().to_path_buf(),
+            exe_path: root.join("bin").join("enchi"),
+            env_version: None,
+            env_shell: None,
+            path_env: None,
+            path_ext: None,
+            config: AppConfig::default(),
+        };
+        let to = temp.path().join(".enchi");
+        let response = super::super::runtime::migrate_plan_response(
+            &ctx,
+            Some(to.clone()),
+            vec![],
+            false,
+            false,
+        )
+        .expect("plan");
+        assert_eq!(response.payload["applied"], false);
+        assert_eq!(response.payload["plan"]["to"], to.display().to_string());
+        assert!(
+            response.payload["apply_with"]
+                .as_str()
+                .is_some_and(|command| command.starts_with("enchi migrate --apply --to ")),
+            "{}",
+            response.payload
+        );
+        assert!(!to.exists(), "planning must not create the new root");
+
+        // A destination that already holds something else is a blocker; the plan still comes back.
+        std::fs::create_dir_all(&to).expect("destination");
+        std::fs::write(to.join("something"), "x").expect("file");
+        let blocked =
+            super::super::runtime::migrate_plan_response(&ctx, Some(to), vec![], false, false)
+                .expect("a blocked plan is still returned");
+        assert!(
+            !blocked.payload["plan"]["blockers"]
+                .as_array()
+                .expect("blockers array")
+                .is_empty(),
+            "{}",
+            blocked.payload
+        );
     }
 }

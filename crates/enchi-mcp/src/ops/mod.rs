@@ -30,5 +30,6 @@ pub(crate) use project::{
 };
 pub(crate) use runtime::{
     doctor_fix_response, doctor_response, ensure_runtime_response,
-    list_available_versions_response, preflight_response, resolve_runtime_inventory,
+    list_available_versions_response, migrate_plan_response, preflight_response,
+    resolve_runtime_inventory,
 };

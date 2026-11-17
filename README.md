@@ -9,7 +9,7 @@
 
 Windows, Linux, and macOS are supported. Android/Termux is experimental (source builds).
 
-> **Enchi is the new name of pyenv-native.** Existing installs update in place with `pyenv self-update`, keep `pyenv` as an alias, and keep their `~/.pyenv` root. See [docs/MIGRATING.md](./docs/MIGRATING.md).
+> **Enchi is the new name of pyenv-native.** Existing installs update in place with `pyenv self-update`, keep `pyenv` as an alias, and keep their `~/.pyenv` root. Moving that root to `~/.enchi` is optional: `enchi migrate` shows a plan first. See [docs/MIGRATING.md](./docs/MIGRATING.md).
 
 ![Enchi GUI](docs/screenshots/animated_gui.webp)
 

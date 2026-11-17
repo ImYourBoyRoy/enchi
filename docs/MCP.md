@@ -154,6 +154,7 @@ Current high-value tools include:
 - `preflight` (OS/toolchain intelligence and install readiness)
 - `doctor`
 - `doctor_fix` (safe automated repairs, including removal of Windows App Installer `python.exe` / `python3.exe` stubs; returns the plan by default; pass `apply=true` to run it. `force=true` is a deprecated alias of `apply`)
+- `migrate_plan` (read-only plan for moving a classic `~/.pyenv` root to `~/.enchi`: what moves, what is rebuilt, what cannot be reproduced, disk needed, blockers, and the exact command that applies it. It never applies; ask the user to run `enchi migrate --apply` or use the GUI)
 - `inspect_environment` (structured status overview: versions, origins, venvs)
 - `resolve_project_environment`
 - `list_available_versions` (CPython is refreshed from python.org or NuGet and cached for 24 hours, so new revisions appear without a toolkit update)

@@ -129,6 +129,20 @@ pub(super) fn build_tool_summaries() -> Vec<ToolSummary> {
             example_input: Some(json!({ "apply": true })),
         },
         ToolSummary {
+            tool_name: "migrate_plan".to_string(),
+            use_when: "The active root is a classic ~/.pyenv and the user may want it moved to ~/.enchi, or doctor reported migrate-available / migrate-unfinished.".to_string(),
+            returns: "The migration plan: items to move, rebuild or leave behind, packages that cannot be reproduced, disk needed versus free, blockers, plus the exact command that applies it.".to_string(),
+            side_effects: "Read-only. It never applies the migration: reinstalling runtimes and rewiring the shell profile is a user-approved `enchi migrate --apply` (or the GUI), with `--rollback` and `--cleanup` to undo or finish.".to_string(),
+            arguments: vec![
+                ToolArgument { name: "project_dir".to_string(), required: false, data_type: "path".to_string(), description: "Optional project directory for context.".to_string() },
+                ToolArgument { name: "to".to_string(), required: false, data_type: "path".to_string(), description: "New root. Defaults to ~/.enchi.".to_string() },
+                ToolArgument { name: "skip".to_string(), required: false, data_type: "string[]".to_string(), description: "Runtimes or venvs to leave in the old root, such as 3.14.10 or 3.14.10/envs/api.".to_string() },
+                ToolArgument { name: "no_cache".to_string(), required: false, data_type: "boolean".to_string(), description: "Plan without copying the download cache.".to_string() },
+                ToolArgument { name: "no_compat_link".to_string(), required: false, data_type: "boolean".to_string(), description: "Plan without leaving a compatibility link at the old path.".to_string() },
+            ],
+            example_input: Some(json!({})),
+        },
+        ToolSummary {
             tool_name: "preflight".to_string(),
             use_when: "Before ensure_runtime on macOS/Linux/Android, or whenever you need OS/toolchain intelligence for this utility.".to_string(),
             returns: "Platform facts (OS pretty name, arch, install strategy, Xcode/CLT/OpenSSL or Termux readiness), verdict, blocking issues, and recommended actions.".to_string(),

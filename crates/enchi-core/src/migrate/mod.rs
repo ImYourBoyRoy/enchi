@@ -51,6 +51,77 @@ pub fn default_new_root() -> Option<PathBuf> {
     home_dir().map(|home| home.join(".enchi"))
 }
 
+/// Where this machine stands with `enchi migrate`: whether to offer it, and what an earlier
+/// attempt left behind. Read-only; the doctor hint and the GUI banner both come from here.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+pub struct MigrationStatus {
+    /// The active root is a classic `.pyenv` and the new root does not exist yet.
+    pub offer: bool,
+    pub from: PathBuf,
+    pub to: PathBuf,
+    /// The record of an earlier attempt for this root, if any.
+    pub record: Option<MigrationRecord>,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+pub struct MigrationRecord {
+    pub phase: Phase,
+    pub from: PathBuf,
+    pub to: PathBuf,
+    pub backup: PathBuf,
+    pub backup_exists: bool,
+    pub failures: Vec<RecordFailure>,
+    pub notes: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+pub struct RecordFailure {
+    pub item: String,
+    pub message: String,
+}
+
+impl MigrationRecord {
+    /// Started and not finished: another `--apply` continues it, `--rollback` undoes it.
+    pub fn unfinished(&self) -> bool {
+        matches!(
+            self.phase,
+            Phase::Running | Phase::NeedsAttention | Phase::Rewired
+        )
+    }
+}
+
+/// Work out the status for `ctx.root` and the new root `to`.
+pub fn migration_status(ctx: &AppContext, to: &Path) -> MigrationStatus {
+    let record = Journal::load(to)
+        .filter(|journal| journal.from == ctx.root || journal.to == ctx.root)
+        .map(|journal| MigrationRecord {
+            phase: journal.phase,
+            backup_exists: journal.backup.exists(),
+            failures: journal
+                .failures()
+                .into_iter()
+                .map(|(key, state)| RecordFailure {
+                    item: key.clone(),
+                    message: state.message.clone(),
+                })
+                .collect(),
+            notes: journal.notes.clone(),
+            from: journal.from,
+            to: journal.to,
+            backup: journal.backup,
+        });
+    let is_classic_root = ctx.root.file_name().is_some_and(|name| name == ".pyenv");
+    let is_link = std::fs::symlink_metadata(&ctx.root)
+        .map(|metadata| metadata.file_type().is_symlink())
+        .unwrap_or(false);
+    MigrationStatus {
+        offer: is_classic_root && ctx.root.is_dir() && !is_link && !to.exists(),
+        from: ctx.root.clone(),
+        to: to.to_path_buf(),
+        record,
+    }
+}
+
 pub fn plan_migration(
     ctx: &AppContext,
     options: &MigrateOptions,

@@ -3279,6 +3279,7 @@ function updateActivePipLight(isOutdated, currentVer = '', latestVer = '') {
 const originalLoadDashboard = loadDashboard;
 loadDashboard = async function() {
     await originalLoadDashboard();
+    window.refreshMovePanel?.();
     
     try {
         const jsonStr = await invoke('get_status', { workspaceDir: getWorkspaceDir() });

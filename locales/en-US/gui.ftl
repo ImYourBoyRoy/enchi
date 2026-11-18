@@ -588,6 +588,43 @@ gui-status-updated = Updated
 gui-status-rolled-back = Rolled back
 gui-status-unknown = Unknown
 
+# Moving an existing root (maintenance.js)
+gui-move-title = Move to the Enchi folder
+gui-move-offer = Your Python runtimes live in { $from }. Enchi can move them to { $to }: runtimes are installed again there, virtual environments are rebuilt and checked, and your old folder is kept as a backup until you remove it. This is optional, and nothing changes until you confirm.
+gui-move-review = Review the plan
+gui-move-later = Not now
+gui-move-checking = Working out what would move…
+gui-move-plan-note = Nothing has been changed yet. The old folder is kept as a backup, and its old path becomes a link to the new folder.
+gui-move-plan-note-nolink = Nothing has been changed yet. The old folder stays where it is.
+gui-move-space = About { $needed } needed, { $free } free.
+gui-move-blocked = Cannot start: { $reason }
+gui-move-warning = Warning: { $text }
+gui-move-start = Move now
+gui-move-confirm-title = Move to { $to }?
+gui-move-confirm-body = This installs your runtimes again and rebuilds your virtual environments in the new folder, which can take several minutes. Your old folder is kept as a backup.
+gui-move-running = Moving to the new folder
+gui-move-done = Move complete
+gui-move-attention = Some items need attention
+gui-move-complete = The move is complete. Open a new terminal: terminals that are already running still use the old paths.
+gui-move-backup = The old folder is kept at { $path }.
+gui-move-unfinished = A move to { $to } did not finish. Continue it, or roll it back.
+gui-move-continue = Continue
+gui-move-rollback = Roll back
+gui-move-rollback-title = Roll back the move?
+gui-move-rollback-body = Your old folder is put back and your shell is pointed at it again. The new folder is left in place.
+gui-move-rolling-back = Rolling back the move
+gui-move-rolled-back = Move rolled back
+gui-move-cleanup = Remove the backup
+gui-move-cleanup-title = Remove the backup?
+gui-move-cleanup-body = This permanently deletes { $path }. It cannot be undone.
+gui-move-cleaning = Removing the backup
+gui-move-cleaned = Backup removed
+gui-move-action-install = Install
+gui-move-action-reinstall = Reinstall
+gui-move-action-rebuild = Rebuild
+gui-move-action-copy = Copy
+gui-move-action-leave = Left behind
+
 # Activity tray and toasts (motion.js, app.js)
 gui-activity-title = Activity
 gui-activity-aria = Background activity

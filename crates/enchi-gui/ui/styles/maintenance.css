@@ -49,9 +49,14 @@
 }
 .maint-actions { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .maint-actions .maint-note { margin: 0; flex: 1; }
+.maint-buttons { display: flex; align-items: center; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
+.maint-actions.maint-buttons { justify-content: flex-end; }
 @keyframes maint-in {
   from { opacity: 0; transform: translateY(4px); }
   to { opacity: 1; transform: none; }
 }
 @media (prefers-reduced-motion: reduce) { .maint-panel { animation: none; } }
 html[data-reduced-motion="true"] .maint-panel { animation: none; }
+#move-panel { margin-top: 16px; }
+/* Item names are paths and versions; keep them readable inside right-to-left layouts. */
+.maint-row-name, .maint-row-detail { unicode-bidi: plaintext; }

@@ -418,18 +418,11 @@ fn plugin_path_search_check(ctx: &AppContext) -> DoctorCheck {
 /// migration that was started and not finished. Never more than informational for the offer:
 /// moving a root is optional and is never pushed.
 pub(super) fn migrate_checks(ctx: &AppContext, new_root: Option<&Path>) -> Vec<DoctorCheck> {
-    use crate::migrate::{Journal, Phase};
-
     let Some(to) = new_root else {
         return Vec::new();
     };
-    if let Some(journal) = Journal::load(to)
-        && (journal.from == ctx.root || journal.to == ctx.root)
-        && matches!(
-            journal.phase,
-            Phase::Running | Phase::NeedsAttention | Phase::Rewired
-        )
-    {
+    let status = crate::migrate::migration_status(ctx, to);
+    if let Some(record) = status.record.as_ref().filter(|record| record.unfinished()) {
         return vec![DoctorCheck {
             name: "migrate-unfinished".to_string(),
             status: DoctorStatus::Warn,
@@ -437,17 +430,12 @@ pub(super) fn migrate_checks(ctx: &AppContext, new_root: Option<&Path>) -> Vec<D
                 "doctor-migrate-unfinished",
                 &std::collections::HashMap::from([
                     ("to".to_string(), to.display().to_string()),
-                    ("phase".to_string(), journal.phase.as_str().to_string()),
+                    ("phase".to_string(), record.phase.as_str().to_string()),
                 ]),
             ),
         }];
     }
-
-    let is_classic_root = ctx.root.file_name().is_some_and(|name| name == ".pyenv");
-    let is_link = std::fs::symlink_metadata(&ctx.root)
-        .map(|metadata| metadata.file_type().is_symlink())
-        .unwrap_or(false);
-    if is_classic_root && ctx.root.is_dir() && !is_link && !to.exists() {
+    if status.offer {
         return vec![DoctorCheck {
             name: "migrate-available".to_string(),
             status: DoctorStatus::Info,

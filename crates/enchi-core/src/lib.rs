@@ -89,8 +89,9 @@ pub use meta::{
     cmd_help, cmd_prompt, cmd_shims, cmd_status,
 };
 pub use migrate::{
-    ApplyOptions as MigrateApplyOptions, MigrateOptions, MigrationPlan, cmd_migrate,
-    default_new_root,
+    ApplyOptions as MigrateApplyOptions, MigrateOptions, MigrationPlan, MigrationRecord,
+    MigrationStatus, RecordFailure as MigrationFailure, cmd_migrate, default_new_root,
+    migration_status,
 };
 pub use pip::{
     BulkScope, BulkSummary, BulkUpdateOptions, BulkUpdateReport, DependencyConflict, HeldPackage,

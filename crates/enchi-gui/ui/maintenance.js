@@ -263,6 +263,237 @@
         }
     }
 
+    // ── moving a classic root (~/.pyenv -> ~/.enchi) ───────────
+    // Optional and never automatic: the panel only appears for a classic root, or while a move is
+    // unfinished or its backup is still around. Plan first, confirm, then apply with progress.
+    let moveDismissed = false;
+
+    function moveTitle() {
+        return t('gui-move-title', null, 'Move to the Enchi folder');
+    }
+
+    function moveArgs() {
+        return { workspaceDir: window.getWorkspaceDir?.() || null, skip: [], noCache: false, noCompatLink: false };
+    }
+
+    function busy(button, work) {
+        const wrap = window.Motion?.withBusy || window.withBusy;
+        return wrap ? wrap(button, work) : work();
+    }
+
+    function movePanel() {
+        return doc.getElementById('move-panel');
+    }
+
+    function hideMovePanel(panel) {
+        panel.replaceChildren();
+        panel.hidden = true;
+    }
+
+    function moveButton(label, className, onClick) {
+        const button = h('button', `btn ${className}`, label);
+        button.type = 'button';
+        button.addEventListener('click', () => onClick(button));
+        return button;
+    }
+
+    function moveError(panel, error) {
+        panelShell(panel, moveTitle());
+        panel.appendChild(h('p', 'maint-note maint-error', String(error).split('\n')[0]));
+    }
+
+    function renderMoveOffer(panel, status) {
+        panelShell(panel, moveTitle());
+        panel.appendChild(h('p', 'maint-note', t('gui-move-offer', { from: status.from, to: status.to }, `Your Python runtimes live in ${status.from}. Enchi can move them to ${status.to}. This is optional, and nothing changes until you confirm.`)));
+        const bar = h('div', 'maint-actions maint-buttons');
+        bar.append(
+            moveButton(t('gui-move-later', null, 'Not now'), 'btn-outline', () => {
+                moveDismissed = true;
+                hideMovePanel(panel);
+            }),
+            moveButton(t('gui-move-review', null, 'Review the plan'), 'btn-primary', (button) => reviewMove(button, status)),
+        );
+        panel.appendChild(bar);
+    }
+
+    function actionBadge(action) {
+        const tones = { install: 'info', reinstall: 'info', rebuild: 'info', copy: 'muted', leave: 'warn' };
+        const fallback = { install: 'Install', reinstall: 'Reinstall', rebuild: 'Rebuild', copy: 'Copy', leave: 'Left behind' };
+        return h('span', `badge badge-${tones[action] || 'muted'}`, t(`gui-move-action-${action}`, null, fallback[action] || action));
+    }
+
+    function renderMovePlan(panel, status, plan) {
+        panelShell(panel, moveTitle());
+        const rows = h('div', 'maint-rows');
+        plan.items.forEach((item) => {
+            const el = h('div', 'maint-row');
+            const head = h('div', 'maint-row-head');
+            head.append(h('span', 'maint-row-name', item.name), actionBadge(item.action));
+            el.appendChild(head);
+            if (item.reason) el.appendChild(h('div', 'maint-row-detail', item.reason));
+            rows.appendChild(el);
+        });
+        if (plan.items.length > 0) panel.appendChild(rows);
+        if (plan.bytes_free !== null && plan.bytes_free !== undefined) {
+            panel.appendChild(h('p', 'maint-note', t('gui-move-space', {
+                needed: humanBytes(plan.bytes_needed), free: humanBytes(plan.bytes_free),
+            }, `About ${humanBytes(plan.bytes_needed)} needed, ${humanBytes(plan.bytes_free)} free.`)));
+        }
+        plan.warnings.forEach((text) => panel.appendChild(h('p', 'maint-note', t('gui-move-warning', { text }, `Warning: ${text}`))));
+        plan.blockers.forEach((reason) => panel.appendChild(h('p', 'maint-note maint-error', t('gui-move-blocked', { reason }, `Cannot start: ${reason}`))));
+        const note = plan.compat_link
+            ? t('gui-move-plan-note', null, 'Nothing has been changed yet. The old folder is kept as a backup, and its old path becomes a link to the new folder.')
+            : t('gui-move-plan-note-nolink', null, 'Nothing has been changed yet. The old folder stays where it is.');
+        const bar = h('div', 'maint-actions');
+        bar.appendChild(h('p', 'maint-note', note));
+        const buttons = h('div', 'maint-buttons');
+        const start = moveButton(t('gui-move-start', null, 'Move now'), 'btn-primary', (button) => confirmMove(button, status, plan));
+        start.disabled = plan.blockers.length > 0;
+        buttons.append(
+            moveButton(t('gui-move-later', null, 'Not now'), 'btn-outline', () => {
+                moveDismissed = true;
+                hideMovePanel(panel);
+            }),
+            start,
+        );
+        bar.appendChild(buttons);
+        panel.appendChild(bar);
+        panel.scrollIntoView({ block: 'nearest' });
+    }
+
+    function humanBytes(bytes) {
+        const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+        let value = Number(bytes) || 0;
+        let unit = 0;
+        while (value >= 1024 && unit < units.length - 1) {
+            value /= 1024;
+            unit += 1;
+        }
+        return `${unit === 0 ? value : value.toFixed(1)} ${units[unit]}`;
+    }
+
+    async function reviewMove(button, status) {
+        const panel = movePanel();
+        panelShell(panel, moveTitle());
+        panel.appendChild(h('p', 'maint-note', t('gui-move-checking', null, 'Working out what would move…')));
+        try {
+            const plan = await busy(button, async () => parseReport(await invoke('plan_migration', moveArgs())));
+            renderMovePlan(panel, status, plan);
+        } catch (error) {
+            moveError(panel, error);
+        }
+    }
+
+    async function confirmMove(button, status, plan) {
+        const ok = await showModal(
+            t('gui-move-confirm-title', { to: plan.to }, `Move to ${plan.to}?`),
+            t('gui-move-confirm-body', null, 'This installs your runtimes again and rebuilds your virtual environments in the new folder, which can take several minutes. Your old folder is kept as a backup.'),
+            [
+                { label: t('gui-move-start', null, 'Move now'), style: 'btn-primary', primary: true },
+                { label: t('gui-cancel', null, 'Cancel'), style: 'btn-outline' },
+            ],
+        );
+        if (ok) runMove(button, 'apply');
+    }
+
+    function renderMoveRecord(panel, record) {
+        panelShell(panel, moveTitle());
+        const unfinished = record.phase === 'running' || record.phase === 'needs_attention' || record.phase === 'rewired';
+        if (unfinished) {
+            panel.appendChild(h('p', 'maint-note', t('gui-move-unfinished', { to: record.to }, `A move to ${record.to} did not finish. Continue it, or roll it back.`)));
+        } else {
+            panel.appendChild(h('p', 'maint-note', t('gui-move-complete', null, 'The move is complete. Open a new terminal: terminals that are already running still use the old paths.')));
+        }
+        const rows = h('div', 'maint-rows');
+        record.failures.forEach((failure) => rows.appendChild(row(failure.item, 'failed', failure.message)));
+        if (record.failures.length > 0) panel.appendChild(rows);
+        record.notes.forEach((text) => panel.appendChild(h('p', 'maint-note', text)));
+        if (record.backup_exists) {
+            panel.appendChild(h('p', 'maint-note', t('gui-move-backup', { path: record.backup }, `The old folder is kept at ${record.backup}.`)));
+        }
+        const bar = h('div', 'maint-actions maint-buttons');
+        bar.appendChild(moveButton(t('gui-move-rollback', null, 'Roll back'), 'btn-outline', (button) => confirmRollback(button)));
+        if (unfinished) {
+            bar.appendChild(moveButton(t('gui-move-continue', null, 'Continue'), 'btn-primary', (button) => runMove(button, 'apply')));
+        } else if (record.backup_exists) {
+            bar.appendChild(moveButton(t('gui-move-cleanup', null, 'Remove the backup'), 'btn-outline', (button) => confirmCleanup(button, record)));
+        }
+        panel.appendChild(bar);
+    }
+
+    async function confirmRollback(button) {
+        const ok = await showModal(
+            t('gui-move-rollback-title', null, 'Roll back the move?'),
+            t('gui-move-rollback-body', null, 'Your old folder is put back and your shell is pointed at it again. The new folder is left in place.'),
+            [
+                { label: t('gui-move-rollback', null, 'Roll back'), style: 'btn-primary', primary: true },
+                { label: t('gui-cancel', null, 'Cancel'), style: 'btn-outline' },
+            ],
+        );
+        if (ok) runMove(button, 'rollback');
+    }
+
+    async function confirmCleanup(button, record) {
+        // Deleting the backup is permanent, so it uses the destructive confirm (Cancel is the default).
+        const ok = await showConfirm(
+            t('gui-move-cleanup-title', null, 'Remove the backup?'),
+            t('gui-move-cleanup-body', { path: record.backup }, `This permanently deletes ${record.backup}. It cannot be undone.`),
+        );
+        if (ok) runMove(button, 'cleanup');
+    }
+
+    async function runMove(button, action) {
+        const panel = movePanel();
+        const labels = {
+            apply: ['gui-move-running', 'Moving to the new folder', 'gui-move-done', 'Move complete'],
+            rollback: ['gui-move-rolling-back', 'Rolling back the move', 'gui-move-rolled-back', 'Move rolled back'],
+            cleanup: ['gui-move-cleaning', 'Removing the backup', 'gui-move-cleaned', 'Backup removed'],
+        }[action];
+        const work = async () => {
+            const { report, activity } = await runTracked(
+                'run_migration',
+                { ...moveArgs(), action },
+                t(labels[0], null, labels[1]),
+            );
+            const failed = report.failures && report.failures.length > 0;
+            if (failed || report.phase === 'needs_attention') {
+                activity?.fail(t('gui-move-attention', null, 'Some items need attention'), JSON.stringify(report.failures, null, 2));
+            } else {
+                activity?.done(t(labels[2], null, labels[3]));
+            }
+            window.announce?.(t(labels[2], null, labels[3]));
+            window.loadInstalled?.();
+            window.loadVenvs?.();
+            await refreshMove();
+        };
+        try {
+            await busy(button, work);
+        } catch (error) {
+            moveError(panel, error);
+        }
+    }
+
+    async function refreshMove() {
+        const panel = movePanel();
+        if (!panel) return;
+        try {
+            const status = parseReport(await invoke('get_migration_status', { workspaceDir: window.getWorkspaceDir?.() || null }));
+            const record = status.record;
+            const keepRecord = record && (record.phase === 'running' || record.phase === 'needs_attention'
+                || record.phase === 'rewired' || (record.phase === 'complete' && record.backup_exists));
+            if (keepRecord) renderMoveRecord(panel, record);
+            else if (status.offer && !moveDismissed) renderMoveOffer(panel, status);
+            else hideMovePanel(panel);
+        } catch (error) {
+            // The offer is optional; a failure to look must never get in the way of the dashboard.
+            console.warn('migration status unavailable:', error);
+            hideMovePanel(panel);
+        }
+    }
+
+    // The dashboard calls this each time it loads, once translations are ready.
+    window.refreshMovePanel = refreshMove;
+
     function bind(id, handler) {
         const button = doc.getElementById(id);
         if (button) button.addEventListener('click', () => handler(button));

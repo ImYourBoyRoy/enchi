@@ -159,7 +159,7 @@ package sets, and a failed bulk update can be undone with one command.
 in the new root so an interrupted run resumes, rebuilds venvs with the `venv upgrade` restore logic,
 refuses to rebuild what it cannot reproduce faithfully (local-label builds such as `torch+cu126`, URL/VCS
 and editable installs), leaves the old root in place when anything stays behind, and offers `--rollback`
-and `--cleanup`. Verified on Linux with a real source-built runtime and a real venv. Not done: snapshots
+and `--cleanup`. Surfaces: CLI, a read-only MCP `migrate_plan` tool, a `doctor` hint, and a GUI panel (plan, confirm, progress, rollback, cleanup). Verified on Linux with a real source-built runtime and a real venv. Not done: snapshots
 as the safety net (Phase 6), the uv backend, prebuilt installs (Phase 2); runtimes are always reinstalled
 with the default provider. The spec below is the original design.
 

@@ -230,6 +230,94 @@ async fn run_bulk_package_updates(
     .await
 }
 
+/// Whether to offer moving a classic `~/.pyenv` root, and what an earlier attempt left behind.
+#[tauri::command]
+async fn get_migration_status(workspace_dir: Option<String>) -> Result<String, String> {
+    run_blocking(move || {
+        let ctx = get_context_with_dir(workspace_dir)?;
+        let to = enchi_core::default_new_root()
+            .ok_or_else(|| "cannot work out the new root".to_string())?;
+        to_json(&enchi_core::migration_status(&ctx, &to))
+    })
+    .await
+}
+
+fn migrate_options(
+    skip: Vec<String>,
+    no_cache: bool,
+    no_compat_link: bool,
+) -> enchi_core::MigrateOptions {
+    enchi_core::MigrateOptions {
+        skip,
+        no_cache,
+        no_compat_link,
+        json: true,
+        ..Default::default()
+    }
+}
+
+/// Parse the JSON a `migrate --json` report prints. A plan with blockers exits non-zero but is
+/// exactly what the panel must show, so only a missing document is an error.
+fn migrate_json(report: &enchi_core::CommandReport) -> Result<String, String> {
+    let text = report.stdout.join("\n");
+    if serde_json::from_str::<serde_json::Value>(&text).is_ok() {
+        return Ok(text);
+    }
+    let message = report
+        .stderr
+        .iter()
+        .chain(report.stdout.iter())
+        .cloned()
+        .collect::<Vec<_>>()
+        .join("\n");
+    Err(message)
+}
+
+/// What `enchi migrate` would do (no changes made).
+#[tauri::command]
+async fn plan_migration(
+    workspace_dir: Option<String>,
+    skip: Vec<String>,
+    no_cache: bool,
+    no_compat_link: bool,
+) -> Result<String, String> {
+    run_blocking(move || {
+        let ctx = get_context_with_dir(workspace_dir)?;
+        let options = migrate_options(skip, no_cache, no_compat_link);
+        let report = enchi_core::cmd_migrate(&ctx, &options, &mut |_| {});
+        migrate_json(&report)
+    })
+    .await
+}
+
+/// Apply, roll back or clean up a migration (`action`). Progress arrives as events.
+#[tauri::command]
+async fn run_migration(
+    app: tauri::AppHandle,
+    workspace_dir: Option<String>,
+    operation_id: String,
+    action: String,
+    skip: Vec<String>,
+    no_cache: bool,
+    no_compat_link: bool,
+) -> Result<String, String> {
+    run_blocking(move || {
+        let ctx = get_context_with_dir(workspace_dir)?;
+        let mut options = migrate_options(skip, no_cache, no_compat_link);
+        match action.as_str() {
+            "apply" => options.apply = true,
+            "rollback" => options.rollback = true,
+            "cleanup" => options.cleanup = true,
+            other => return Err(format!("unknown migration action: {other}")),
+        }
+        let report = enchi_core::cmd_migrate(&ctx, &options, &mut |step| {
+            emit_progress(&app, &operation_id, step);
+        });
+        migrate_json(&report)
+    })
+    .await
+}
+
 /// Uninstall a Python version asynchronously.
 /// Uses `force=true` because the GUI provides its own confirmation modal,
 /// avoiding the stdin-blocking `confirm_uninstall()` prompt.
@@ -1735,6 +1823,9 @@ fn main() {
             run_runtime_upgrades,
             plan_bulk_package_updates,
             run_bulk_package_updates,
+            get_migration_status,
+            plan_migration,
+            run_migration,
             get_status,
             get_available_versions,
             get_installed_versions,

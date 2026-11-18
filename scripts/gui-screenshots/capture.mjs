@@ -72,6 +72,11 @@ const VIEWS = [
   { nav: 'view-installed', file: 'Uninstall_Confirm', pre: openUninstall, wait: waitModal, extra: true, scratch: true },
   { nav: 'view-settings', file: 'Settings', wait: waitSettings },
   { nav: 'view-about', file: 'About', wait: waitAbout },
+  // GUI_MOCK=classic: a classic ~/.pyenv root, so the optional "move to ~/.enchi" panel shows.
+  { nav: 'view-dashboard', file: 'Move_Offer', wait: waitMoveOffer, only: 'classic', scratch: true },
+  { nav: 'view-dashboard', file: 'Move_Plan', pre: openMovePlan, wait: waitMovePlan, only: 'classic', scratch: true },
+  { nav: 'view-dashboard', file: 'Move_Confirm', pre: confirmMove, wait: waitModal, only: 'classic', scratch: true },
+  { nav: 'view-dashboard', file: 'Move_Done', pre: applyMove, wait: waitMoveDone, only: 'classic', scratch: true },
   // Last on purpose: the mocked rename really renames, which later frames would show.
   { nav: 'view-venvs', file: 'Rename_Done', pre: submitRename, wait: waitModal, extra: true, scratch: true },
 ];
@@ -339,6 +344,47 @@ function mockTauriSource() {
     },
   });
 
+  // The optional move of a classic ~/.pyenv root. Only GUI_MOCK=classic offers it.
+  let moveState = MOCK === 'classic' ? 'offer' : 'none';
+  const moveFrom = '/home/roy/.pyenv';
+  const moveTo = '/home/roy/.enchi';
+  const moveBackup = '/home/roy/.pyenv.pre-enchi';
+  Object.assign(handlers, {
+    get_migration_status: () => JSON.stringify({
+      offer: moveState === 'offer', from: moveFrom, to: moveTo,
+      record: moveState === 'complete'
+        ? { phase: 'complete', from: moveFrom, to: moveTo, backup: moveBackup, backup_exists: true, failures: [], notes: [] }
+        : null,
+    }),
+    plan_migration: () => JSON.stringify({
+      from: moveFrom, to: moveTo, compat_link: true, bytes_needed: 3_400_000_000, bytes_free: 212_000_000_000,
+      warnings: ['3.14.3/envs/server-manager has packages that cannot be rebuilt (torch 2.14.1+cu126) and stays in the old folder.'],
+      blockers: [],
+      items: [
+        { kind: 'binaries', name: 'enchi, enchi-mcp, enchi-gui', action: 'install', reason: 'installed into the new folder' },
+        { kind: 'runtime', name: '3.14.3', action: 'reinstall', reason: 'a Python build is tied to the folder it was built in' },
+        { kind: 'venv', name: '3.14.3/envs/pondlets-play', action: 'rebuild', reason: '12 packages, rebuilt and checked with pip check' },
+        { kind: 'venv', name: '3.14.3/envs/server-manager', action: 'leave', reason: 'torch 2.14.1+cu126 (local build +cu126) cannot be reproduced' },
+        { kind: 'config', name: 'config.toml', action: 'copy', reason: 'settings carry over' },
+      ],
+    }),
+    run_migration: async (args) => {
+      if (args.action === 'apply') {
+        for (const step of ['installing bin', 'runtime 3.14.3: installing', 'venv 3.14.3/envs/pondlets-play: rebuilding']) {
+          emit({ id: args.operationId, step });
+          await sleep(120);
+        }
+        moveState = 'complete';
+      } else {
+        moveState = args.action === 'rollback' ? 'offer' : 'none';
+      }
+      return JSON.stringify({
+        summary: 'migration complete', phase: args.action === 'rollback' ? 'rolled_back' : 'complete',
+        from: moveFrom, to: moveTo, backup: moveBackup, failures: [], notes: [],
+      });
+    },
+  });
+
   if (MOCK === 'errors') {
     handlers.get_installed_versions = failing('versions');
     handlers.get_managed_venvs = failing('venv list');
@@ -435,6 +481,34 @@ async function applyUpgrades(page) {
 }
 async function waitUpgradeDone(page) {
   await page.waitForFunction(() => /upgraded to 3\.14\.10/.test(document.getElementById('upgrade-panel')?.textContent || ''));
+}
+async function waitMoveOffer(page) {
+  // The offer, not a plan or a finished move: the dashboard re-renders the panel each time it opens.
+  await page.waitForFunction(() => {
+    const panel = document.getElementById('move-panel');
+    return !panel?.hidden && !panel.querySelector('.maint-row') && panel.querySelectorAll('.btn').length === 2;
+  });
+}
+async function openMovePlan(page) {
+  await waitMoveOffer(page);
+  await page.locator('#move-panel .btn-primary').click();
+}
+async function waitMovePlan(page) {
+  await page.waitForFunction(() => document.querySelectorAll('#move-panel .maint-row').length >= 4);
+}
+async function confirmMove(page) {
+  // Continues from the plan frame: Move now opens the confirmation dialog.
+  await page.locator('#move-panel .maint-buttons .btn-primary').click();
+}
+async function applyMove(page) {
+  await confirmMove(page);
+  await page.locator('.modal-actions .btn-primary').click();
+}
+async function waitMoveDone(page) {
+  await page.waitForFunction(() => !document.querySelector('.modal-overlay')
+    && document.querySelectorAll('#move-panel .maint-buttons .btn').length === 2
+    && !document.querySelector('#move-panel .maint-row')
+    && document.querySelector('#move-panel .maint-buttons .btn-primary') === null);
 }
 async function openBulkPlan(page) {
   await page.locator('#btn-bulk-update').click();
@@ -599,14 +673,14 @@ async function main() {
     await page.goto(`${origin}/index.html`, { waitUntil: 'networkidle' });
     await page.waitForFunction(() => document.fonts?.status === 'loaded' || document.fonts?.status === 'loading');
     await page.evaluate(() => document.fonts.ready);
-    if (!MOCK) await waitDashboard(page);
+    if (!MOCK || MOCK === 'classic') await waitDashboard(page);
     else await page.waitForTimeout(800);
     // Freeze motion through the app's own prefers-reduced-motion rules (inline styles are blocked by CSP).
     await page.emulateMedia({ reducedMotion: 'reduce' });
 
     const pngs = [];
     // `scratch` frames exist for PNG review runs (menus, details); they are not published as docs images.
-    for (const view of VIEWS.filter((v) => (!ONLY.length || ONLY.includes(v.file)) && (!v.scratch || PNG_ONLY))) {
+    for (const view of VIEWS.filter((v) => (!ONLY.length || ONLY.includes(v.file)) && (!v.scratch || PNG_ONLY) && (!v.only || v.only === MOCK))) {
       // Frames start from a clean slate: no open drawer, menu, or leftover panel state.
       await page.keyboard.press('Escape');
       if (!view.keepTray) {
@@ -627,7 +701,7 @@ async function main() {
         document.querySelector('.content')?.scrollTo(0, 0);
         document.getElementById('main-content')?.scrollTo(0, 0);
       });
-      if (MOCK) await page.waitForTimeout(700);
+      if (MOCK && !view.only) await page.waitForTimeout(700);
       else await view.wait(page);
       await page.evaluate(() => {
         if (!document.querySelector('.card-menu.is-open')) document.activeElement?.blur?.();

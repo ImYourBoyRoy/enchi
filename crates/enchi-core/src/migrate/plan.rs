@@ -155,7 +155,7 @@ pub(super) fn plan(
     }
     if to.exists() && !options.resuming && !dir_is_empty(to) {
         plan.blockers.push(format!(
-            "the new root {} already exists and is not empty",
+            "the new root {} already exists and is not empty; remove it (after a rollback it is left for you to delete) or choose another folder with --to",
             to.display()
         ));
     }

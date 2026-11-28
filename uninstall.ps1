@@ -19,7 +19,7 @@ Also delete installed Pythons, virtual environments, and caches. Without it thos
 Pass 'false' to leave shell integration (profiles, PATH) in place.
 
 .EXAMPLE
-irm https://github.com/imyourboyroy/pyenv-native/releases/latest/download/uninstall.ps1 -OutFile $env:TEMP\enchi-uninstall.ps1; & $env:TEMP\enchi-uninstall.ps1 -RemoveRoot
+irm https://github.com/imyourboyroy/enchi/releases/latest/download/uninstall.ps1 -OutFile $env:TEMP\enchi-uninstall.ps1; & $env:TEMP\enchi-uninstall.ps1 -RemoveRoot
 #>
 
 param(

@@ -26,7 +26,7 @@ Repo-local rules for AI agents working on **Enchi** or using it to manage Python
 - Install, update, and uninstall logic lives in Rust (`crates/enchi-core/src/installer/`, exposed as `enchi self-install` / `self-update` / `self-uninstall`). `install.sh`/`install.ps1` only download, verify, and run it — do not add install logic to scripts.
 - Every install path must ship **both** `enchi` and `enchi-mcp` (release bundles are built by `cargo xtask bundle`). The legacy aliases `pyenv`, `pyenv-mcp`, and `pyenv-gui` are not in the `enchi-*` bundles; `enchi self-install` creates them only when upgrading an existing pyenv-native install, and system packages ship `pyenv` / `pyenv-mcp` as symlinks.
 - Every release publishes two archive sets with the same contents: `enchi-<platform>-<arch>` and the legacy `pyenv-native-<platform>-<arch>` (which also carries a `pyenv` copy of the CLI). Already-installed pyenv-native binaries download the legacy name and run `<bundle>/pyenv self-install`, so do not rename or drop it casually (`cargo xtask bundle --no-legacy-compat` / `XTASK_LEGACY_COMPAT=false` switch it off deliberately).
-- Naming lives in `crates/enchi-core/src/brand.rs` and `xtask/src/brand.rs`. The GitHub repository keeps the name `imyourboyroy/pyenv-native` until it is renamed; that name is one constant in each of those files, plus the defaults in `install.sh` (`DEFAULT_GITHUB_REPO`), `install.ps1` (`-GitHubRepo`), and `python-package/src/enchi_bootstrap/github.py`.
+- Naming lives in `crates/enchi-core/src/brand.rs` and `xtask/src/brand.rs`. The GitHub repository is `imyourboyroy/enchi` (renamed from `pyenv-native`; the old URLs redirect, so never create another repository called `pyenv-native`). The name is one constant in each of those files, plus the defaults in `install.sh` (`DEFAULT_GITHUB_REPO`), `install.ps1` (`-GitHubRepo`), and `python-package/src/enchi_bootstrap/github.py`.
 - Run `cargo test` in affected crates before claiming success.
 - Do not break the version-selection precedence: shell → local `.python-version` → parents → global → system.
 - CPython install catalogs are live. Read `https://www.python.org/ftp/python/` (24h cache). The compiled `crates/enchi-core/data/known_versions.txt` is only the base seed. Publisher caches merge new names into `ENCHI_ROOT/cache/metadata/known_versions.txt` and do not rewrite the shipped seed. Windows CPython still uses NuGet, and PyPy still uses the PyPy version manifest.
@@ -59,7 +59,7 @@ Repo-local rules for AI agents working on **Enchi** or using it to manage Python
 Install (all agents): see [docs/agent-skills/README.md](docs/agent-skills/README.md)
 
 ```text
-Install the agent skills from https://github.com/imyourboyroy/pyenv-native
+Install the agent skills from https://github.com/imyourboyroy/enchi
 ```
 
 ```bash

@@ -5,9 +5,9 @@
 From your **project root** (not the Enchi repo):
 
 ```bash
-git clone --depth 1 https://github.com/imyourboyroy/pyenv-native.git /tmp/pyenv-native
+git clone --depth 1 https://github.com/imyourboyroy/enchi.git /tmp/enchi
 mkdir -p .github/skills
-cp -R /tmp/pyenv-native/skills/* .github/skills/
+cp -R /tmp/enchi/skills/* .github/skills/
 ```
 
 Or from inside a clone of this repository:
@@ -21,7 +21,7 @@ Copilot discovers skills under `.github/skills/`, `.claude/skills/`, or `.agents
 ## Agent prompt
 
 ```text
-Install the Enchi agent skills into this project's .github/skills from https://github.com/imyourboyroy/pyenv-native
+Install the Enchi agent skills into this project's .github/skills from https://github.com/imyourboyroy/enchi
 ```
 
 ## Custom instructions

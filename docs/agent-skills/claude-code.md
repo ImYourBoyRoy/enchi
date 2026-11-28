@@ -5,7 +5,7 @@
 In Claude Code:
 
 ```text
-/plugin marketplace add https://github.com/imyourboyroy/pyenv-native.git
+/plugin marketplace add https://github.com/imyourboyroy/enchi.git
 /plugin install enchi@enchi-skills
 ```
 
@@ -14,14 +14,14 @@ If SSH clone fails, use the HTTPS marketplace URL above.
 ## Local / development
 
 ```bash
-git clone https://github.com/imyourboyroy/pyenv-native.git
+git clone https://github.com/imyourboyroy/enchi.git
 claude --plugin-dir /path/to/pyenv-native
 ```
 
 ## Agent prompt
 
 ```text
-Install the agent skills from https://github.com/imyourboyroy/pyenv-native using the Claude Code plugin marketplace or --plugin-dir
+Install the agent skills from https://github.com/imyourboyroy/enchi using the Claude Code plugin marketplace or --plugin-dir
 ```
 
 ## Skills location

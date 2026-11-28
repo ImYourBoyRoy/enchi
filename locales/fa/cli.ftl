@@ -77,4 +77,4 @@ cli-help-concepts =
       یافتن نسخه‌ها: `enchi install --list 3.13` یا `enchi available 3.13`.
       انتخاب نسخه: PYENV_VERSION، سپس `.python-version`، سپس فایل نسخهٔ سراسری.
     
-    برای راهنمای کامل `enchi help <command>` را اجرا کنید. مستندات: https://github.com/imyourboyroy/pyenv-native
+    برای راهنمای کامل `enchi help <command>` را اجرا کنید. مستندات: https://github.com/imyourboyroy/enchi

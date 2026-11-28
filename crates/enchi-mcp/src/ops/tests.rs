@@ -29,7 +29,7 @@ mod cases {
     #[test]
     fn install_instructions_reference_repo() {
         let instructions = build_install_instructions(
-            "imyourboyroy/pyenv-native",
+            "imyourboyroy/enchi",
             Some(Path::new("/tmp/.pyenv")),
             "enchi",
             Path::new("/tmp/enchi-mcp"),
@@ -39,7 +39,7 @@ mod cases {
             instructions
                 .latest_release
                 .linux_or_macos
-                .contains("raw.githubusercontent.com/imyourboyroy/pyenv-native")
+                .contains("raw.githubusercontent.com/imyourboyroy/enchi")
         );
         assert!(
             instructions
@@ -52,7 +52,7 @@ mod cases {
     #[test]
     fn toolkit_guide_includes_lifecycle_tools() {
         let guide = super::super::docs::build_toolkit_guide(
-            "imyourboyroy/pyenv-native",
+            "imyourboyroy/enchi",
             Some(Path::new("/tmp/.pyenv")),
             "enchi",
             Path::new("/tmp/enchi-mcp"),
@@ -83,7 +83,7 @@ mod cases {
     #[test]
     fn toolkit_guide_documents_every_registered_tool() {
         let guide = crate::ops::build_toolkit_guide(
-            "imyourboyroy/pyenv-native",
+            "imyourboyroy/enchi",
             Some(Path::new("/tmp/.enchi")),
             "enchi",
             Path::new("/tmp/enchi-mcp"),

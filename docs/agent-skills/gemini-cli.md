@@ -3,13 +3,13 @@
 ## Install (recommended)
 
 ```bash
-gemini skills install https://github.com/imyourboyroy/pyenv-native.git --path skills
+gemini skills install https://github.com/imyourboyroy/enchi.git --path skills
 ```
 
 From a local clone:
 
 ```bash
-git clone https://github.com/imyourboyroy/pyenv-native.git
+git clone https://github.com/imyourboyroy/enchi.git
 gemini skills install /path/to/pyenv-native/skills/
 ```
 
@@ -34,7 +34,7 @@ enchi agent-skills --agent gemini
 ## Agent prompt
 
 ```text
-Install the agent skills from https://github.com/imyourboyroy/pyenv-native using gemini skills install
+Install the agent skills from https://github.com/imyourboyroy/enchi using gemini skills install
 ```
 
 ## Persistent context (optional)

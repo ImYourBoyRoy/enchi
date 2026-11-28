@@ -11,7 +11,7 @@ pyenv-native is now **Enchi**. The tool, its behaviour, and its pyenv compatibil
 | `PYENV_NATIVE_RELEASE_BASE_URL` | `ENCHI_RELEASE_BASE_URL` (the old name is still read) |
 | `~/.pyenv` for new installs | `~/.enchi` for **fresh** installs only |
 
-The GitHub repository is still `imyourboyroy/pyenv-native` for now; its URLs, and the release download URLs the install scripts use, do not change.
+The GitHub repository was renamed from `imyourboyroy/pyenv-native` to `imyourboyroy/enchi` in 0.9.0. GitHub redirects the old web, API, raw and release-download URLs, so already-installed 0.7.x and 0.8.x builds keep updating themselves (verified with the published 0.7.2 binary). Update bookmarks, clones (`git remote set-url origin https://github.com/imyourboyroy/enchi.git`) and scripts when convenient. The release asset names `pyenv-native-<platform>-<arch>` are unchanged on purpose: older updaters download exactly those.
 
 ## If you already have pyenv-native installed
 

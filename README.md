@@ -22,14 +22,14 @@ Pick the block for the machine you are on. Coding agents: run that block, then `
 ### Windows (PowerShell 7+)
 
 ```powershell
-irm https://github.com/imyourboyroy/pyenv-native/releases/latest/download/install.ps1 | iex
+irm https://github.com/imyourboyroy/enchi/releases/latest/download/install.ps1 | iex
 enchi doctor
 ```
 
 ### Linux / macOS / Termux
 
 ```bash
-curl -fsSL https://github.com/imyourboyroy/pyenv-native/releases/latest/download/install.sh | sh
+curl -fsSL https://github.com/imyourboyroy/enchi/releases/latest/download/install.sh | sh
 export PATH="$HOME/.enchi/bin:$PATH"
 eval "$("$HOME/.enchi/bin/enchi" init - bash)"   # use zsh or fish if that is your shell
 enchi doctor
@@ -56,16 +56,16 @@ sudo apt install ./enchi_<version>_amd64.deb      # or: sudo dnf install ./enchi
 sudo installer -pkg enchi-macos-arm64.pkg -target /   # macOS (or double-click it)
 ```
 
-Every asset has a `.sha256` file, the release carries a combined `SHA256SUMS` and a CycloneDX SBOM, and assets have GitHub build-provenance attestations (`gh attestation verify <file> --repo imyourboyroy/pyenv-native`). Package installs put `enchi` and `enchi-mcp` in the system prefix (`/usr/local` on macOS, plus `Enchi.app` in Applications) with `pyenv` / `pyenv-mcp` as compatibility links; Python versions and shims live per user in `~/.enchi` (an existing `~/.pyenv` keeps being used), which the package adds to `PATH` through `/etc/profile.d`. The `.deb` and `.rpm` are named `enchi` and replace the old `pyenv-native` package. Details, upgrades from script installs, and the package-managed update rules: [docs/INSTRUCTIONS.md](./docs/INSTRUCTIONS.md#native-installers).
+Every asset has a `.sha256` file, the release carries a combined `SHA256SUMS` and a CycloneDX SBOM, and assets have GitHub build-provenance attestations (`gh attestation verify <file> --repo imyourboyroy/enchi`; releases before 0.9.0 were signed under the old name, so use `--repo imyourboyroy/pyenv-native` for those). Package installs put `enchi` and `enchi-mcp` in the system prefix (`/usr/local` on macOS, plus `Enchi.app` in Applications) with `pyenv` / `pyenv-mcp` as compatibility links; Python versions and shims live per user in `~/.enchi` (an existing `~/.pyenv` keeps being used), which the package adds to `PATH` through `/etc/profile.d`. The `.deb` and `.rpm` are named `enchi` and replace the old `pyenv-native` package. Details, upgrades from script installs, and the package-managed update rules: [docs/INSTRUCTIONS.md](./docs/INSTRUCTIONS.md#native-installers).
 
 ### pipx (any OS with Python)
 
 ```bash
 pipx install enchi
-enchi-bootstrap install --github-repo imyourboyroy/pyenv-native
+enchi-bootstrap install --github-repo imyourboyroy/enchi
 ```
 
-(`enchi-bootstrap` is the console script, so it never shadows the real `enchi`. `imyourboyroy/pyenv-native` is the repository that publishes releases; it keeps that name until the repository is renamed.)
+(`enchi-bootstrap` is the console script, so it never shadows the real `enchi`. `imyourboyroy/enchi` is the repository that publishes releases. It was called `pyenv-native` until 0.9.0; the old URLs redirect.)
 
 A Homebrew formula is generated on each release (`enchi.rb` asset), but there is no public Homebrew tap yet. Do not run `brew install enchi`.
 
@@ -100,7 +100,7 @@ Managed venvs can be migrated to another installed Python with `enchi venv upgra
 | **Upgrade** | Re-run `install.ps1`, or `enchi self-update --yes` | Re-run `install.sh`, or `enchi self-update --yes` |
 | **Uninstall** | `enchi self-uninstall`, or `irm …/uninstall.ps1 \| iex` | `enchi self-uninstall`, or `curl …/uninstall.sh \| sh -s -- --remove-root` |
 
-pipx: `pipx upgrade enchi` then `enchi-bootstrap install --github-repo imyourboyroy/pyenv-native`.
+pipx: `pipx upgrade enchi` then `enchi-bootstrap install --github-repo imyourboyroy/enchi`.
 
 ---
 
@@ -133,7 +133,7 @@ Register MCP: `enchi-mcp print-config` (paste into Cursor MCP settings). Quick J
 **Install agent skills** (Cursor, Claude Code, Gemini CLI, Copilot, and more):
 
 ```text
-Install the agent skills from https://github.com/imyourboyroy/pyenv-native
+Install the agent skills from https://github.com/imyourboyroy/enchi
 ```
 
 ```bash
@@ -147,7 +147,7 @@ Guides: [docs/agent-skills/README.md](./docs/agent-skills/README.md) · [getting
 
 ## GUI
 
-Launch with `enchi gui` after a native install. Native bundles for Windows, Linux, and macOS ship `enchi-gui` next to `enchi`. Standalone binaries and `.sha256` files are on [GitHub Releases](https://github.com/imyourboyroy/pyenv-native/releases/latest).
+Launch with `enchi gui` after a native install. Native bundles for Windows, Linux, and macOS ship `enchi-gui` next to `enchi`. Standalone binaries and `.sha256` files are on [GitHub Releases](https://github.com/imyourboyroy/enchi/releases/latest).
 
 | Dashboard | Install Runtimes | Installed | Venvs |
 | :---: | :---: | :---: | :---: |
@@ -182,7 +182,7 @@ The GUI, CLI, doctor, and installer follow the OS language, or a choice in Setti
 
 ## Issues
 
-[Open an issue](https://github.com/imyourboyroy/pyenv-native/issues) with OS, architecture, shell, `enchi doctor` output, and logs from `<root>/logs/` (`~/.enchi/logs/`, or `~/.pyenv/logs/` on an install that predates the rename). Run `enchi preflight` before source installs on macOS, Linux, or Android.
+[Open an issue](https://github.com/imyourboyroy/enchi/issues) with OS, architecture, shell, `enchi doctor` output, and logs from `<root>/logs/` (`~/.enchi/logs/`, or `~/.pyenv/logs/` on an install that predates the rename). Run `enchi preflight` before source installs on macOS, Linux, or Android.
 
 Enchi (formerly pyenv-native) is an independent reimplementation inspired by `pyenv`. It is not affiliated with or endorsed by the official pyenv project.
 

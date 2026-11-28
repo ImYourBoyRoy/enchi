@@ -17,12 +17,12 @@ class GitHubTests(unittest.TestCase):
 
     def test_github_release_api_url_supports_latest_and_tagged_endpoints(self) -> None:
         self.assertEqual(
-            github_release_api_url("imyourboyroy/pyenv-native"),
-            "https://api.github.com/repos/imyourboyroy/pyenv-native/releases/latest",
+            github_release_api_url("imyourboyroy/enchi"),
+            "https://api.github.com/repos/imyourboyroy/enchi/releases/latest",
         )
         self.assertEqual(
-            github_release_api_url("imyourboyroy/pyenv-native", "v0.1.0"),
-            "https://api.github.com/repos/imyourboyroy/pyenv-native/releases/tags/v0.1.0",
+            github_release_api_url("imyourboyroy/enchi", "v0.1.0"),
+            "https://api.github.com/repos/imyourboyroy/enchi/releases/tags/v0.1.0",
         )
 
     def test_parse_release_payload_extracts_assets(self) -> None:
@@ -57,7 +57,7 @@ class GitHubTests(unittest.TestCase):
             }
 
         bundle_url, checksum_url, tag = resolve_release_asset_urls(
-            "imyourboyroy/pyenv-native",
+            "imyourboyroy/enchi",
             "enchi-windows-x64.zip",
             fetcher=fake_fetcher,
         )
@@ -82,7 +82,7 @@ class GitHubTests(unittest.TestCase):
             }
 
         bundle_url, checksum_url, tag = resolve_release_asset_urls(
-            "imyourboyroy/pyenv-native",
+            "imyourboyroy/enchi",
             "enchi-linux-x64.tar.gz",
             fetcher=fake_fetcher,
         )

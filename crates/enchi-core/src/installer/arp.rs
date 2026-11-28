@@ -13,7 +13,7 @@ use super::layout::InstallLayout;
 
 pub(crate) const DISPLAY_NAME: &str = "Enchi";
 pub(crate) const PUBLISHER: &str = "Enchi";
-pub(crate) const HELP_LINK: &str = "https://github.com/imyourboyroy/pyenv-native";
+pub(crate) const HELP_LINK: &str = "https://github.com/imyourboyroy/enchi";
 
 /// The values written for the Apps & features entry. Pure data so it is testable on any host.
 #[derive(Debug, Clone, PartialEq, Eq)]

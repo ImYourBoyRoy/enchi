@@ -15,7 +15,7 @@ use crate::command::CommandReport;
 use crate::installer::home_dir;
 
 /// The public repository the URL-based agents install from.
-pub const REPO_URL: &str = "https://github.com/imyourboyroy/pyenv-native";
+pub const REPO_URL: &str = "https://github.com/imyourboyroy/enchi";
 
 /// Claude Code plugin and marketplace names, from `.claude-plugin/{plugin,marketplace}.json`
 /// (a test keeps them equal).

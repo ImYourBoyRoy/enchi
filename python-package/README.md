@@ -50,24 +50,24 @@ existing pyenv-native install keeps its `~/.pyenv` root. Pass `--install-root` t
 
 ```powershell
 pipx install enchi
-enchi-bootstrap install --github-repo imyourboyroy/pyenv-native
+enchi-bootstrap install --github-repo imyourboyroy/enchi
 ```
 
 ### `pip` latest release
 
 ```powershell
 python -m pip install enchi
-enchi-bootstrap install --github-repo imyourboyroy/pyenv-native
+enchi-bootstrap install --github-repo imyourboyroy/enchi
 ```
 
 ### POSIX latest release
 
 ```sh
 python -m pip install enchi
-enchi-bootstrap install --github-repo imyourboyroy/pyenv-native
+enchi-bootstrap install --github-repo imyourboyroy/enchi
 ```
 
-(`imyourboyroy/pyenv-native` is the GitHub repository that publishes the releases; it keeps that
+(`imyourboyroy/enchi` is the GitHub repository that publishes the releases; it keeps that
 name until the repository itself is renamed.)
 
 ## Commands
@@ -100,7 +100,7 @@ enchi-bootstrap install --bundle-path .\dist\enchi-windows-x64.zip --checksum-pa
 Install from the latest GitHub release into a chosen root:
 
 ```powershell
-enchi-bootstrap install --github-repo imyourboyroy/pyenv-native --install-root ~\.enchi
+enchi-bootstrap install --github-repo imyourboyroy/enchi --install-root ~\.enchi
 ```
 
 Install a POSIX bundle:
@@ -116,4 +116,4 @@ release has no `enchi-…` bundle, the GitHub download falls back to that name.
 
 For the full project overview, install scripts, release-bundle flow, and command reference, see the main repository README:
 
-- <https://github.com/imyourboyroy/pyenv-native>
+- <https://github.com/imyourboyroy/enchi>

@@ -32,9 +32,9 @@ pub const PKG_IDENTIFIER: &str = "com.imyourboyroy.enchi.pkg";
 /// Reverse-DNS organisation for the macOS installer.
 pub const ORGANIZATION: &str = "com.imyourboyroy";
 
-/// The GitHub repository that publishes releases. The repository keeps its old name until it is
-/// renamed on GitHub (old URLs redirect); changing this one constant is then the whole edit here.
-pub const GITHUB_REPO: &str = "imyourboyroy/pyenv-native";
+/// The GitHub repository that publishes releases. It was `imyourboyroy/pyenv-native` until 0.9.0;
+/// old URLs redirect, and a new repository must never reuse the old name.
+pub const GITHUB_REPO: &str = "imyourboyroy/enchi";
 
 /// `https://github.com/<owner>/<repo>`.
 pub fn repo_url() -> String {

@@ -262,7 +262,7 @@ pub(super) fn build_tool_summaries() -> Vec<ToolSummary> {
                 ToolArgument { name: "check".to_string(), required: false, data_type: "boolean".to_string(), description: "When true, compare versions without installing.".to_string() },
                 ToolArgument { name: "yes".to_string(), required: false, data_type: "boolean".to_string(), description: "Required to apply an update. Defaults to false.".to_string() },
                 ToolArgument { name: "force".to_string(), required: false, data_type: "boolean".to_string(), description: "Re-run the installer even when already on the target tag.".to_string() },
-                ToolArgument { name: "github_repo".to_string(), required: false, data_type: "string".to_string(), description: "Override owner/repo. Defaults to imyourboyroy/pyenv-native.".to_string() },
+                ToolArgument { name: "github_repo".to_string(), required: false, data_type: "string".to_string(), description: "Override owner/repo. Defaults to imyourboyroy/enchi.".to_string() },
                 ToolArgument { name: "tag".to_string(), required: false, data_type: "string".to_string(), description: "Optional release tag to install instead of latest.".to_string() },
             ],
             example_input: Some(json!({ "check": true })),

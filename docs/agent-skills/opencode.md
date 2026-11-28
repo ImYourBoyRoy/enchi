@@ -7,7 +7,7 @@ OpenCode uses **agent-driven** skill execution via `AGENTS.md` and the built-in 
 1. Clone or open the repo as your workspace:
 
 ```bash
-git clone https://github.com/imyourboyroy/pyenv-native.git
+git clone https://github.com/imyourboyroy/enchi.git
 ```
 
 2. Ensure present:
@@ -20,7 +20,7 @@ No separate install step — the agent discovers skills from the workspace.
 ## Agent prompt
 
 ```text
-Use the Enchi workspace skills from https://github.com/imyourboyroy/pyenv-native — read AGENTS.md and invoke the Enchi skill when managing Python environments
+Use the Enchi workspace skills from https://github.com/imyourboyroy/enchi — read AGENTS.md and invoke the Enchi skill when managing Python environments
 ```
 
 ## Expected behavior

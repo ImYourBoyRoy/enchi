@@ -58,7 +58,7 @@ pub fn from_install_paths(
         company: PEP514_COMPANY.to_string(),
         tag: tag.clone(),
         display_name: format!("Python {tag} (Enchi)"),
-        support_url: "https://github.com/imyourboyroy/pyenv-native".to_string(),
+        support_url: "https://github.com/imyourboyroy/enchi".to_string(),
         version: tag,
         sys_version,
         sys_architecture: pep514_sys_architecture(architecture),

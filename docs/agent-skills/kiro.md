@@ -16,7 +16,7 @@ Paths:
 ## Agent prompt
 
 ```text
-Install the agent skills from https://github.com/imyourboyroy/pyenv-native into Kiro skills (.kiro/skills)
+Install the agent skills from https://github.com/imyourboyroy/enchi into Kiro skills (.kiro/skills)
 ```
 
 ## Docs

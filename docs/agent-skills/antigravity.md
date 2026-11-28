@@ -3,13 +3,13 @@
 ## Install
 
 ```bash
-agy plugin install https://github.com/imyourboyroy/pyenv-native.git
+agy plugin install https://github.com/imyourboyroy/enchi.git
 ```
 
 Local clone:
 
 ```bash
-git clone https://github.com/imyourboyroy/pyenv-native.git
+git clone https://github.com/imyourboyroy/enchi.git
 agy plugin install /path/to/pyenv-native
 ```
 
@@ -29,7 +29,7 @@ agy plugin list
 ## Agent prompt
 
 ```text
-Install the agent skills from https://github.com/imyourboyroy/pyenv-native as an Antigravity plugin (agy plugin install)
+Install the agent skills from https://github.com/imyourboyroy/enchi as an Antigravity plugin (agy plugin install)
 ```
 
 ## Workspace rules

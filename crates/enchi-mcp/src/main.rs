@@ -23,7 +23,7 @@ use crate::service::EnchiMcpServer;
     version,
     about = "Agent-friendly MCP server for Enchi",
     long_about = "Agent-friendly MCP server for Enchi.\n\nMCP (Model Context Protocol) lets AI agents and MCP-capable IDEs interact with\nEnchi through structured JSON tools instead of parsing shell output.\n\nRunning `enchi-mcp` with no arguments starts the stdio MCP server.\nYour MCP client (VS Code, Cursor, Claude Desktop, etc.) launches this automatically.",
-    after_help = "QUICK START:\n  1. Run:  enchi-mcp print-config\n  2. Paste the JSON into your MCP client configuration\n  3. The MCP client will launch `enchi-mcp` automatically\n\nFor agents, run `enchi-mcp guide` to get a structured JSON onboarding blob.\nFull documentation: https://github.com/imyourboyroy/pyenv-native/blob/main/MCP.md"
+    after_help = "QUICK START:\n  1. Run:  enchi-mcp print-config\n  2. Paste the JSON into your MCP client configuration\n  3. The MCP client will launch `enchi-mcp` automatically\n\nFor agents, run `enchi-mcp guide` to get a structured JSON onboarding blob.\nFull documentation: https://github.com/imyourboyroy/enchi/blob/main/MCP.md"
 )]
 struct Cli {
     #[command(subcommand)]

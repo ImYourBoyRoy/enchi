@@ -17,7 +17,7 @@ Windsurf → Settings → AI → Global Rules → paste `skills/enchi/SKILL.md` 
 ## Agent prompt
 
 ```text
-Add the Enchi skill from https://github.com/imyourboyroy/pyenv-native to .windsurfrules for this project
+Add the Enchi skill from https://github.com/imyourboyroy/enchi to .windsurfrules for this project
 ```
 
 ## Tip

@@ -9,7 +9,7 @@
 # Inputs: Bootstrap options (below) plus any `enchi self-install` option, which is passed through
 #   unchanged (--install-root, --shell, --update-shell-profile, --refresh-shims, --log-path, --lang,
 #   --yes, --force). Run `enchi self-install --help` for the full list.
-#   --github-repo <owner/repo>   Release source (default imyourboyroy/pyenv-native)
+#   --github-repo <owner/repo>   Release source (default imyourboyroy/enchi)
 #   --tag <vX.Y.Z>               Specific release (default: latest)
 #   --release-base-url <url>     Directory containing the bundle and its .sha256
 #   --bundle-url <url>           Explicit bundle URL (file:// works); --checksum-url for its sidecar
@@ -21,9 +21,9 @@
 
 set -eu
 
-# The GitHub repository that publishes releases. It keeps its pre-rename name until the repository
-# is renamed on GitHub; that rename is then a one-line edit here.
-DEFAULT_GITHUB_REPO="imyourboyroy/pyenv-native"
+# The GitHub repository that publishes releases (called pyenv-native until 0.9.0; the old URLs
+# redirect).
+DEFAULT_GITHUB_REPO="imyourboyroy/enchi"
 
 GITHUB_REPO="${ENCHI_INSTALL_GITHUB_REPO:-${PYENV_NATIVE_INSTALL_GITHUB_REPO:-$DEFAULT_GITHUB_REPO}}"
 TAG="${ENCHI_INSTALL_TAG:-${PYENV_NATIVE_INSTALL_TAG:-}}"

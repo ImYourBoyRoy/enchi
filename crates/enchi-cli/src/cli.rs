@@ -90,7 +90,7 @@ CORE CONCEPTS:
                  3. The global version file (set via `enchi global`)
 
 Run `enchi help <command>` for detailed help on any command.
-Full documentation: https://github.com/imyourboyroy/pyenv-native
+Full documentation: https://github.com/imyourboyroy/enchi
 "
 )]
 pub(crate) struct Cli {

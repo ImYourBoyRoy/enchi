@@ -12,7 +12,7 @@
         name: 'Enchi',
         command: 'enchi',
         // GitHub repository that publishes releases (keep in sync with brand::RELEASE_REPO in core).
-        repo: 'imyourboyroy/pyenv-native',
+        repo: 'imyourboyroy/enchi',
         get args() {
             return { brand: this.name, command: this.command };
         },

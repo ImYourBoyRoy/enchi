@@ -11,7 +11,7 @@ use enchi_core::{AppContext, resolve_dir};
 
 use crate::model::{McpClientConfig, McpServerEntry};
 
-pub const DEFAULT_GITHUB_REPO: &str = "imyourboyroy/pyenv-native";
+pub const DEFAULT_GITHUB_REPO: &str = "imyourboyroy/enchi";
 pub const DEFAULT_SERVER_NAME: &str = "enchi";
 
 pub fn build_context(project_dir: Option<PathBuf>) -> Result<AppContext> {

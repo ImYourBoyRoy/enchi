@@ -12,7 +12,7 @@ from . import __version__
 
 # The repository that publishes releases. It keeps its pre-rename name until it is renamed on
 # GitHub (old URLs redirect); change it here when that happens.
-DEFAULT_GITHUB_REPO = "imyourboyroy/pyenv-native"
+DEFAULT_GITHUB_REPO = "imyourboyroy/enchi"
 
 
 @dataclass(frozen=True)

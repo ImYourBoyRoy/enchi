@@ -10,7 +10,7 @@ sanity checks) and decides the install root (`~\.enchi`, or an existing `~\.pyen
 This script only fetches and verifies; all install logic lives in the Rust binary.
 
 .EXAMPLE
-irm https://github.com/imyourboyroy/pyenv-native/releases/latest/download/install.ps1 | iex
+irm https://github.com/imyourboyroy/enchi/releases/latest/download/install.ps1 | iex
 
 .EXAMPLE
 .\install.ps1 -Tag v0.6.0 -InstallRoot "$HOME\.enchi" -Yes
@@ -24,9 +24,9 @@ PYENV_NATIVE_INSTALL_* names are still read as a fallback).
 #>
 
 param(
-    # The default repository is the GitHub project that publishes releases. It keeps its pre-rename
-    # name until the repository is renamed on GitHub; that rename is then a one-line edit here.
-    [string]$GitHubRepo = $(if ($env:ENCHI_INSTALL_GITHUB_REPO) { $env:ENCHI_INSTALL_GITHUB_REPO } elseif ($env:PYENV_NATIVE_INSTALL_GITHUB_REPO) { $env:PYENV_NATIVE_INSTALL_GITHUB_REPO } else { 'imyourboyroy/pyenv-native' }),
+    # The default repository is the GitHub project that publishes releases (called pyenv-native
+    # until 0.9.0; the old URLs redirect).
+    [string]$GitHubRepo = $(if ($env:ENCHI_INSTALL_GITHUB_REPO) { $env:ENCHI_INSTALL_GITHUB_REPO } elseif ($env:PYENV_NATIVE_INSTALL_GITHUB_REPO) { $env:PYENV_NATIVE_INSTALL_GITHUB_REPO } else { 'imyourboyroy/enchi' }),
     [string]$Tag = $(if ($env:ENCHI_INSTALL_TAG) { $env:ENCHI_INSTALL_TAG } else { $env:PYENV_NATIVE_INSTALL_TAG }),
     [string]$ReleaseBaseUrl = $(if ($env:ENCHI_INSTALL_RELEASE_BASE_URL) { $env:ENCHI_INSTALL_RELEASE_BASE_URL } else { $env:PYENV_NATIVE_INSTALL_RELEASE_BASE_URL }),
     [string]$BundleUrl = $(if ($env:ENCHI_INSTALL_BUNDLE_URL) { $env:ENCHI_INSTALL_BUNDLE_URL } else { $env:PYENV_NATIVE_INSTALL_BUNDLE_URL }),

@@ -11,10 +11,10 @@
       "name": "enchi",
       "source": {
         "source": "github",
-        "repo": "imyourboyroy/pyenv-native"
+        "repo": "imyourboyroy/enchi"
       },
       "description": "Structured workflows for Enchi and enchi-mcp on Windows, macOS, and Linux.",
-      "homepage": "https://github.com/imyourboyroy/pyenv-native",
+      "homepage": "https://github.com/imyourboyroy/enchi",
       "license": "MIT",
       "keywords": ["python", "pyenv", "enchi", "mcp", "venv", "windows"]
     }

@@ -1885,9 +1885,7 @@ mod tests {
 
     #[test]
     fn accepts_plain_https_urls() {
-        assert!(is_safe_http_url(
-            "https://github.com/imyourboyroy/pyenv-native"
-        ));
+        assert!(is_safe_http_url("https://github.com/imyourboyroy/enchi"));
         assert!(is_safe_http_url("http://127.0.0.1:8080/docs"));
     }
 

@@ -55,7 +55,7 @@ Enchi supports multiple entry paths depending on what kind of machine and workfl
 #### Windows PowerShell latest-release install
 
 ```powershell
-$installer = Join-Path $env:TEMP 'enchi-install.ps1'; Invoke-WebRequest https://github.com/imyourboyroy/pyenv-native/releases/latest/download/install.ps1 -OutFile $installer; & $installer
+$installer = Join-Path $env:TEMP 'enchi-install.ps1'; Invoke-WebRequest https://github.com/imyourboyroy/enchi/releases/latest/download/install.ps1 -OutFile $installer; & $installer
 ```
 
 #### Linux / macOS latest-release install and activate in the current shell
@@ -63,19 +63,19 @@ $installer = Join-Path $env:TEMP 'enchi-install.ps1'; Invoke-WebRequest https://
 ##### Bash
 
 ```sh
-curl -fsSL https://github.com/imyourboyroy/pyenv-native/releases/latest/download/install.sh | sh && export PATH="$HOME/.enchi/bin:$PATH" && eval "$("$HOME/.enchi/bin/enchi" init - bash)"
+curl -fsSL https://github.com/imyourboyroy/enchi/releases/latest/download/install.sh | sh && export PATH="$HOME/.enchi/bin:$PATH" && eval "$("$HOME/.enchi/bin/enchi" init - bash)"
 ```
 
 ##### Zsh
 
 ```sh
-curl -fsSL https://github.com/imyourboyroy/pyenv-native/releases/latest/download/install.sh | sh && export PATH="$HOME/.enchi/bin:$PATH" && eval "$("$HOME/.enchi/bin/enchi" init - zsh)"
+curl -fsSL https://github.com/imyourboyroy/enchi/releases/latest/download/install.sh | sh && export PATH="$HOME/.enchi/bin:$PATH" && eval "$("$HOME/.enchi/bin/enchi" init - zsh)"
 ```
 
 ##### Fish
 
 ```fish
-curl -fsSL https://github.com/imyourboyroy/pyenv-native/releases/latest/download/install.sh | sh; and if not contains -- "$HOME/.enchi/bin" $PATH; set -gx PATH "$HOME/.enchi/bin" $PATH; end; and "$HOME/.enchi/bin/enchi" init - fish | source
+curl -fsSL https://github.com/imyourboyroy/enchi/releases/latest/download/install.sh | sh; and if not contains -- "$HOME/.enchi/bin" $PATH; set -gx PATH "$HOME/.enchi/bin" $PATH; end; and "$HOME/.enchi/bin/enchi" init - fish | source
 ```
 
 #### Linux / macOS latest-release install only
@@ -83,7 +83,7 @@ curl -fsSL https://github.com/imyourboyroy/pyenv-native/releases/latest/download
 Use this form if you are fine opening a new shell afterward or reloading your profile manually:
 
 ```sh
-curl -fsSL https://github.com/imyourboyroy/pyenv-native/releases/latest/download/install.sh | sh
+curl -fsSL https://github.com/imyourboyroy/enchi/releases/latest/download/install.sh | sh
 ```
 
 On Android / Termux, the same installer now resolves to the dedicated Android ARM64 release artifact. Because `curl ... | sh` runs in a child shell, it cannot modify the already-open parent shell automatically. If you want `enchi` available in the current shell immediately after install, run `export PATH="$HOME/.enchi/bin:$PATH"` followed by `eval "$("$HOME/.enchi/bin/enchi" init - bash)"` (or swap `bash` for `zsh` on macOS). Reloading your profile with `. ~/.bashrc` still works too.
@@ -112,13 +112,13 @@ These entrypoints are interactive by default. They print a preflight summary, sh
 #### Windows PowerShell pinned install
 
 ```powershell
-$tag = 'vX.Y.Z'; $installer = Join-Path $env:TEMP 'enchi-install.ps1'; Invoke-WebRequest "https://github.com/imyourboyroy/pyenv-native/releases/download/$tag/install.ps1" -OutFile $installer; & $installer -Tag $tag -Force
+$tag = 'vX.Y.Z'; $installer = Join-Path $env:TEMP 'enchi-install.ps1'; Invoke-WebRequest "https://github.com/imyourboyroy/enchi/releases/download/$tag/install.ps1" -OutFile $installer; & $installer -Tag $tag -Force
 ```
 
 #### Linux / macOS pinned install
 
 ```sh
-tag='vX.Y.Z'; curl -fsSL "https://github.com/imyourboyroy/pyenv-native/releases/download/${tag}/install.sh" | sh -s -- --tag "$tag"
+tag='vX.Y.Z'; curl -fsSL "https://github.com/imyourboyroy/enchi/releases/download/${tag}/install.sh" | sh -s -- --tag "$tag"
 ```
 
 Add `-InstallRoot` / `--install-root` only to choose a location; without it the installer picks `~/.enchi` for a fresh machine and keeps an existing install's root.
@@ -131,17 +131,17 @@ This is useful when Python already exists on the machine and you want a Python-n
 
 ```powershell
 pipx install enchi
-enchi-bootstrap install --github-repo imyourboyroy/pyenv-native
+enchi-bootstrap install --github-repo imyourboyroy/enchi
 ```
 
 #### `pip` latest-release install
 
 ```sh
 python -m pip install enchi
-enchi-bootstrap install --github-repo imyourboyroy/pyenv-native
+enchi-bootstrap install --github-repo imyourboyroy/enchi
 ```
 
-The distribution is `enchi`; its console script is `enchi-bootstrap` (not `enchi`, so it never shadows the real binary). The old `pyenv-native` PyPI package is now a thin wrapper that depends on `enchi` and forwards to `enchi-bootstrap`. (`imyourboyroy/pyenv-native` is the GitHub repository that publishes releases; it keeps that name until the repository itself is renamed.)
+The distribution is `enchi`; its console script is `enchi-bootstrap` (not `enchi`, so it never shadows the real binary). The old `pyenv-native` PyPI package is now a thin wrapper that depends on `enchi` and forwards to `enchi-bootstrap`. (`imyourboyroy/enchi` is the GitHub repository that publishes releases; it keeps that name until the repository itself is renamed.)
 
 ### Option 4: install from a local bundle
 
@@ -208,8 +208,10 @@ Each asset has a `.sha256` sidecar, the release carries a combined `SHA256SUMS`,
 
 ```bash
 sha256sum -c SHA256SUMS --ignore-missing
-gh attestation verify enchi-linux-x64.tar.gz --repo imyourboyroy/pyenv-native
+gh attestation verify enchi-linux-x64.tar.gz --repo imyourboyroy/enchi
 ```
+
+The repository was renamed from `pyenv-native` in 0.9.0, and a provenance attestation records the repository name at signing time. Releases from 0.9.0 verify with `--repo imyourboyroy/enchi`; older releases (0.8.3 and earlier) verify with `--repo imyourboyroy/pyenv-native`.
 
 ### Building them locally
 
@@ -339,13 +341,13 @@ enchi self-install --help           # every option
 ### Windows web uninstall
 
 ```powershell
-$uninstaller = Join-Path $env:TEMP 'enchi-uninstall.ps1'; Invoke-WebRequest https://github.com/imyourboyroy/pyenv-native/releases/latest/download/uninstall.ps1 -OutFile $uninstaller; & $uninstaller -RemoveRoot
+$uninstaller = Join-Path $env:TEMP 'enchi-uninstall.ps1'; Invoke-WebRequest https://github.com/imyourboyroy/enchi/releases/latest/download/uninstall.ps1 -OutFile $uninstaller; & $uninstaller -RemoveRoot
 ```
 
 ### Linux / macOS web uninstall
 
 ```sh
-curl -fsSL https://github.com/imyourboyroy/pyenv-native/releases/latest/download/uninstall.sh | sh -s -- --remove-root
+curl -fsSL https://github.com/imyourboyroy/enchi/releases/latest/download/uninstall.sh | sh -s -- --remove-root
 ```
 
 ### Uninstall from the installed binary
@@ -866,7 +868,7 @@ cargo run -q -p enchi-mcp -- print-config
 ### Generate Homebrew packaging artifacts
 
 ```sh
-cargo xtask package homebrew --github-repo imyourboyroy/pyenv-native --tag vX.Y.Z \
+cargo xtask package homebrew --github-repo imyourboyroy/enchi --tag vX.Y.Z \
   --asset-root dist/linux --asset-root dist/macos
 ```
 

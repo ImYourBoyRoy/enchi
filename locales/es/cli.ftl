@@ -77,4 +77,4 @@ cli-help-concepts =
       Descubrimiento: `enchi install --list 3.13` o `enchi available 3.13`.
       Selección: PYENV_VERSION, luego `.python-version` y luego el archivo de versión global.
     
-    Ejecuta `enchi help <command>` para ver la ayuda detallada. Documentación: https://github.com/imyourboyroy/pyenv-native
+    Ejecuta `enchi help <command>` para ver la ayuda detallada. Documentación: https://github.com/imyourboyroy/enchi

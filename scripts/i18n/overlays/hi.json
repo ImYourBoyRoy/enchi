@@ -670,7 +670,7 @@
   "install-mcp-helper": "MCP कॉन्फ़िग सहायक: { $command }",
   "install-installed-gui": "स्थापित GUI: { $path }",
   "install-log-file": "लॉग फ़ाइल: { $path }",
-  "cli-help-concepts": "मुख्य अवधारणाएँ:\n  Shims: हल्के एक्ज़ीक्यूटेबल (जैसे `python` या `pip`) जो आपकी कमांड को रोककर सही Python संस्करण तक पहुँचाते हैं। नए pip पैकेज इंस्टॉल करने के बाद `enchi rehash` चलाएँ।\n  संस्करण: `enchi install` से इंस्टॉल किए गए Python एनवायरनमेंट, `$(enchi root)/versions` में।\n  प्रबंधित एनवायरनमेंट: `$(enchi root)/venvs/<runtime>/<name>` में नामित वर्चुअल एनवायरनमेंट। `enchi venv create` और `enchi venv use` को प्राथमिकता दें।\n  खोज: `enchi install --list 3.13` या `enchi available 3.13`।\n  चयन: PYENV_VERSION, फिर `.python-version`, फिर वैश्विक संस्करण फ़ाइल।\n\nविस्तृत सहायता के लिए `enchi help <command>` चलाएँ। दस्तावेज़: https://github.com/imyourboyroy/pyenv-native",
+  "cli-help-concepts": "मुख्य अवधारणाएँ:\n  Shims: हल्के एक्ज़ीक्यूटेबल (जैसे `python` या `pip`) जो आपकी कमांड को रोककर सही Python संस्करण तक पहुँचाते हैं। नए pip पैकेज इंस्टॉल करने के बाद `enchi rehash` चलाएँ।\n  संस्करण: `enchi install` से इंस्टॉल किए गए Python एनवायरनमेंट, `$(enchi root)/versions` में।\n  प्रबंधित एनवायरनमेंट: `$(enchi root)/venvs/<runtime>/<name>` में नामित वर्चुअल एनवायरनमेंट। `enchi venv create` और `enchi venv use` को प्राथमिकता दें।\n  खोज: `enchi install --list 3.13` या `enchi available 3.13`।\n  चयन: PYENV_VERSION, फिर `.python-version`, फिर वैश्विक संस्करण फ़ाइल।\n\nविस्तृत सहायता के लिए `enchi help <command>` चलाएँ। दस्तावेज़: https://github.com/imyourboyroy/enchi",
   "doctor-fix-pwsh7": "प्लगइन हुक और शेल init के लिए PowerShell 7 (pwsh) इंस्टॉल करें",
   "gui-open-installed": "इंस्टॉल किए गए रनटाइम खोलें",
   "gui-open-venvs": "वर्चुअल वातावरण खोलें",

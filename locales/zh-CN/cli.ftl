@@ -77,4 +77,4 @@ cli-help-concepts =
       查找：`enchi install --list 3.13` 或 `enchi available 3.13`。
       版本选择：PYENV_VERSION，然后是 `.python-version`，然后是全局版本文件。
     
-    运行 `enchi help <command>` 查看详细帮助。文档：https://github.com/imyourboyroy/pyenv-native
+    运行 `enchi help <command>` 查看详细帮助。文档：https://github.com/imyourboyroy/enchi

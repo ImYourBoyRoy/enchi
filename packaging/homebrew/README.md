@@ -16,7 +16,7 @@ After you have Linux/macOS release assets and their `.sha256` files available, r
 cargo xtask package homebrew --tag vX.Y.Z
 ```
 
-`--github-repo` defaults to the repository that publishes releases (`imyourboyroy/pyenv-native` until it is renamed).
+`--github-repo` defaults to the repository that publishes releases (`imyourboyroy/enchi`).
 
 Default asset scan roots:
 

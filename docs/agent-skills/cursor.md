@@ -15,7 +15,7 @@ Skills copy to:
 ## Agent prompt
 
 ```text
-Install the agent skills from https://github.com/imyourboyroy/pyenv-native
+Install the agent skills from https://github.com/imyourboyroy/enchi
 ```
 
 ## MCP (recommended)

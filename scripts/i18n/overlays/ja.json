@@ -484,7 +484,7 @@
   "cli-help-support": "サポート",
   "cli-help-usage": "使い方: enchi <command> [<args>]",
   "cli-help-useful": "よく使う enchi コマンド:",
-  "cli-help-concepts": "基本概念:\n  Shims: `python` や `pip` のようなコマンドを横取りし、適切な Python バージョンへ振り分ける軽量な実行ファイル。新しい pip パッケージをインストールした後は `enchi rehash` を実行してください。\n  Versions: `enchi install` でインストールした Python 環境。場所は `$(enchi root)/versions`。\n  Managed envs: `$(enchi root)/venvs/<runtime>/<name>` にある名前付き仮想環境。`enchi venv create` と `enchi venv use` を推奨します。\n  Discovery: `enchi install --list 3.13` または `enchi available 3.13`。\n  Selection: PYENV_VERSION、次に `.python-version`、次にグローバルバージョンファイルの順。\n\n詳細は `enchi help <command>` を実行してください。ドキュメント: https://github.com/imyourboyroy/pyenv-native",
+  "cli-help-concepts": "基本概念:\n  Shims: `python` や `pip` のようなコマンドを横取りし、適切な Python バージョンへ振り分ける軽量な実行ファイル。新しい pip パッケージをインストールした後は `enchi rehash` を実行してください。\n  Versions: `enchi install` でインストールした Python 環境。場所は `$(enchi root)/versions`。\n  Managed envs: `$(enchi root)/venvs/<runtime>/<name>` にある名前付き仮想環境。`enchi venv create` と `enchi venv use` を推奨します。\n  Discovery: `enchi install --list 3.13` または `enchi available 3.13`。\n  Selection: PYENV_VERSION、次に `.python-version`、次にグローバルバージョンファイルの順。\n\n詳細は `enchi help <command>` を実行してください。ドキュメント: https://github.com/imyourboyroy/enchi",
   "doctor-fix-rehash": "{ $path } の shim ランチャーを更新する",
   "doctor-fix-path-bin": "enchi の bin ディレクトリをシェルの PATH に追加する",
   "doctor-fix-pwsh7": "プラグインフックとシェル初期化のため PowerShell 7 (pwsh) をインストールする",

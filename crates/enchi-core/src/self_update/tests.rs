@@ -35,13 +35,13 @@ mod cases {
     fn fetch_latest_release_info_reads_github_api_payload() {
         let mut server = Server::new();
         let _mock = server
-            .mock("GET", "/repos/imyourboyroy/pyenv-native/releases/latest")
+            .mock("GET", "/repos/imyourboyroy/enchi/releases/latest")
             .with_status(200)
             .with_header("content-type", "application/json")
             .with_body(r#"{"tag_name":"v0.1.9","html_url":"https://example.test/release"}"#)
             .create();
 
-        let release = fetch_latest_release_info("imyourboyroy/pyenv-native", Some(&server.url()))
+        let release = fetch_latest_release_info("imyourboyroy/enchi", Some(&server.url()))
             .expect("latest release");
 
         assert_eq!(release.tag_name, "v0.1.9");

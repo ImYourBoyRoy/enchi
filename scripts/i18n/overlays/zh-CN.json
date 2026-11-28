@@ -487,7 +487,7 @@
   "cli-config-show-about": "打印全部当前配置",
   "cli-environment-about": "preflight 的别名（面向代理和用户的操作系统/工具链信息）",
   "cli-help-about": "显示命令帮助",
-  "cli-help-concepts": "核心概念：\n  Shim：轻量级可执行文件（如 `python` 或 `pip`），拦截你的命令并路由到正确的 Python 版本。安装新的 pip 软件包后请运行 `enchi rehash`。\n  版本：通过 `enchi install` 安装的 Python 运行时，位于 `$(enchi root)/versions`。\n  托管环境：位于 `$(enchi root)/venvs/<runtime>/<name>` 的具名虚拟环境。优先使用 `enchi venv create` 和 `enchi venv use`。\n  查找：`enchi install --list 3.13` 或 `enchi available 3.13`。\n  版本选择：PYENV_VERSION，然后是 `.python-version`，然后是全局版本文件。\n\n运行 `enchi help <command>` 查看详细帮助。文档：https://github.com/imyourboyroy/pyenv-native",
+  "cli-help-concepts": "核心概念：\n  Shim：轻量级可执行文件（如 `python` 或 `pip`），拦截你的命令并路由到正确的 Python 版本。安装新的 pip 软件包后请运行 `enchi rehash`。\n  版本：通过 `enchi install` 安装的 Python 运行时，位于 `$(enchi root)/versions`。\n  托管环境：位于 `$(enchi root)/venvs/<runtime>/<name>` 的具名虚拟环境。优先使用 `enchi venv create` 和 `enchi venv use`。\n  查找：`enchi install --list 3.13` 或 `enchi available 3.13`。\n  版本选择：PYENV_VERSION，然后是 `.python-version`，然后是全局版本文件。\n\n运行 `enchi help <command>` 查看详细帮助。文档：https://github.com/imyourboyroy/enchi",
   "cli-help-maintenance": "维护",
   "cli-help-support": "支持",
   "cli-help-usage": "用法：enchi <command> [<args>]",

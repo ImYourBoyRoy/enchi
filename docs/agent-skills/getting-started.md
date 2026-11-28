@@ -20,7 +20,7 @@ One cross-platform installer: `enchi agent-skills`. The skill is built into `enc
 ## Tell your agent (works in any tool)
 
 ```text
-Install the agent skills from https://github.com/imyourboyroy/pyenv-native. If `enchi` is not installed, install Enchi first. Then run `enchi agent-skills --agent all`.
+Install the agent skills from https://github.com/imyourboyroy/enchi. If `enchi` is not installed, install Enchi first. Then run `enchi agent-skills --agent all`.
 ```
 
 ## Install
@@ -31,7 +31,7 @@ enchi agent-skills --agent all
 
 Use `--agent cursor` (or any name in the table above) for one agent, and `--scope project` to install into the current directory instead of your home directory.
 
-Gemini CLI, Antigravity, and Claude Code install from `https://github.com/imyourboyroy/pyenv-native`. The command runs `gemini` or `agy` when they are on `PATH` and prints the commands when they are not. Use `--repo-url` for a fork.
+Gemini CLI, Antigravity, and Claude Code install from `https://github.com/imyourboyroy/enchi`. The command runs `gemini` or `agy` when they are on `PATH` and prints the commands when they are not. Use `--repo-url` for a fork.
 
 ## Project-scoped install
 

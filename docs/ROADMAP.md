@@ -231,7 +231,7 @@ mid-run failure resumes cleanly; rollback restores the original state.
 How existing users receive Enchi, based on how the updater works today
 (`crates/enchi-core/src/self_update`):
 
-1. The updater calls `GET /repos/imyourboyroy/pyenv-native/releases/latest`, compares the tag to its
+1. The updater calls `GET /repos/imyourboyroy/enchi/releases/latest`, compares the tag to its
    own version, downloads `pyenv-native-<platform>-<arch>.tar.gz|zip` plus its `.sha256` sidecar,
    extracts it, and runs the bundle's **`pyenv self-install`**.
 2. So the git branch is irrelevant to old installs. **Releases are what move users.**
@@ -251,9 +251,9 @@ Consequences for the bridge release:
   contain absolute paths). New installs default to `~/.enchi`. Enchi reads `ENCHI_ROOT`, then
   `PYENV_ROOT`, then the recorded location. Moving is a separate, opt-in `enchi migrate`
   (Phase 6b) that rebuilds venvs properly.
-- Rename the GitHub repository only after the bridge release is out, and verify in a throwaway repo
-  that the API and download redirects work for old updaters. Never create a new repo under the old
-  name, which would break the redirect.
+- ✅ The GitHub repository was renamed to `imyourboyroy/enchi` after the bridge release (0.9.0). The
+  old web, API, raw and download URLs redirect; the published 0.7.2 binary self-updated through them.
+  Never create a new repo under the old name, which would break the redirect.
 - Other channels: publish a final `pyenv-native` PyPI release that depends on `enchi`; ship `.deb`/
   `.rpm` packages named `enchi` with `Replaces`/`Conflicts`/`Provides: pyenv-native`; macOS `.pkg`
   installs over the old version. Re-check which other channels (Homebrew, Winget, Scoop) exist.

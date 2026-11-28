@@ -77,4 +77,4 @@ cli-help-concepts =
       Keşif: `enchi install --list 3.13` veya `enchi available 3.13`.
       Seçim: PYENV_VERSION, ardından `.python-version`, ardından genel sürüm dosyası.
     
-    Ayrıntılı yardım için `enchi help <command>` çalıştırın. Belgeler: https://github.com/imyourboyroy/pyenv-native
+    Ayrıntılı yardım için `enchi help <command>` çalıştırın. Belgeler: https://github.com/imyourboyroy/enchi

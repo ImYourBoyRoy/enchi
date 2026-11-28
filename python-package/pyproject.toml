@@ -37,8 +37,8 @@ classifiers = [
 
 [project.urls]
 Homepage = "https://github.com/imyourboyroy"
-Repository = "https://github.com/imyourboyroy/pyenv-native"
-Issues = "https://github.com/imyourboyroy/pyenv-native/issues"
+Repository = "https://github.com/imyourboyroy/enchi"
+Issues = "https://github.com/imyourboyroy/enchi/issues"
 
 [project.scripts]
 enchi-bootstrap = "enchi_bootstrap.cli:main"

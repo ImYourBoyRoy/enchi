@@ -7,11 +7,11 @@ the `pyenv-native` console script working: it prints a one-line notice on stderr
 
 ```sh
 pipx install enchi          # the new package; adds the `enchi-bootstrap` command
-enchi-bootstrap install --github-repo imyourboyroy/pyenv-native
+enchi-bootstrap install --github-repo imyourboyroy/enchi
 ```
 
 Existing installs keep working: `pyenv` stays available as an alias for `enchi`, your `~/.pyenv`
 root is left where it is, and `PYENV_ROOT` is still honoured. See `docs/MIGRATING.md` in the
 repository for the details.
 
-- <https://github.com/imyourboyroy/pyenv-native>
+- <https://github.com/imyourboyroy/enchi>

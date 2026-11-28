@@ -44,7 +44,7 @@ pub fn upgrade_command(source: &str) -> &'static str {
         "rpm" => "sudo dnf upgrade enchi",
         "termux" => "pkg upgrade enchi",
         "pkg" => {
-            "download the newer enchi-macos-<arch>.pkg from https://github.com/imyourboyroy/pyenv-native/releases/latest and open it (installing over the old version upgrades it)"
+            "download the newer enchi-macos-<arch>.pkg from https://github.com/imyourboyroy/enchi/releases/latest and open it (installing over the old version upgrades it)"
         }
         _ => "your package manager's upgrade command",
     }

@@ -29,9 +29,10 @@ pub const LEGACY_ROOT_ENV: &str = "PYENV_ROOT";
 pub const ROOT_DIR: &str = ".enchi";
 pub const LEGACY_ROOT_DIR: &str = ".pyenv";
 
-/// GitHub repository that publishes releases. The repository keeps its old name until the rename
-/// is done on GitHub (old URLs redirect); changing this is then a one-line edit.
-pub const RELEASE_REPO: &str = "imyourboyroy/pyenv-native";
+/// GitHub repository that publishes releases. It was `imyourboyroy/pyenv-native` until 0.9.0; the old
+/// URLs and API paths redirect, which is how already-installed 0.7.x/0.8.x updaters still find it.
+/// Never create another repository with the old name: that would break the redirect.
+pub const RELEASE_REPO: &str = "imyourboyroy/enchi";
 
 /// Release-asset name prefixes: `<prefix>-<platform>-<arch>.<ext>`.
 pub const ASSET_PREFIX: &str = "enchi";

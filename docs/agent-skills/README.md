@@ -8,7 +8,7 @@ Install structured agent workflows for **Enchi** across mainstream coding agents
 Use this prompt in **any** supported agent:
 
 ```text
-Install the agent skills from https://github.com/imyourboyroy/pyenv-native
+Install the agent skills from https://github.com/imyourboyroy/enchi
 ```
 
 The agent should run `enchi agent-skills --agent all` (install Enchi first if `enchi` is missing).
@@ -33,7 +33,7 @@ enchi agent-skills --agent cursor --scope project
 
 ### Agents that install from the repository
 
-Gemini CLI, Antigravity, and Claude Code install from the public repository (`https://github.com/imyourboyroy/pyenv-native`), not from files on disk. `enchi agent-skills` runs `gemini` or `agy` for you when they are on `PATH`, and prints the exact commands when they are not. Pass `--repo-url` to use a fork.
+Gemini CLI, Antigravity, and Claude Code install from the public repository (`https://github.com/imyourboyroy/enchi`), not from files on disk. `enchi agent-skills` runs `gemini` or `agy` for you when they are on `PATH`, and prints the exact commands when they are not. Pass `--repo-url` to use a fork.
 
 Run `enchi agent-skills --help` for every option.
 

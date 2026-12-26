@@ -158,7 +158,7 @@ impl EnchiMcpServer {
     #[tool(
         name = "doctor_fix",
         annotations(read_only_hint = false, destructive_hint = false),
-        description = "Plan safe automated doctor repairs (shims/layout, Termux packages, best-effort macOS CLT/OpenSSL). Returns the plan only; pass apply=true to run it. Review the plan first: some fixes install system packages."
+        description = "Plan safe automated doctor repairs (shims/layout, and the system packages a Python build needs: apt, dnf, yum, pacman, zypper or apk on Linux, Termux pkg, best-effort macOS CLT/OpenSSL). Returns the plan only; pass apply=true to run it. Show the plan to the user first: installing packages on Linux needs administrator rights, through passwordless sudo or a desktop password dialog that this call waits for."
     )]
     pub async fn doctor_fix(
         &self,

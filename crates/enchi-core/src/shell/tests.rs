@@ -362,13 +362,13 @@ fn init_print_for_fish_emits_fish_specific_function() {
 }
 
 #[test]
-fn init_for_cmd_wraps_both_names() {
+fn init_for_cmd_leaves_the_enchi_program_alone() {
     let (_temp, ctx) = test_context();
     let script = cmd_init(&ctx, &[String::from("-"), String::from("cmd")])
         .stdout
         .join("\n");
-    assert!(script.contains("doskey enchi="));
-    assert!(script.contains("doskey pyenv="));
+    assert!(!script.contains("doskey enchi="));
+    assert!(script.contains("doskey pyenv=") && script.contains("sh-cmd -- $*"));
 }
 
 #[test]

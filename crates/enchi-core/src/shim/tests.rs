@@ -404,6 +404,33 @@ mod cases {
         assert!(ctx.shims_dir().join("black").is_file());
     }
 
+    /// `enchi migrate` leaves the old root as a link, and its shims may still be on PATH.
+    #[test]
+    #[cfg(unix)]
+    fn system_never_means_enchis_own_shims_by_another_path() {
+        let (temp, mut ctx) = test_context();
+        seed_command(&ctx, "3.14.0", "python");
+        rehash_shims(&ctx).unwrap();
+        let alias = temp.path().join("old-root");
+        std::os::unix::fs::symlink(&ctx.root, &alias).unwrap();
+        let other = temp.path().join("other-root").join("shims");
+        fs::create_dir_all(&other).unwrap();
+        fs::copy(ctx.shims_dir().join("python"), other.join("python")).unwrap();
+        fs::write(ctx.root.join("version"), "system").unwrap();
+
+        let shims = [alias.join("shims"), other];
+        ctx.path_env = Some(std::env::join_paths(&shims).unwrap());
+        assert_eq!(cmd_exec(&ctx, "python", &[]).exit_code, 127);
+
+        let system = temp.path().join("usr-bin");
+        fs::create_dir_all(&system).unwrap();
+        let python = system.join("python");
+        fs::write(&python, "#!/bin/sh\nexit 7\n").unwrap();
+        make_executable(&python).unwrap();
+        ctx.path_env = Some(std::env::join_paths(shims.iter().chain([&system])).unwrap());
+        assert_eq!(cmd_exec(&ctx, "python", &[]).exit_code, 7);
+    }
+
     #[test]
     fn a_missing_version_names_the_command_that_installs_it() {
         let (_temp, ctx) = test_context();

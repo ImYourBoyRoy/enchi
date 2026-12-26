@@ -33,7 +33,7 @@ pub(super) fn adjusted_path(ctx: &AppContext, prefix_dirs: &[PathBuf]) -> Option
         .flatten()
     {
         if !path.as_os_str().is_empty()
-            && !paths_equal(&path, &ctx.shims_dir())
+            && !is_same_dir(&path, &ctx.shims_dir())
             && seen.insert(path_key(&path))
         {
             combined.push(path);
@@ -41,6 +41,20 @@ pub(super) fn adjusted_path(ctx: &AppContext, prefix_dirs: &[PathBuf]) -> Option
     }
 
     env::join_paths(combined).ok()
+}
+
+/// Whether running `command` from `dir` would only start Enchi again. That is so for this root's
+/// shims under another name (`enchi migrate` leaves `~/.pyenv` as a link to `~/.enchi`) and for
+/// another root's shims; taking either for the system's own command would never end.
+pub(crate) fn holds_enchi_shim(dir: &Path, command: &str) -> bool {
+    dir.join(super::types::SHIM_MANIFEST_FILE).is_file()
+        || super::render::generated_shim_command(&dir.join(command)).is_some()
+}
+
+/// Like [`paths_equal`], also when one path leads to the other through a link.
+fn is_same_dir(lhs: &Path, rhs: &Path) -> bool {
+    paths_equal(lhs, rhs)
+        || matches!((fs::canonicalize(lhs), fs::canonicalize(rhs)), (Ok(lhs), Ok(rhs)) if lhs == rhs)
 }
 
 const LEFTOVER_PREFIX: &str = ".enchi-shim-";

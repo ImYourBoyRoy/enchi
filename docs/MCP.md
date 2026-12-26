@@ -153,7 +153,7 @@ Current high-value tools include:
 - `get_install_instructions`
 - `preflight` (OS/toolchain intelligence and install readiness)
 - `doctor`
-- `doctor_fix` (safe automated repairs, including removal of Windows App Installer `python.exe` / `python3.exe` stubs; returns the plan by default; pass `apply=true` to run it. `force=true` is a deprecated alias of `apply`)
+- `doctor_fix` (safe automated repairs, including the system packages a Python build needs — on Linux that uses passwordless sudo, or opens the desktop's password dialog and waits for it, so show the user the plan first — and removal of Windows App Installer `python.exe` / `python3.exe` stubs; returns the plan by default; pass `apply=true` to run it. `force=true` is a deprecated alias of `apply`)
 - `migrate_plan` (read-only plan for moving a classic `~/.pyenv` root to `~/.enchi`: what moves, what is rebuilt, what cannot be reproduced, disk needed, blockers, and the exact command that applies it. It never applies; ask the user to run `enchi migrate --apply` or use the GUI)
 - `inspect_environment` (structured status overview: versions, origins, venvs)
 - `resolve_project_environment`

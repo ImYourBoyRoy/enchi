@@ -172,10 +172,43 @@ pub(crate) fn missing_requirements() -> Vec<&'static LinuxRequirement> {
         .iter()
         .filter(|requirement| match requirement.probe {
             Probe::Program(names) => !names.iter().any(|name| on_path(name)),
-            Probe::Header(names) => !names.iter().any(|name| headers.contains(name)),
+            Probe::Header(names) => {
+                !names.iter().any(|name| headers.contains(name))
+                    && !pkg_config_finds(requirement.name)
+            }
             Probe::File(paths) => !paths.iter().any(|path| Path::new(path).exists()),
         })
         .collect()
+}
+
+/// CPython's configure also asks `pkg-config`, so a library in an unusual place that only
+/// `PKG_CONFIG_PATH` points at is not missing.
+fn pkg_config_finds(requirement: &str) -> bool {
+    let modules: &[&str] = match requirement {
+        "OpenSSL" => &["openssl"],
+        "zlib" => &["zlib"],
+        "libffi" => &["libffi"],
+        "bzip2" => &["bzip2"],
+        "xz (lzma)" => &["liblzma"],
+        "zstd" => &["libzstd"],
+        "SQLite" => &["sqlite3"],
+        "readline" => &["readline"],
+        "ncurses" => &["ncursesw", "ncurses"],
+        "uuid" => &["uuid"],
+        "Tk (tkinter)" => &["tk"],
+        _ => return false,
+    };
+    let program = env::var("PKG_CONFIG").unwrap_or_else(|_| "pkg-config".to_string());
+    modules.iter().any(|module| {
+        Command::new(&program)
+            .headless()
+            .args(["--exists", module])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .is_ok_and(|status| status.success())
+    })
 }
 
 /// The headers from the table that a compile would find.

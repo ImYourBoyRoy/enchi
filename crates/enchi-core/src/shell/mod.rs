@@ -32,7 +32,9 @@ fn integration_missing(ctx: &AppContext, command: &str) -> CommandReport {
     let load = match shell {
         ShellKind::Fish => "enchi init - fish | source".to_string(),
         ShellKind::Pwsh => "enchi init - pwsh | Out-String | Invoke-Expression".to_string(),
-        ShellKind::Cmd => "FOR /F \"delims=\" %i IN ('enchi init - cmd') DO %i".to_string(),
+        ShellKind::Cmd => format!(
+            "FOR /F \"delims=\" %i IN ('enchi init - cmd') DO %i (in CMD the command is then `pyenv {command}`)"
+        ),
         _ => format!("eval \"$(enchi init - {})\"", shell.canonical_name()),
     };
     CommandReport::failure(

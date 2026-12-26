@@ -161,6 +161,28 @@ impl Elevation {
         on_path("doas").then_some(Self::Doas)
     }
 
+    /// Whether a failure means the user or the system did not grant the rights, as opposed to the
+    /// package manager failing.
+    fn was_refused(self, code: Option<i32>) -> bool {
+        // Both exit with 1 themselves; if they now let a command through, that was not the cause.
+        let still_locked = |program: &str| {
+            code == Some(1)
+                && !Command::new(program)
+                    .args(["-n", "true"])
+                    .stdin(Stdio::null())
+                    .stdout(Stdio::null())
+                    .stderr(Stdio::null())
+                    .status()
+                    .is_ok_and(|status| status.success())
+        };
+        match self {
+            Self::Root => false,
+            Self::Pkexec => matches!(code, Some(126 | 127)),
+            Self::Sudo => still_locked("sudo"),
+            Self::Doas => still_locked("doas"),
+        }
+    }
+
     fn command(self, words: &[String]) -> Command {
         let mut full: Vec<&str> = match self {
             Self::Root => Vec::new(),
@@ -251,14 +273,21 @@ fn install_on_linux() -> Result<(), String> {
     let missing = missing_requirements();
     let install = |requirements: &[&'static LinuxRequirement]| {
         let words = manager.install_command(&package_names(requirements, manager));
-        run(elevation.command(&words), &words.join(" "))
+        run_coded(elevation.command(&words), &words.join(" "))
     };
 
     let mut result = install(&missing);
+    // Do not ask again for a password the user just declined to give.
+    if let Err(failure) = &result
+        && elevation.was_refused(failure.code)
+    {
+        return Err("administrator rights were not given, so nothing was installed".to_string());
+    }
     if result.is_err()
         && let Some(refresh) = manager.refresh_command()
     {
-        run(elevation.command(&refresh), &refresh.join(" "))?;
+        // One broken repository fails the refresh although the others were updated.
+        let _ = run_coded(elevation.command(&refresh), &refresh.join(" "));
         result = install(&missing);
     }
     // One optional package this release does not have must not cost the essential ones.
@@ -270,33 +299,37 @@ fn install_on_linux() -> Result<(), String> {
     if result.is_err() && !essential.is_empty() && essential.len() < missing.len() {
         result = install(&essential);
     }
-    result
+    result.map_err(|failure| failure.message)
 }
 
-fn run(mut command: Command, label: &str) -> Result<(), String> {
-    if has_terminal() {
-        let status = command
-            .status()
-            .map_err(|error| format!("could not run `{label}`: {error}"))?;
-        return if status.success() {
-            Ok(())
-        } else {
-            Err(format!("`{label}` did not succeed ({status})"))
-        };
-    }
-    let output = command
-        .stdin(Stdio::null())
-        .output()
-        .map_err(|error| format!("could not run `{label}`: {error}"))?;
-    if output.status.success() {
+struct RunFailure {
+    message: String,
+    code: Option<i32>,
+}
+
+fn run(command: Command, label: &str) -> Result<(), String> {
+    run_coded(command, label).map_err(|failure| failure.message)
+}
+
+fn run_coded(mut command: Command, label: &str) -> Result<(), RunFailure> {
+    let not_started = |error: io::Error| RunFailure {
+        message: format!("could not run `{label}`: {error}"),
+        code: None,
+    };
+    let (status, detail) = if has_terminal() {
+        (command.status().map_err(not_started)?, String::new())
+    } else {
+        let output = command.stdin(Stdio::null()).output().map_err(not_started)?;
+        let detail = String::from_utf8_lossy(&output.stderr);
+        (output.status, format!(": {}", detail.trim()))
+    };
+    if status.success() {
         return Ok(());
     }
-    let detail = String::from_utf8_lossy(&output.stderr);
-    Err(format!(
-        "`{label}` did not succeed ({}): {}",
-        output.status,
-        detail.trim()
-    ))
+    Err(RunFailure {
+        message: format!("`{label}` did not succeed ({status}){detail}"),
+        code: status.code(),
+    })
 }
 
 /// Before a build, or right after Enchi itself was installed: say what is missing and offer to
@@ -362,7 +395,21 @@ pub(crate) fn ensure_build_packages() -> Result<(), String> {
         None => "Install them with your system's package manager".to_string(),
     };
     Err(format!(
-        "enchi: building Python here needs software that is not installed: {}. {how}",
+        "enchi: building Python here needs software that is not installed: {}. {how}. \
+         If it is installed in an unusual place, set {SKIP_CHECK_VARIABLE}=1",
         missing.essential.join(", ")
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_cancelled_desktop_dialog_is_not_mistaken_for_a_failed_install() {
+        assert!(Elevation::Pkexec.was_refused(Some(126)));
+        assert!(!Elevation::Pkexec.was_refused(Some(100)));
+        assert!(!Elevation::Root.was_refused(Some(1)));
+        assert!(!Elevation::Sudo.was_refused(Some(100)));
+    }
 }

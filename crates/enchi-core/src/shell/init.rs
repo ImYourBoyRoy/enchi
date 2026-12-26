@@ -74,7 +74,7 @@ pub(super) fn render_init_help(shell: ShellKind) -> Vec<String> {
             "REM For CMD, initialize Enchi in each session with:".to_string(),
             "FOR /F \"delims=\" %i IN ('enchi init - cmd') DO %i".to_string(),
             String::new(),
-            "REM This adds shims to PATH and installs a doskey macro for `enchi shell`."
+            "REM This adds shims to PATH and installs a doskey macro for `pyenv shell`."
                 .to_string(),
         ],
         ShellKind::Fish => vec![

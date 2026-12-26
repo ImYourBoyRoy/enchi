@@ -10,12 +10,11 @@ use super::quotes::{cmd_quote, fish_single_quote, ps_single_quote, sh_single_quo
 pub(crate) fn render_shell_function(shell: ShellKind, exe_path: &str) -> Vec<String> {
     match shell {
         ShellKind::Pwsh => render_pwsh_shell_function(exe_path),
-        ShellKind::Cmd => ["enchi", "pyenv"]
-            .iter()
-            .map(|name| {
-                format!("doskey {name}=for /f \"delims=\" %i in ('\"{exe_path}\" sh-cmd $*') do %i")
-            })
-            .collect(),
+        // Only `pyenv`: CMD re-parses a macro's arguments, which breaks quoted ones such as
+        // `-c "print(1)"`, so `enchi` keeps running the program itself.
+        ShellKind::Cmd => vec![format!(
+            "doskey pyenv=for /f \"delims=\" %i in ('\"{exe_path}\" sh-cmd -- $*') do %i"
+        )],
         ShellKind::Fish => render_fish_shell_function(exe_path),
         _ => render_posix_shell_function(exe_path),
     }

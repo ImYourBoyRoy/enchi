@@ -66,6 +66,15 @@ impl Style {
         }
     }
 
+    /// Section headings of the help text.
+    pub(crate) fn help_line(&self, line: &str) -> String {
+        if self.stdout && !line.starts_with(' ') && line.ends_with(':') {
+            format!("{BOLD}{CYAN}{line}{RESET}")
+        } else {
+            line.to_string()
+        }
+    }
+
     pub(crate) fn stderr_line(&self, line: &str) -> String {
         if self.stderr {
             paint_stderr(line)

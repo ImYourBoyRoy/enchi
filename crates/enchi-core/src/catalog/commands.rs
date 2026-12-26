@@ -70,10 +70,13 @@ pub fn cmd_latest(
     }
 
     let scope = if known { "known" } else { "installed" };
-    CommandReport::failure(
-        vec![format!(
-            "enchi: no {scope} versions match the prefix `{prefix}'"
-        )],
-        1,
-    )
+    let mut lines = vec![format!(
+        "enchi: no {scope} versions match the prefix `{prefix}'"
+    )];
+    if !known && let Some(version) = latest_known_version(ctx, prefix) {
+        lines.push(format!(
+            "hint: {version} is available; get it with `enchi install {version}`"
+        ));
+    }
+    CommandReport::failure(lines, 1)
 }

@@ -15,6 +15,7 @@ use crate::catalog::installed_version_names;
 use crate::command::CommandReport;
 use crate::context::AppContext;
 use crate::error::PyenvError;
+use crate::shim::rehash_after_change;
 use crate::venv::list_managed_venvs;
 
 use super::held::{self, HeldPackage};
@@ -396,6 +397,7 @@ pub fn cmd_pip_update_all(
         Err(error) => return CommandReport::failure(vec![error.to_string()], 1),
     };
     let exit_code = i32::from(report.has_failures());
+    let shims = rehash_after_change(ctx);
     if json {
         return match serde_json::to_string_pretty(&report) {
             Ok(payload) => CommandReport {
@@ -406,8 +408,10 @@ pub fn cmd_pip_update_all(
             Err(error) => CommandReport::failure(vec![format!("enchi: {error}")], 1),
         };
     }
+    let mut stdout = render_text(&report);
+    stdout.extend(shims);
     CommandReport {
-        stdout: render_text(&report),
+        stdout,
         stderr: Vec::new(),
         exit_code,
     }

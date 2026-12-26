@@ -25,6 +25,11 @@ zip = { workspace = true, features = ["deflate"] }
 [target.'cfg(windows)'.dependencies]
 winreg.workspace = true
 
+# For Termux (no JVM for the platform verifier) and Linux without CA certificates; see src/http.rs.
+[target.'cfg(any(target_os = "android", target_os = "linux"))'.dependencies]
+webpki-root-certs.workspace = true
+
 [dev-dependencies]
 mockito.workspace = true
 tempfile.workspace = true
+webpki-root-certs.workspace = true

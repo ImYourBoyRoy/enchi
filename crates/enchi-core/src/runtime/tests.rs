@@ -120,7 +120,8 @@ mod cases {
 
             let names = collect_shim_names_from_prefix(&prefix, test_path_ext().as_deref())
                 .expect("inventory");
-            assert_eq!(names, vec!["activate", "pip3.13", "python"]);
+            // `activate` has to be sourced, so it must not get a shim.
+            assert_eq!(names, vec!["pip3.13", "python"]);
         } else {
             fs::create_dir_all(prefix.join("bin")).expect("bin");
             let python = prefix.join("bin").join("python");
@@ -143,7 +144,8 @@ mod cases {
             }
 
             let names = collect_shim_names_from_prefix(&prefix, None).expect("inventory");
-            assert_eq!(names, vec!["activate", "pip3.13", "python"]);
+            // `activate` has to be sourced, so it must not get a shim.
+            assert_eq!(names, vec!["pip3.13", "python"]);
         }
     }
 

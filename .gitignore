@@ -11,6 +11,9 @@
 /.tmp*/
 /test-install/
 
+# Local test environments (Termux root filesystem, run logs); see tools/termux/README.md
+/tools/
+
 # Compiled binaries and debug symbols
 *.exe
 *.pdb

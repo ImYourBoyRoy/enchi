@@ -87,7 +87,7 @@ async fn run() -> anyhow::Result<()> {
             let ctx = build_context(None)?;
             let enchi_root = enchi_root.unwrap_or_else(|| ctx.root.clone());
             let command = command.unwrap_or_else(|| {
-                std::env::current_exe().unwrap_or_else(|_| PathBuf::from("enchi-mcp"))
+                enchi_core::current_exe().unwrap_or_else(|_| PathBuf::from("enchi-mcp"))
             });
             let config = build_client_config(&command, &enchi_root, &server_name);
             println!("{}", serde_json::to_string_pretty(&config)?);
@@ -101,7 +101,7 @@ async fn run() -> anyhow::Result<()> {
         } => {
             let ctx = build_context(None)?;
             let mcp_command = mcp_command.unwrap_or_else(|| {
-                std::env::current_exe().unwrap_or_else(|_| PathBuf::from("enchi-mcp"))
+                enchi_core::current_exe().unwrap_or_else(|_| PathBuf::from("enchi-mcp"))
             });
             let enchi_root = enchi_root.unwrap_or_else(|| ctx.root.clone());
             let guide = build_toolkit_guide(

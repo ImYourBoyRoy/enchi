@@ -82,6 +82,7 @@ pub(crate) fn is_blocking_check(name: &str) -> bool {
             | "source-build-make"
             | "source-build-compiler"
             | "source-build-readiness"
+            | "source-build-packages"
             | "macos-xcode-clt"
             | "macos-openssl"
             | "termux-tool-clang"

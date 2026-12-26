@@ -7,91 +7,13 @@ use std::path::PathBuf;
 
 use clap::{Parser, Subcommand};
 
+// The top-level help is rendered by `help.rs`; clap only prints help for single commands.
 #[derive(Debug, Parser)]
 #[command(
     name = "enchi",
     version,
     about = "Python Runtime & Environment Manager",
-    disable_help_subcommand = true,
-    help_template = "\
-{before-help}{name} {version}
-{about-with-newline}
-{usage-heading} {usage}
-
-SELECTION:
-  global             Set or show the global Python version
-  local              Set or show the local directory Python version
-  shell              Set or show the shell-specific Python version
-  latest             Print the latest installed or known version matching the prefix
-  version            Show the current Python version and its origin
-  version-name       Show the current Python version
-  version-origin     Explain how the current Python version is set
-  prefix             Display paths where the given Python versions are installed
-
-PROVISIONING:
-  install            Install Python versions from native providers
-  available          List installable Python versions from native providers
-  versions           List all Python versions available to enchi
-  upgrade            Move installed runtimes to the newest patch release (and their venvs)
-  uninstall          Uninstall a specific Python version
-
-ENVIRONMENT:
-  venv               Create, inspect, and assign managed virtual environments
-  pip                List, check, install, and update packages for a runtime or venv
-
-INTERFACE:
-  init               Configure the shell environment for enchi
-  gui                Launch the Enchi GUI dashboard
-  rehash             Rehash enchi shims (installs executables across all versions)
-  shims              List existing enchi shims
-  prompt             Print a concise prompt string for the current environment
-  exec               Run an executable with the selected Python version
-  completions        Print command completion script
-
-DIAGNOSTICS & CONFIG:
-  doctor             Diagnose PATH, shims, and install prerequisites
-  preflight          Platform intelligence and install readiness preflight
-  environment        Alias for preflight (OS/toolchain facts for agents and users)
-  status             Show the comprehensive environment status (versions, origins, venvs)
-  config             Display or modify Enchi configuration
-  root               Display the root directory where versions and shims are kept
-  which              Display the full path to an executable
-  whence             List all Python versions that contain the given executable
-  version-file       Detect the file that sets the current enchi version
-  version-file-read  Read the contents of a .python-version file
-
-MAINTENANCE:
-  self-install       Install or repair Enchi from a release bundle
-  self-update        Check for or install the latest published Enchi release
-  self-uninstall     Uninstall Enchi from your system
-  agent-skills       Install the Enchi skill for coding assistants
-  migrate            Move your pyenv root to ~/.enchi (shows a plan first)
-
-SUPPORT:
-  help               Display help for a command
-  commands           List all available enchi commands
-  hooks              List executable hooks for a given command
-
-{options}
-
-CORE CONCEPTS:
-  Shims:       Lightweight executables (like `python` or `pip`) that intercept your commands
-               and route them to the correct Python version based on your current environment.
-               Run `enchi rehash` to refresh these after installing new pip packages.
-  Versions:    Python environments installed via `enchi install`. Located in `$(enchi root)/versions`.
-  Managed envs: Named virtual environments can live under `$(enchi root)/venvs/<runtime>/<name>`.
-               Use `enchi venv create 3.14 api` and bind a folder with `enchi venv use api`.
-               Compatibility aliases like `enchi virtualenv` and `enchi activate` are supported,
-               but `enchi venv ...` plus `.python-version` remains the preferred workflow.
-  Discovery:   Search installable runtimes with `enchi install --list 3.13` or `enchi available 3.13`.
-  Selection:   Enchi decides which Python version to use in this order (highest priority first):
-                 1. PYENV_VERSION environment variable (set via `enchi shell`/`enchi activate`)
-                 2. .python-version file in the current directory (set via `enchi local` or `enchi venv use`)
-                 3. The global version file (set via `enchi global`)
-
-Run `enchi help <command>` for detailed help on any command.
-Full documentation: https://github.com/imyourboyroy/enchi
-"
+    disable_help_subcommand = true
 )]
 pub(crate) struct Cli {
     #[command(subcommand)]
@@ -105,6 +27,22 @@ pub(crate) struct Cli {
 pub(crate) enum Commands {
     // --- SELECTION ---
     #[command(next_help_heading = "SELECTION")]
+    #[command(
+        about = "Use a Python version or venv here, installing it first if needed",
+        long_about = "Select a Python version for the current directory, installing it first when it is missing, and write it to `.python-version`. A managed venv name works too. Without a version, installs whatever the project's `.python-version` asks for."
+    )]
+    Use {
+        #[arg(
+            short = 'g',
+            long = "global",
+            help = "Make it the default everywhere instead of only in this directory"
+        )]
+        global: bool,
+        #[arg(long = "json", help = "Output the result as JSON")]
+        json: bool,
+        #[arg(help = "Version, prefix or venv name (e.g. 3.14, pypy3.11, api)")]
+        version: Option<String>,
+    },
     #[command(about = "Set or show the global Python version")]
     Global {
         #[arg(long = "unset", help = "Remove the global version file")]
@@ -196,7 +134,10 @@ pub(crate) enum Commands {
         #[arg(help = "Version(s) to install (e.g. 3.14, 3.13, pypy3.11)")]
         versions: Vec<String>,
     },
-    #[command(about = "List installable Python versions from native providers")]
+    #[command(
+        about = "List installable Python versions from native providers",
+        visible_alias = "search"
+    )]
     Available {
         #[arg(long = "json", help = "Output results as JSON")]
         json: bool,
@@ -210,7 +151,10 @@ pub(crate) enum Commands {
         #[arg(help = "Optional pattern such as 3, 3.12, 3.13, or pypy3.11")]
         pattern: Option<String>,
     },
-    #[command(about = "List all Python versions available to enchi")]
+    #[command(
+        about = "List all Python versions available to enchi",
+        visible_aliases = ["list", "ls"]
+    )]
     Versions {
         #[arg(long = "bare")]
         bare: bool,
@@ -261,7 +205,10 @@ pub(crate) enum Commands {
         )]
         targets: Vec<String>,
     },
-    #[command(about = "Uninstall a specific Python version")]
+    #[command(
+        about = "Uninstall a specific Python version",
+        visible_aliases = ["remove", "rm"]
+    )]
     Uninstall {
         #[arg(
             short = 'f',
@@ -353,6 +300,7 @@ pub(crate) enum Commands {
     Prompt,
     #[command(
         about = "Run an executable with the selected Python version",
+        visible_alias = "run",
         trailing_var_arg = true
     )]
     Exec {
@@ -670,8 +618,16 @@ pub(crate) enum Commands {
         about = "Display help for a command"
     )]
     ManualHelp {
-        #[arg(long = "usage")]
+        #[arg(long = "usage", help = "Print only the usage line")]
         usage: bool,
+        #[arg(
+            short = 'a',
+            long = "full",
+            visible_alias = "all",
+            help = "List every command, not only the common ones"
+        )]
+        full: bool,
+        #[arg(help = "Command to describe")]
         command: Option<String>,
     },
     #[command(about = "List all available enchi commands")]
@@ -830,10 +786,13 @@ pub(crate) enum VenvCommands {
         dry_run: bool,
         #[arg(long = "json", help = "Output the result as JSON")]
         json: bool,
-        #[arg(help = "Installed runtime version or prefix, such as 3.12 or 3.14.7")]
-        version: String,
-        #[arg(help = "Managed env name, such as app or tooling")]
-        name: String,
+        #[arg(
+            value_names = ["VERSION", "NAME"],
+            num_args = 1..=2,
+            required = true,
+            help = "Runtime (such as 3.12 or 3.14.7) and env name. With only a name, uses the Python selected here"
+        )]
+        spec: Vec<String>,
     },
     #[command(about = "Remove a managed virtual environment")]
     Delete {
@@ -912,8 +871,8 @@ pub(crate) enum PipCommands {
     List {
         #[arg(long = "json", help = "Output results as JSON")]
         json: bool,
-        #[arg(help = "Runtime version or venv name")]
-        target: String,
+        #[arg(help = "Runtime version or venv name (default: the one selected here)")]
+        target: Option<String>,
     },
     #[command(
         about = "List outdated pip packages in a target environment",
@@ -922,15 +881,15 @@ pub(crate) enum PipCommands {
     Outdated {
         #[arg(long = "json", help = "Output results as JSON")]
         json: bool,
-        #[arg(help = "Runtime version or venv name")]
-        target: String,
+        #[arg(help = "Runtime version or venv name (default: the one selected here)")]
+        target: Option<String>,
     },
     #[command(about = "Check for broken package requirements in a target environment")]
     Check {
         #[arg(long = "json", help = "Output results as JSON")]
         json: bool,
-        #[arg(help = "Runtime version or venv name")]
-        target: String,
+        #[arg(help = "Runtime version or venv name (default: the one selected here)")]
+        target: Option<String>,
     },
     #[command(about = "Statically pre-check a requirements file or HTTPS URL before install")]
     Precheck {

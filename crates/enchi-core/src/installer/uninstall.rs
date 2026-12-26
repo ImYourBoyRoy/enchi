@@ -92,7 +92,7 @@ pub fn run_self_uninstall(
         "Uninstalled Enchi from {}.",
         layout.root().display()
     ));
-    if let Some(source) = std::env::current_exe()
+    if let Some(source) = crate::current_exe()
         .ok()
         .and_then(|exe| super::source::package_source_for(&exe))
     {
@@ -161,7 +161,7 @@ fn preview_uninstall(
             "Would delete everything under the root, including {versions} installed Python version(s) and {venvs} managed venv(s)."
         ));
     }
-    if let Some(source) = std::env::current_exe()
+    if let Some(source) = crate::current_exe()
         .ok()
         .and_then(|exe| super::source::package_source_for(&exe))
     {
@@ -377,7 +377,7 @@ fn remove_program_files_or_defer(
 
     use crate::process::PyenvCommandExt;
 
-    let current = std::env::current_exe()
+    let current = crate::current_exe()
         .map_err(|error| format!("enchi: cannot locate this executable: {error}"))?;
     let helper_dir =
         std::env::temp_dir().join(format!("pyenv-native-uninstall-{}", std::process::id()));
@@ -436,7 +436,7 @@ fn schedule_helper_cleanup() {
 
         use crate::process::PyenvCommandExt;
 
-        let Ok(current) = std::env::current_exe() else {
+        let Ok(current) = crate::current_exe() else {
             return;
         };
         let Some(dir) = current.parent() else {

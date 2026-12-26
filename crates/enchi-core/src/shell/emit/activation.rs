@@ -19,7 +19,10 @@ pub(crate) fn shell_emit_activate(
             "$Env:_PYENV_VIRTUAL_ENV_OLD = $Env:VIRTUAL_ENV".to_string(),
             format!("$Env:VIRTUAL_ENV = '{}'", ps_single_quote(venv_path)),
             "$Env:_PYENV_VIRTUAL_PATH_OLD = $Env:PATH".to_string(),
-            format!("$Env:PATH = '{};' + $Env:PATH", ps_single_quote(bin_path)),
+            format!(
+                "$Env:PATH = '{}' + [System.IO.Path]::PathSeparator + $Env:PATH",
+                ps_single_quote(bin_path)
+            ),
         ],
         ShellKind::Cmd => vec![
             "set \"PYENV_VERSION_OLD=%PYENV_VERSION%\"".to_string(),

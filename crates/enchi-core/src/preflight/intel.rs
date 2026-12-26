@@ -97,7 +97,7 @@ pub fn build_platform_intelligence(ctx: &AppContext) -> PlatformIntelligence {
         },
         PlatformFact {
             key: "pyenv-root".to_string(),
-            label: "PYENV_ROOT".to_string(),
+            label: "Enchi root".to_string(),
             value: ctx.root.display().to_string(),
         },
     ];

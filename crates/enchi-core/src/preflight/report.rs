@@ -31,7 +31,7 @@ fn render_intelligence(intel: PlatformIntelligence, json: bool) -> CommandReport
     }
 
     let mut stdout = vec![
-        format!("pyenv platform intelligence [{}]", intel.verdict.label()),
+        format!("Enchi platform readiness [{}]", intel.verdict.label()),
         intel.summary.clone(),
         String::new(),
         "Host facts:".to_string(),

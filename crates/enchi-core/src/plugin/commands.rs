@@ -36,7 +36,7 @@ pub fn cmd_external(ctx: &AppContext, args: &[String]) -> CommandReport {
     };
 
     let Some(command_path) = find_plugin_command(ctx, command) else {
-        return CommandReport::failure(vec![format!("enchi: no such command `{command}`")], 1);
+        return CommandReport::failure(crate::meta::unknown_command_lines(command), 1);
     };
 
     match run_process(&command_path, rest, ctx, &[], false) {

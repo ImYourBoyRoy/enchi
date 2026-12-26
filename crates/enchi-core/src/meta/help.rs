@@ -62,7 +62,7 @@ pub fn cmd_help(ctx: &AppContext, command: Option<&str>, usage_only: bool) -> Co
         ]);
     }
 
-    CommandReport::failure(vec![format!("enchi: no such command `{command_name}`")], 1)
+    CommandReport::failure(super::suggest::unknown_command_lines(command_name), 1)
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

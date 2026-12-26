@@ -328,10 +328,12 @@ POSIX uses executable shim scripts that dispatch through the native runtime.
 
 `rehash`:
 
-- scans managed runtime executables,
-- regenerates shim files,
-- updates the shim manifest,
-- uses a lock file to avoid overlap and recover stale-lock situations.
+- collects the commands of every managed runtime and venv (not `activate` / `deactivate`, which must be sourced),
+- writes only shims that are missing or different, each swapped in as a complete file,
+- removes generated shims whose command is gone, whether or not the manifest lists them,
+- holds an operating-system lock on `.enchi-shims.lock`, which is released even if the process dies. A command waits for it; a starting shell does not, because the holder is already doing the work.
+
+`enchi init` refreshes the shims inside its own process and never prints about it. On Unix a shim's `enchi exec` replaces itself with the target program, so signals and job control reach it directly; `pip` and other installers are waited for instead, and the shims are refreshed afterwards.
 
 ---
 

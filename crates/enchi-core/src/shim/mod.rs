@@ -8,6 +8,6 @@ mod render;
 mod tests;
 mod types;
 
-pub use exec::cmd_exec;
+pub use exec::{cmd_exec, exec_command};
 pub use rehash::cmd_rehash;
-pub(crate) use rehash::rehash_shims;
+pub(crate) use rehash::{rehash_after_change, rehash_shims, rehash_shims_at_startup};

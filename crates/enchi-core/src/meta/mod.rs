@@ -12,6 +12,7 @@ mod prompt;
 mod public_docs;
 mod shims;
 mod status;
+mod suggest;
 #[cfg(test)]
 mod tests;
 
@@ -23,3 +24,4 @@ pub use self::shims::cmd_shims;
 pub use self::status::{
     EnvironmentStatus, ManagedVenvSummary, build_environment_status, cmd_status,
 };
+pub(crate) use self::suggest::unknown_command_lines;

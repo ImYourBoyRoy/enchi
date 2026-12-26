@@ -3,7 +3,7 @@
 # Purpose: Smoke-test POSIX shell integration for Enchi using bash and a temporary portable root.
 # How to run: bash ./scripts/smoke-shells.sh [path-to-enchi]
 # Inputs: Optional path to a built enchi binary. Defaults to ./target/debug/enchi relative to the repo root.
-# Outputs/side effects: Creates a temporary workspace, evaluates `enchi init - bash`, and verifies that the shell wrapper (`enchi`, or the `pyenv` compatibility alias, whichever the init code defines) resolves `shell 3.13.12` correctly.
+# Outputs/side effects: Creates a temporary workspace, evaluates `enchi init - bash`, and verifies that the shell wrapper (`enchi`, and the `pyenv` compatibility alias) resolves `shell 3.13.12` correctly and that eight shells starting at once print nothing.
 # Notes: Intended for CI smoke coverage of bash shell integration and dotted-version forwarding on Linux/macOS.
 
 set -eu
@@ -27,7 +27,7 @@ export ENCHI_ROOT="$ENCHI_ROOT_PATH"
 cd "$WORK_DIR"
 eval "$("$ENCHI_EXE" init --no-rehash - bash)"
 
-# The init code defines the `enchi` wrapper and may also define the `pyenv` alias; test each that exists.
+# The init code defines the `enchi` wrapper and the `pyenv` alias.
 tested=0
 for wrapper in enchi pyenv; do
   if [ "$(type -t "$wrapper" 2>/dev/null)" = function ]; then
@@ -40,9 +40,26 @@ for wrapper in enchi pyenv; do
     tested=$((tested + 1))
   fi
 done
-[ "$tested" -gt 0 ] || {
-  printf 'The init code defined neither an enchi nor a pyenv shell function\n' >&2
+[ "$tested" -eq 2 ] || {
+  printf 'The init code must define both an enchi and a pyenv shell function\n' >&2
   exit 1
 }
+
+# Terminals that open together (an editor restoring its session) must all start silently.
+mkdir -p "${ENCHI_ROOT_PATH}/versions/3.13.12/bin"
+for name in python pip black pytest; do
+  printf '#!/bin/sh\necho %s\n' "$name" > "${ENCHI_ROOT_PATH}/versions/3.13.12/bin/$name"
+  chmod +x "${ENCHI_ROOT_PATH}/versions/3.13.12/bin/$name"
+done
+rm -rf "${ENCHI_ROOT_PATH}/shims"
+pids=""
+for n in 1 2 3 4 5 6 7 8; do
+  bash --norc -c 'eval "$("$1" init - bash)"' _ "$ENCHI_EXE" > "${SMOKE_ROOT}/start.$n" 2>&1 &
+  pids="$pids $!"
+done
+for pid in $pids; do wait "$pid"; done
+noise="$(cat "${SMOKE_ROOT}"/start.*)"
+[ -z "$noise" ] || { printf 'Opening terminals printed:\n%s\n' "$noise" >&2; exit 1; }
+[ -x "${ENCHI_ROOT_PATH}/shims/black" ] || { printf 'The shims were not created\n' >&2; exit 1; }
 
 printf 'Bash shell smoke test passed.\n'

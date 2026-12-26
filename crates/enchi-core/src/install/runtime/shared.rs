@@ -164,11 +164,7 @@ pub(super) fn finalize_install(
         "receipt",
         format!("wrote install receipt to {}", receipt_path.display()),
     );
-    rehash_shims(ctx)?;
-    progress.push(
-        "shims",
-        format!("refreshed shims under {}", ctx.shims_dir().display()),
-    );
+    progress.push("shims", rehash_shims(ctx)?.describe());
     let detail = crate::windows_registry::apply_pep514_registration(ctx, plan)?;
     progress.push("registry", detail);
     run_after_install_hooks(ctx, plan)?;

@@ -96,7 +96,7 @@ impl EnchiMcpServer {
             .mcp_command
             .map(std::path::PathBuf::from)
             .unwrap_or_else(|| {
-                std::env::current_exe().unwrap_or_else(|_| std::path::PathBuf::from("enchi-mcp"))
+                enchi_core::current_exe().unwrap_or_else(|_| std::path::PathBuf::from("enchi-mcp"))
             });
         let enchi_root = params.enchi_root.unwrap_or_else(|| ctx.root.clone());
         Ok(Json(build_toolkit_guide(
@@ -128,7 +128,7 @@ impl EnchiMcpServer {
             .mcp_command
             .map(std::path::PathBuf::from)
             .unwrap_or_else(|| {
-                std::env::current_exe().unwrap_or_else(|_| std::path::PathBuf::from("enchi-mcp"))
+                enchi_core::current_exe().unwrap_or_else(|_| std::path::PathBuf::from("enchi-mcp"))
             });
         let enchi_root = params.enchi_root.unwrap_or_else(|| ctx.root.clone());
         Ok(Json(build_install_instructions(

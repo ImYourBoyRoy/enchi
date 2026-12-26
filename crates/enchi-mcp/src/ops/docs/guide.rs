@@ -31,7 +31,7 @@ pub(crate) fn build_toolkit_guide(
         tool_summaries: build_tool_summaries(),
         common_workflows: build_common_workflows(),
         notes: vec![
-            "The MCP server is agent-first: prefer structured tools over shelling out to pyenv manually.".to_string(),
+            "The MCP server is agent-first: prefer structured tools over shelling out to `enchi` manually.".to_string(),
             "Project virtual environments default to <project>/.venv so IDEs and agents can find them easily.".to_string(),
             "The guide includes direct install commands for Enchi itself, but the MCP server assumes Enchi is already installed when the server is running.".to_string(),
         ],

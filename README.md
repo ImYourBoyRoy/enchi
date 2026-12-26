@@ -7,7 +7,7 @@
 
 **Python Runtime & Environment Manager**: a native Rust tool, compatible with `pyenv` workflows. Ships **`enchi`** (CLI), **`enchi-mcp`** (agents), and **`enchi gui`**.
 
-Windows, Linux, and macOS are supported. Android/Termux is experimental (source builds).
+Windows, Linux, and macOS are supported. Android is supported through Termux on 64-bit ARM, where Python is compiled on the phone; `scripts/smoke-termux.sh` tests it.
 
 > **Enchi is the new name of pyenv-native.** Existing installs update in place with `pyenv self-update`, keep `pyenv` as an alias, and keep their `~/.pyenv` root. Moving that root to `~/.enchi` is optional: `enchi migrate` shows a plan first. See [docs/MIGRATING.md](./docs/MIGRATING.md).
 
@@ -37,7 +37,7 @@ enchi doctor
 
 A fresh install lives in `~/.enchi`. Upgrading an existing pyenv-native install keeps its root (usually `~/.pyenv`), so use `$HOME/.pyenv/bin` in the two lines above.
 
-Open a **new terminal** after install so shims are on PATH. On Termux, install compilers first: `pkg install clang make pkg-config libffi openssl readline ncurses`.
+Open a **new terminal** after install so shims are on PATH. On Linux and macOS, Enchi lists any system packages Python needs to compile and offers to install them. On Termux (64-bit ARM), Python is compiled on the phone, so run `enchi doctor --fix` first: it installs the Termux packages the build needs.
 
 ### Native installers (GitHub release assets)
 
@@ -76,14 +76,17 @@ Full handbook (shells, tags, custom roots): [docs/INSTRUCTIONS.md](./docs/INSTRU
 ## After install
 
 ```bash
-enchi install 3.14          # latest matching 3.14.x
-enchi global 3.14
-enchi venv create 3.14 app
+enchi use 3.14              # use it in this folder; installs the newest 3.14.x if needed
+enchi use --global 3.14     # make it your default everywhere
+enchi use                   # in a cloned project: install what its .python-version asks for
+enchi venv create app       # a managed venv on the selected Python
 enchi venv upgrade app 3.15     # migrate the managed venv after 3.15 is installed
 enchi local 3.14/envs/app
 enchi which python
 enchi gui                   # optional desktop UI
 ```
+
+`enchi --help` shows the dozen commands you need most and fits a small screen. `enchi --help --full` lists every command, and `enchi help <command>` explains one. Familiar names work too: `enchi list`, `enchi search`, `enchi remove`, `enchi run`.
 
 Managed venvs live under `<root>/venvs/<runtime>/<name>`, where the root is `ENCHI_ROOT` (the classic `PYENV_ROOT` is still honoured), an existing install's root, or `~/.enchi`. Version selection is **shell → local `.python-version` → parents → global → system**.
 

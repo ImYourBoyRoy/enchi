@@ -12,6 +12,7 @@ mod types;
 
 use crate::command::CommandReport;
 use crate::context::AppContext;
+use crate::shim::rehash_shims_at_startup;
 
 use self::emit::{
     render_cmd_exec_line, shell_emit_activate, shell_emit_deactivate, shell_emit_rehash,
@@ -23,33 +24,38 @@ use self::init::{
     render_init_path, render_init_print,
 };
 pub use self::types::InitCommandOptions;
-use self::types::InitMode;
+use self::types::{InitMode, ShellKind};
 
-pub fn cmd_shell(_ctx: &AppContext, _args: &[String]) -> CommandReport {
+/// These commands change the running shell, which only the function from `enchi init` can do.
+fn integration_missing(ctx: &AppContext, command: &str) -> CommandReport {
+    let shell = effective_shell(ctx);
+    let load = match shell {
+        ShellKind::Fish => "enchi init - fish | source".to_string(),
+        ShellKind::Pwsh => "enchi init - pwsh | Out-String | Invoke-Expression".to_string(),
+        ShellKind::Cmd => "FOR /F \"delims=\" %i IN ('enchi init - cmd') DO %i".to_string(),
+        _ => format!("eval \"$(enchi init - {})\"", shell.canonical_name()),
+    };
     CommandReport::failure(
         vec![
-            "enchi: shell integration not enabled. Run `enchi init' for instructions.".to_string(),
+            format!(
+                "enchi: `enchi {command}` needs Enchi's shell integration, which this shell has not loaded"
+            ),
+            format!("hint: open a new terminal, or run: {load}"),
         ],
         1,
     )
 }
 
-pub fn cmd_activate(_ctx: &AppContext, _args: &[String]) -> CommandReport {
-    CommandReport::failure(
-        vec![
-            "enchi: shell integration not enabled. Run `enchi init` or `enchi virtualenv-init -` first.".to_string(),
-        ],
-        1,
-    )
+pub fn cmd_shell(ctx: &AppContext, _args: &[String]) -> CommandReport {
+    integration_missing(ctx, "shell")
 }
 
-pub fn cmd_deactivate(_ctx: &AppContext, _args: &[String]) -> CommandReport {
-    CommandReport::failure(
-        vec![
-            "enchi: shell integration not enabled. Run `enchi init` or `enchi virtualenv-init -` first.".to_string(),
-        ],
-        1,
-    )
+pub fn cmd_activate(ctx: &AppContext, _args: &[String]) -> CommandReport {
+    integration_missing(ctx, "activate")
+}
+
+pub fn cmd_deactivate(ctx: &AppContext, _args: &[String]) -> CommandReport {
+    integration_missing(ctx, "deactivate")
 }
 
 pub fn cmd_virtualenv_init(ctx: &AppContext, args: &[String]) -> CommandReport {
@@ -165,6 +171,10 @@ pub fn cmd_init(ctx: &AppContext, args: &[String]) -> CommandReport {
 
     if let Err(error) = ensure_init_dirs(ctx) {
         return CommandReport::failure(vec![error.to_string()], 1);
+    }
+
+    if !options.no_rehash && matches!(options.mode, InitMode::Path | InitMode::Print) {
+        rehash_shims_at_startup(ctx);
     }
 
     match options.mode {

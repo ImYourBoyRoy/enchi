@@ -7,6 +7,7 @@ use std::path::Path;
 
 use crate::context::{AppContext, is_pyenv_win_root};
 use crate::error::PyenvError;
+use crate::preflight::{BREW_PACKAGES, install_build_packages, missing_build_packages};
 use crate::runtime::search_path_entries;
 use crate::shim::rehash_shims;
 use crate::version::resolve_selected_versions;
@@ -16,6 +17,8 @@ use super::helpers::{
     user_shell_profiles_configured,
 };
 use super::types::{DoctorFix, DoctorFixOutcome, DoctorOptions};
+
+const BUILD_PACKAGES_FIX: &str = "source-build-packages";
 
 fn fix_text(id: &str) -> String {
     crate::lookup_i18n(id)
@@ -123,38 +126,39 @@ pub fn doctor_fix_plan_with_options(ctx: &AppContext, options: DoctorOptions) ->
             });
         }
     } else {
-        fixes.extend(non_windows_manual_dependency_fixes(ctx, platform));
-
-        if platform == "macos" {
-            fixes.extend(macos_toolchain_fixes());
-        }
-
-        // Add Termux automated repair if compile dependencies are missing
-        if is_termux_environment() {
-            use crate::preflight::{inspect_android_toolchain, termux_required_pkg_packages};
-
-            let state = inspect_android_toolchain();
-            if !state.ready {
-                let packages = termux_required_pkg_packages().join(" ");
-                fixes.push(DoctorFix {
-                    key: "termux-compile-deps".to_string(),
-                    automated: true,
-                    description: fix_text_arg(
-                        "doctor-fix-termux-deps",
-                        "packages",
-                        if state.missing.is_empty() {
-                            packages.clone()
-                        } else {
-                            state.missing.join(", ")
-                        },
-                    ),
-                    command_hint: Some(format!("pkg install {packages} -y")),
-                });
-            }
-        }
+        fixes.extend(build_package_fixes(ctx, platform));
     }
 
     fixes
+}
+
+/// Everything a Python build still needs, installed by one command per system.
+fn build_package_fixes(ctx: &AppContext, platform: &str) -> Vec<DoctorFix> {
+    if platform == "macos" {
+        return macos_toolchain_fixes();
+    }
+    let Some(missing) = missing_build_packages() else {
+        return non_windows_manual_dependency_fixes(ctx, platform);
+    };
+    let key = match (is_termux_environment(), missing.can_install) {
+        (true, _) => "termux-compile-deps".to_string(),
+        (false, true) => BUILD_PACKAGES_FIX.to_string(),
+        (false, false) => format!("{platform}-source-build-deps-manual"),
+    };
+    vec![DoctorFix {
+        key,
+        automated: missing.can_install,
+        description: fix_text_arg(
+            if is_termux_environment() {
+                "doctor-fix-termux-deps"
+            } else {
+                "doctor-fix-build-packages"
+            },
+            "packages",
+            missing.all(),
+        ),
+        command_hint: missing.command,
+    }]
 }
 
 fn macos_toolchain_fixes() -> Vec<DoctorFix> {
@@ -177,13 +181,14 @@ fn macos_toolchain_fixes() -> Vec<DoctorFix> {
             key: "macos-openssl-brew".to_string(),
             automated: true,
             description: fix_text("doctor-fix-openssl-brew"),
-            command_hint: Some(
-                if state.brew_available {
-                    "brew install openssl@3 pkg-config readline sqlite3 xz zlib bzip2".to_string()
-                } else {
-                    "Install Homebrew from https://brew.sh then run: brew install openssl@3 pkg-config readline sqlite3 xz zlib bzip2".to_string()
-                },
-            ),
+            command_hint: Some(if state.brew_available {
+                format!("brew install {}", BREW_PACKAGES.join(" "))
+            } else {
+                format!(
+                    "Install Homebrew from https://brew.sh then run: brew install {}",
+                    BREW_PACKAGES.join(" ")
+                )
+            }),
         });
     }
     fixes
@@ -198,9 +203,12 @@ pub fn apply_doctor_fixes_with_options(
     options: DoctorOptions,
 ) -> Result<DoctorFixOutcome, PyenvError> {
     let plan = doctor_fix_plan_with_options(ctx, options);
-    let has_termux_fix = plan.iter().any(|f| f.key == "termux-compile-deps");
-    let has_macos_clt_fix = plan.iter().any(|f| f.key == "macos-xcode-clt");
-    let has_macos_openssl_fix = plan.iter().any(|f| f.key == "macos-openssl-brew");
+    let has_package_fix = plan.iter().any(|f| {
+        matches!(
+            f.key.as_str(),
+            BUILD_PACKAGES_FIX | "termux-compile-deps" | "macos-xcode-clt" | "macos-openssl-brew"
+        )
+    });
     let has_powershell_7_fix = plan
         .iter()
         .any(|f| f.key == "install-powershell-7" && f.automated);
@@ -216,83 +224,6 @@ pub fn apply_doctor_fixes_with_options(
     if has_powershell_7_fix {
         let message = install_powershell_7()?;
         applied.push(message);
-    }
-
-    if has_macos_clt_fix {
-        match crate::preflight::try_install_or_update_macos_clt() {
-            Ok(message) => applied.push(message),
-            Err(error) => {
-                return Err(PyenvError::Io(format!(
-                    "enchi: failed to install/update Xcode Command Line Tools: {error}"
-                )));
-            }
-        }
-    }
-
-    if has_macos_openssl_fix {
-        let brew = std::process::Command::new("brew")
-            .args([
-                "install",
-                "openssl@3",
-                "pkg-config",
-                "readline",
-                "sqlite3",
-                "xz",
-                "zlib",
-                "bzip2",
-            ])
-            .output();
-        match brew {
-            Ok(out) if out.status.success() => {
-                applied.push(
-                    "Installed Homebrew OpenSSL and related CPython build libraries.".to_string(),
-                );
-            }
-            Ok(out) => {
-                let stderr = String::from_utf8_lossy(&out.stderr).trim().to_string();
-                return Err(PyenvError::Io(format!(
-                    "enchi: failed to install Homebrew OpenSSL deps (exit {}): {stderr}",
-                    out.status
-                )));
-            }
-            Err(error) => {
-                return Err(PyenvError::Io(format!(
-                    "enchi: Homebrew is required for automated OpenSSL setup on macOS: {error}"
-                )));
-            }
-        }
-    }
-
-    // Execute Termux automated repair if planned
-    if has_termux_fix {
-        use crate::preflight::termux_required_pkg_packages;
-
-        let mut args = vec!["install".to_string()];
-        args.extend(
-            termux_required_pkg_packages()
-                .iter()
-                .map(|package| (*package).to_string()),
-        );
-        args.push("-y".to_string());
-        let output = std::process::Command::new("pkg").args(&args).output();
-        match output {
-            Ok(out) if out.status.success() => {
-                applied.push("Successfully auto-installed missing Termux compilation tools and system libraries via pkg.".to_string());
-            }
-            Ok(out) => {
-                let stderr = String::from_utf8_lossy(&out.stderr).to_string();
-                return Err(PyenvError::Io(format!(
-                    "enchi: failed to auto-install Termux dependencies (exit code {}): {}",
-                    out.status, stderr
-                )));
-            }
-            Err(e) => {
-                return Err(PyenvError::Io(format!(
-                    "enchi: failed to execute pkg install command: {}",
-                    e
-                )));
-            }
-        }
     }
 
     for path in [
@@ -338,11 +269,23 @@ pub fn apply_doctor_fixes_with_options(
         }
     }
 
-    let count = rehash_shims(ctx)?;
-    applied.push(format!(
-        "Refreshed {count} shim command(s) under {}",
-        ctx.shims_dir().display()
-    ));
+    applied.push(rehash_shims(ctx)?.describe());
+
+    // Last, so that a cancelled password prompt does not cost the repairs above.
+    if has_package_fix {
+        let required = missing_build_packages().is_some_and(|rest| !rest.essential.is_empty());
+        match install_build_packages() {
+            Ok(message) => applied.push(message),
+            Err(error) if required => {
+                return Err(PyenvError::Io(format!(
+                    "enchi: could not install the packages Python needs: {error}"
+                )));
+            }
+            Err(error) => applied.push(format!(
+                "Could not install the recommended packages ({error}); Python still builds without them"
+            )),
+        }
+    }
 
     Ok(DoctorFixOutcome { applied, manual })
 }
@@ -408,15 +351,7 @@ fn non_windows_manual_dependency_fixes(ctx: &AppContext, platform: &str) -> Vec<
         return Vec::new();
     }
 
-    let command_hint = if is_termux_environment() {
-        "pkg install clang make pkg-config libffi openssl readline ncurses sqlite zlib bzip2 xz -y"
-            .to_string()
-    } else if platform == "macos" {
-        "enchi doctor --fix  # installs/updates CLT when possible, then: brew install openssl@3 pkg-config readline sqlite3 xz zlib bzip2"
-            .to_string()
-    } else {
-        "Install a POSIX shell, make, compiler toolchain, and development headers for OpenSSL/readline/sqlite/zlib".to_string()
-    };
+    let command_hint = "Install a POSIX shell, make, a C compiler, and development headers for OpenSSL, zlib and libffi".to_string();
 
     vec![DoctorFix {
         key: format!("{platform}-source-build-deps-manual"),

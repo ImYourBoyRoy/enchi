@@ -29,6 +29,7 @@ Native Rust Python runtime & environment manager (pyenv-compatible; formerly pye
 ```
 MCP:  preflight (source builds) → doctor_fix if needed → inspect_environment (optional) → resolve_project_environment → list_available_versions (if needed) → ensure_runtime
 CLI:  enchi version && enchi which python && cat .python-version (if present)
+      enchi use <version>   (selects it here, installs it if missing, writes .python-version)
 ```
 
 ### 3. Ensure project venv

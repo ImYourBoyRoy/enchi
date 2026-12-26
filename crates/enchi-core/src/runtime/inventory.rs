@@ -79,7 +79,9 @@ pub fn collect_shim_names_from_prefix(
                 continue;
             }
 
-            if let Some(name) = normalize_shim_name(&path, path_ext) {
+            if let Some(name) = normalize_shim_name(&path, path_ext)
+                && deserves_shim(&name)
+            {
                 names.insert(name);
             }
         }
@@ -88,6 +90,15 @@ pub fn collect_shim_names_from_prefix(
     let mut values = names.into_iter().collect::<Vec<_>>();
     values.sort_by_key(|value| value.to_ascii_lowercase());
     Ok(values)
+}
+
+/// `activate` and `deactivate` have to be sourced from their own venv. A shim for one is found by
+/// `source activate`, replaces the shell and closes the terminal.
+fn deserves_shim(name: &str) -> bool {
+    !name.starts_with('.')
+        && !["activate", "deactivate"]
+            .iter()
+            .any(|script| name.eq_ignore_ascii_case(script))
 }
 
 /// Whether a file in a `bin` directory is something a shim should exist for. On Unix that means

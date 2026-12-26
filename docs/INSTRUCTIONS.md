@@ -86,15 +86,19 @@ Use this form if you are fine opening a new shell afterward or reloading your pr
 curl -fsSL https://github.com/imyourboyroy/enchi/releases/latest/download/install.sh | sh
 ```
 
-On Android / Termux, the same installer now resolves to the dedicated Android ARM64 release artifact. Because `curl ... | sh` runs in a child shell, it cannot modify the already-open parent shell automatically. If you want `enchi` available in the current shell immediately after install, run `export PATH="$HOME/.enchi/bin:$PATH"` followed by `eval "$("$HOME/.enchi/bin/enchi" init - bash)"` (or swap `bash` for `zsh` on macOS). Reloading your profile with `. ~/.bashrc` still works too.
+On Android / Termux, the same installer picks the Android ARM64 bundle. A 32-bit or x86 Termux has no published bundle, and the installer says so. Because `curl ... | sh` runs in a child shell, it cannot modify the already-open parent shell automatically. If you want `enchi` available in the current shell immediately after install, run `export PATH="$HOME/.enchi/bin:$PATH"` followed by `eval "$("$HOME/.enchi/bin/enchi" init - bash)"` (or swap `bash` for `zsh` on macOS). Reloading your profile with `. ~/.bashrc` still works too.
 
-If you plan to build managed CPython versions inside Termux, install the recommended native prerequisites first:
+If you plan to build managed CPython versions inside Termux, let Enchi install what is missing:
 
 ```sh
-pkg install clang make pkg-config \
-  gdbm libandroid-posix-semaphore libandroid-support libbz2 libcrypt \
-  libexpat libffi liblzma libsqlite ncurses ncurses-ui-libs \
-  openssl readline zlib
+enchi doctor --fix
+```
+
+Or install the packages yourself. Termux's names differ from Debian's (`liblzma`, not `xz`):
+
+```sh
+pkg install clang make pkg-config libffi openssl readline ncurses libsqlite \
+  zlib libbz2 liblzma zstd libcrypt libandroid-posix-semaphore
 ```
 
 Those packages are only build prerequisites. Enchi still downloads, builds, and manages the Python versions itself.
@@ -614,6 +618,8 @@ enchi rehash
 enchi shims --short
 ```
 
+`rehash` says what it did: `Shims are up to date (37 commands).` or `Shims refreshed: added black, blackd (39 commands).` You rarely need it. Enchi refreshes the shims after `enchi install`, `uninstall`, `upgrade`, `pip install` / `python -m pip install` run through a shim, `enchi pip ...`, and venv changes, and quietly whenever a shell starts.
+
 ### Remove runtimes
 
 ```powershell
@@ -750,7 +756,22 @@ Current checks include:
 - shell availability,
 - `make` / `gmake`,
 - compiler availability,
-- `pkg-config` visibility.
+- `pkg-config` visibility,
+- on Linux, the libraries and headers a complete Python needs.
+
+### Missing system software
+
+Python is compiled on Linux, macOS, and Termux. Before a build, `enchi install` (and `enchi use`) lists what is missing, shows the command, and asks whether to run it:
+
+```text
+Python is compiled on this system, and that needs some software that is missing:
+  required:    C compiler, make, OpenSSL
+  recommended: SQLite, Tk (tkinter) (each enables a standard Python module)
+  command:     sudo apt-get install -y build-essential make libssl-dev libsqlite3-dev tk-dev
+Install it now? [Y/n]
+```
+
+`enchi doctor --fix` does the same at any time. Supported: apt, dnf, yum, pacman, zypper, apk, Homebrew with the Xcode Command Line Tools, and Termux's pkg. `sudo` asks for your password itself; without a terminal (the dashboard) your desktop shows its own password dialog. If something required is still missing, the install stops before downloading anything. Set `ENCHI_SKIP_BUILD_CHECK=1` to build anyway, for example with libraries in an unusual place.
 
 ### Useful help surfaces
 

@@ -24,7 +24,7 @@ pub struct AppContext {
 
 impl AppContext {
     pub fn from_system() -> Result<Self, PyenvError> {
-        let exe_path = env::current_exe().unwrap_or_else(|_| PathBuf::from(brand::CLI));
+        let exe_path = crate::current_exe().unwrap_or_else(|_| PathBuf::from(brand::CLI));
         let root = resolve_root(
             brand::root_from_env(),
             env::var_os("USERPROFILE"),

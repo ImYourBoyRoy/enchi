@@ -4,7 +4,9 @@
 use std::collections::HashSet;
 use std::env;
 use std::ffi::OsString;
+use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU32, Ordering};
 
 use crate::context::AppContext;
 
@@ -41,7 +43,34 @@ pub(super) fn adjusted_path(ctx: &AppContext, prefix_dirs: &[PathBuf]) -> Option
     env::join_paths(combined).ok()
 }
 
-pub(super) fn remove_shim_artifacts(shims_dir: &Path, command: &str) {
+const LEFTOVER_PREFIX: &str = ".enchi-shim-";
+
+/// A name in `shims_dir` for a file on its way in or out.
+pub(super) fn leftover_path(target: &Path) -> PathBuf {
+    static NEXT: AtomicU32 = AtomicU32::new(0);
+    target.with_file_name(format!(
+        "{LEFTOVER_PREFIX}{}-{}",
+        std::process::id(),
+        NEXT.fetch_add(1, Ordering::Relaxed)
+    ))
+}
+
+pub(super) fn is_leftover(path: &Path) -> bool {
+    path.file_name()
+        .is_some_and(|name| name.to_string_lossy().starts_with(LEFTOVER_PREFIX))
+}
+
+/// Windows refuses to delete a program that is running but lets it be renamed, so such a shim is
+/// moved aside and deleted by a later refresh.
+pub(super) fn remove_shim_file(path: &Path) -> bool {
+    if fs::remove_file(path).is_ok() {
+        return true;
+    }
+    cfg!(windows) && path.exists() && fs::rename(path, leftover_path(path)).is_ok()
+}
+
+pub(super) fn remove_shim_artifacts(shims_dir: &Path, command: &str) -> bool {
+    let mut removed = false;
     for path in [
         shim_native_path(shims_dir, command),
         shim_cmd_path(shims_dir, command),
@@ -49,10 +78,9 @@ pub(super) fn remove_shim_artifacts(shims_dir: &Path, command: &str) {
         shim_ps1_path(shims_dir, command),
         shim_posix_path(shims_dir, command),
     ] {
-        if path.exists() {
-            let _ = std::fs::remove_file(path);
-        }
+        removed |= remove_shim_file(&path);
     }
+    removed
 }
 
 pub(super) fn shim_native_path(shims_dir: &Path, command: &str) -> PathBuf {

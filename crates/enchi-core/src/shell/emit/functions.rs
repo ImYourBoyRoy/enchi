@@ -10,10 +10,12 @@ use super::quotes::{cmd_quote, fish_single_quote, ps_single_quote, sh_single_quo
 pub(crate) fn render_shell_function(shell: ShellKind, exe_path: &str) -> Vec<String> {
     match shell {
         ShellKind::Pwsh => render_pwsh_shell_function(exe_path),
-        ShellKind::Cmd => vec![format!(
-            "doskey pyenv=for /f \"delims=\" %i in ('\"{}\" sh-cmd $*') do %i",
-            exe_path
-        )],
+        ShellKind::Cmd => ["enchi", "pyenv"]
+            .iter()
+            .map(|name| {
+                format!("doskey {name}=for /f \"delims=\" %i in ('\"{exe_path}\" sh-cmd $*') do %i")
+            })
+            .collect(),
         ShellKind::Fish => render_fish_shell_function(exe_path),
         _ => render_posix_shell_function(exe_path),
     }
@@ -85,7 +87,7 @@ fn render_pwsh_shell_function(exe_path: &str) -> Vec<String> {
         "  $expr = (($ShellCmds | Where-Object { $null -ne $_ }) -join \"`n\").Trim()".to_string(),
         "  if ($expr.Length -gt 0) { Invoke-Expression $expr }".to_string(),
         "}".to_string(),
-        "function pyenv {".to_string(),
+        "function enchi {".to_string(),
         format!("  $pyenvExe = '{}'", ps_single_quote(exe_path)),
         "  if ($args.Count -eq 0) {".to_string(),
         "    Invoke-PyenvPassthrough $pyenvExe @() | Out-Null".to_string(),
@@ -106,10 +108,6 @@ fn render_pwsh_shell_function(exe_path: &str) -> Vec<String> {
         "      $shellCmds = Invoke-PyenvCaptured $pyenvExe (@('sh-deactivate', '--') + @($arguments))".to_string(),
         "      if ($LASTEXITCODE -eq 0) { Invoke-PyenvExpression $shellCmds }".to_string(),
         "    }".to_string(),
-        "    'rehash' {".to_string(),
-        "      $shellCmds = Invoke-PyenvCaptured $pyenvExe (@('sh-rehash') + @($arguments))".to_string(),
-        "      if ($LASTEXITCODE -eq 0) { Invoke-PyenvExpression $shellCmds }".to_string(),
-        "    }".to_string(),
         // init / virtualenv-init must return stdout on the PowerShell success stream.
         // Invoke-PyenvPassthrough inherits the console, so `(enchi init - pwsh)` captures
         // nothing and `iex` fails with "empty string" once this function shadows pyenv.exe
@@ -123,94 +121,55 @@ fn render_pwsh_shell_function(exe_path: &str) -> Vec<String> {
         "    }".to_string(),
         "  }".to_string(),
         "}".to_string(),
+        // An alias wins over the `pyenv` function an older profile may have defined.
+        "Set-Alias -Name pyenv -Value enchi".to_string(),
     ]
 }
 
 fn render_fish_shell_function(exe_path: &str) -> Vec<String> {
-    vec![
-        "function pyenv".to_string(),
-        format!("  set cli_exe '{}'", fish_single_quote(exe_path)),
-        "  if test (count $argv) -eq 0".to_string(),
-        "    $cli_exe".to_string(),
-        "    return $status".to_string(),
-        "  end".to_string(),
-        "  set command $argv[1]".to_string(),
-        "  set -e argv[1]".to_string(),
-        "  switch \"$command\"".to_string(),
-        "  case shell".to_string(),
-        "    set shell_cmds ($cli_exe sh-shell -- $argv)".to_string(),
-        "    set shell_status $status".to_string(),
-        "    if test $shell_status -ne 0".to_string(),
-        "      return $shell_status".to_string(),
-        "    end".to_string(),
-        "    if test (count $shell_cmds) -gt 0".to_string(),
-        "      string join \\n -- $shell_cmds | source".to_string(),
-        "    end".to_string(),
-        "  case activate".to_string(),
-        "    set shell_cmds ($cli_exe sh-activate -- $argv)".to_string(),
-        "    set shell_status $status".to_string(),
-        "    if test $shell_status -ne 0".to_string(),
-        "      return $shell_status".to_string(),
-        "    end".to_string(),
-        "    if test (count $shell_cmds) -gt 0".to_string(),
-        "      string join \\n -- $shell_cmds | source".to_string(),
-        "    end".to_string(),
-        "  case deactivate".to_string(),
-        "    set shell_cmds ($cli_exe sh-deactivate -- $argv)".to_string(),
-        "    set shell_status $status".to_string(),
-        "    if test $shell_status -ne 0".to_string(),
-        "      return $shell_status".to_string(),
-        "    end".to_string(),
-        "    if test (count $shell_cmds) -gt 0".to_string(),
-        "      string join \\n -- $shell_cmds | source".to_string(),
-        "    end".to_string(),
-        "  case rehash".to_string(),
-        "    set shell_cmds ($cli_exe sh-rehash $argv)".to_string(),
-        "    set shell_status $status".to_string(),
-        "    if test $shell_status -ne 0".to_string(),
-        "      return $shell_status".to_string(),
-        "    end".to_string(),
-        "    if test (count $shell_cmds) -gt 0".to_string(),
-        "      string join \\n -- $shell_cmds | source".to_string(),
-        "    end".to_string(),
-        "  case '*'".to_string(),
-        "    $cli_exe $command $argv".to_string(),
-        "  end".to_string(),
-        "end".to_string(),
-    ]
+    let script = r#"function enchi
+  if contains -- "$argv[1]" shell activate deactivate; and not contains -- "$argv[2]" -h --help
+    set -l enchi_output ('@EXE@' sh-$argv[1] -- $argv[2..-1])
+    or return $status
+    test (count $enchi_output) -eq 0; or string join \n -- $enchi_output | source
+  else
+    '@EXE@' $argv
+  end
+end
+function pyenv
+  enchi $argv
+end"#;
+    script_lines(script, &fish_single_quote(exe_path))
 }
 
 fn render_posix_shell_function(exe_path: &str) -> Vec<String> {
-    vec![
-        "pyenv() {".to_string(),
-        format!("  cli_exe='{}'", sh_single_quote(exe_path)),
-        "  if [ \"$#\" -eq 0 ]; then".to_string(),
-        "    \"$cli_exe\"".to_string(),
-        "    return $?".to_string(),
-        "  fi".to_string(),
-        "  command_name=${1:-}".to_string(),
-        "  shift".to_string(),
-        "  case \"$command_name\" in".to_string(),
-        "    shell)".to_string(),
-        "      pyenv_output=\"$(\"$cli_exe\" sh-shell -- \"$@\")\" || return $?".to_string(),
-        "      [ -z \"$pyenv_output\" ] || eval \"$pyenv_output\"".to_string(),
-        "      ;;".to_string(),
-        "    activate)".to_string(),
-        "      pyenv_output=\"$(\"$cli_exe\" sh-activate -- \"$@\")\" || return $?".to_string(),
-        "      [ -z \"$pyenv_output\" ] || eval \"$pyenv_output\"".to_string(),
-        "      ;;".to_string(),
-        "    deactivate)".to_string(),
-        "      pyenv_output=\"$(\"$cli_exe\" sh-deactivate -- \"$@\")\" || return $?".to_string(),
-        "      [ -z \"$pyenv_output\" ] || eval \"$pyenv_output\"".to_string(),
-        "      ;;".to_string(),
-        "    rehash)".to_string(),
-        "      pyenv_output=\"$(\"$cli_exe\" sh-rehash \"$@\")\" || return $?".to_string(),
-        "      [ -z \"$pyenv_output\" ] || eval \"$pyenv_output\"".to_string(),
-        "      ;;".to_string(),
-        "    *)".to_string(),
-        "      \"$cli_exe\" \"$command_name\" \"$@\"".to_string(),
-        "      ;;".to_string(),
-        "  esac".to_string(),
-        "}".to_string(),
-    ]
+    let script = r#"enchi() {
+  case "${1-}:${2-}" in
+    *:-h|*:--help) ;;
+    shell:*|activate:*|deactivate:*)
+      __enchi_command="sh-$1"
+      shift
+      __enchi_output="$('@EXE@' "$__enchi_command" -- "$@")" || return $?
+      [ -z "$__enchi_output" ] || eval "$__enchi_output"
+      set -- "$?"
+      unset __enchi_command __enchi_output
+      return "$1"
+      ;;
+  esac
+  '@EXE@' "$@"
+  set -- "$?"
+  hash -r 2>/dev/null || true
+  return "$1"
+}
+pyenv() {
+  enchi "$@"
+}"#;
+    script_lines(script, &sh_single_quote(exe_path))
+}
+
+fn script_lines(script: &str, quoted_exe: &str) -> Vec<String> {
+    script
+        .lines()
+        .map(|line| line.replace("@EXE@", quoted_exe))
+        .collect()
 }

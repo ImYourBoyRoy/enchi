@@ -4,6 +4,7 @@
 
 mod cli;
 mod dispatch;
+mod help;
 mod style;
 
 use std::process::ExitCode;

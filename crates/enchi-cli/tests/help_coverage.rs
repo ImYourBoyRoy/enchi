@@ -1,5 +1,5 @@
 // ./crates/enchi-cli/tests/help_coverage.rs
-//! Every command listed in `enchi --help` must also be documented by `enchi help <command>` and
+//! Every command listed in `enchi --help --full` must also be documented by `enchi help <command>` and
 //! appear in `enchi commands`, so a new command cannot ship without its help text.
 
 use std::process::Command;
@@ -21,9 +21,9 @@ fn enchi(root: &std::path::Path, args: &[&str]) -> (bool, String) {
 
 /// Command names printed in the grouped sections of the top-level help.
 fn listed_commands(root: &std::path::Path) -> Vec<String> {
-    let (_, help) = enchi(root, &["--help"]);
+    let (_, help) = enchi(root, &["--help", "--full"]);
     help.lines()
-        .take_while(|line| !line.trim_start().starts_with("-h, --help"))
+        .take_while(|line| *line != "CORE CONCEPTS:")
         .filter_map(|line| {
             let rest = line.strip_prefix("  ")?;
             if rest.starts_with(' ') || rest.starts_with('-') {
@@ -45,7 +45,7 @@ fn every_listed_command_has_help_text_and_is_inventoried() {
     );
     assert!(
         names.iter().any(|name| name == "upgrade"),
-        "`upgrade` is missing from `enchi --help`: {names:?}"
+        "`upgrade` is missing from `enchi --help --full`: {names:?}"
     );
 
     let (_, inventory) = enchi(dir.path(), &["commands"]);

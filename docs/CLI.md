@@ -4,14 +4,15 @@ Enchi is a native Rust reimplementation of the `pyenv` experience. It is designe
 
 > [!NOTE]
 > **Status: Actively Maturing**
-> The CLI core is the most tested part of the ecosystem. It is stable on Windows, Linux, and macOS. Android/Termux support is currently **experimental**.
+> The CLI core is the most tested part of the ecosystem. It is stable on Windows, Linux, and macOS. On Android it runs in Termux and compiles Python on the phone.
 
 ## Command Reference
 
-The `enchi` CLI is organized into logical groups for ease of use. Run `enchi --help` for the latest information.
+`enchi --help` prints the dozen commands people use most and fits a small laptop screen. `enchi --help --full` (also `enchi help --all`) prints every command, wrapped to the terminal's width and shown in a pager when it is taller than the screen. `enchi help <command>` explains one command.
 
 ```text
 SELECTION:
+  use                Use a Python version or venv here, installing it first if needed
   global             Set or show the global Python version
   local              Set or show the local directory Python version
   shell              Set or show the shell-specific Python version
@@ -24,7 +25,8 @@ SELECTION:
 PROVISIONING:
   install            Install Python versions from native providers
   available          List installable Python versions from native providers
-  versions           List all Python versions available to Enchi
+  versions           List all Python versions available to enchi
+  upgrade            Move installed runtimes to the newest patch release (and their venvs)
   uninstall          Uninstall a specific Python version
 
 ENVIRONMENT:
@@ -32,8 +34,8 @@ ENVIRONMENT:
   pip                List, check, install, and update packages for a runtime or venv
 
 INTERFACE:
-  init               Configure the shell environment for Enchi
-  gui                Launch the beautiful Enchi GUI dashboard
+  init               Configure the shell environment for enchi
+  gui                Launch the Enchi GUI dashboard
   rehash             Rehash enchi shims (installs executables across all versions)
   shims              List existing enchi shims
   prompt             Print a concise prompt string for the current environment
@@ -41,11 +43,11 @@ INTERFACE:
   completions        Print command completion script
 
 DIAGNOSTICS & CONFIG:
-  doctor             Verify Enchi installation and environment health
-  preflight          Platform intelligence and install readiness
-  environment        Alias for preflight
+  doctor             Diagnose PATH, shims, and install prerequisites
+  preflight          Platform intelligence and install-readiness preflight
+  environment        Alias for preflight (OS/toolchain facts for agents and users)
   status             Show the comprehensive environment status (versions, origins, venvs)
-  config             Display or modify Enchi configuration
+  config             Get, set, or show Enchi configuration
   root               Display the root directory where versions and shims are kept
   which              Display the full path to an executable
   whence             List all Python versions that contain the given executable
@@ -54,7 +56,7 @@ DIAGNOSTICS & CONFIG:
 
 MAINTENANCE:
   self-install       Install or repair Enchi from a release bundle
-  self-update        Check for or install the latest published Enchi release
+  self-update        Update Enchi from GitHub Releases
   self-uninstall     Uninstall Enchi from your system
   agent-skills       Install the Enchi skill for coding assistants
   migrate            Move your pyenv root to ~/.enchi (shows a plan first)
@@ -69,6 +71,7 @@ SUPPORT:
 
 ### Version Selection
 
+- `enchi use <version|venv>` — Select a version for this folder, installing it first if it is missing. `-g`/`--global` makes it the default everywhere. Without a version it installs what the nearest `.python-version` asks for.
 - `enchi global [version]` — Set or show the global Python version.
 - `enchi local [version]` — Set or show the project-local Python version (via `.python-version`).
 - `enchi shell [version]` — Set or show the shell-specific Python version.
@@ -80,6 +83,17 @@ SUPPORT:
 - `enchi upgrade [--check] [--no-venvs] [--no-packages] [--no-repin] [--remove-old] [--json] [versions-or-lines...]` — Move installed CPython runtimes to the newest patch of the same `major.minor` line (for example `3.14.1` to `3.14.10`). Installs the new patch, **carries the old patch's own installed packages over** (exact versions, then lower bounds, `pip check` must pass; `--no-packages` skips this), migrates the managed venvs that used the old one (same `pip check`-gated path as `venv upgrade`), and only then rewrites matching global/local version-file lines. If the old patch holds something a snapshot cannot reproduce faithfully (a local build such as `torch+cu126`, a URL/VCS or editable install) or the restore fails, the packages are not carried, the new runtime is left clean, the pins and the old runtime stay where they are, and the item is reported as partial: a pin must never move to a runtime without its packages. It never crosses a minor line (use `venv upgrade` for 3.14 to 3.15), skips PyPy, free-threaded and pre-release installs, and keeps the old runtime unless `--remove-old` is given and nothing depends on it. `--check` (alias `--dry-run`) only reports. Project `.venv` directories and `.python-version` files in other folders are not touched.
 - `enchi migrate [--to <dir>] [--apply] [--rollback] [--cleanup] [--no-compat-link] [--no-cache] [--skip <name>] [--json]` — Move an existing root (`~/.pyenv`) to a new one (default `~/.enchi`). Prints the plan unless `--apply` is given: runtimes are reinstalled, managed venvs rebuilt from a package snapshot and verified with `pip check`, settings and the cache copied, and the shell profile and shims rewired last. The old root is kept as `<root>.pre-enchi` and the old path becomes a link to the new root. Anything that cannot be reproduced is left behind and reported. Progress is journaled so an interrupted run resumes; `--rollback` undoes it and `--cleanup` removes the backup. See docs/MIGRATING.md.
 - `enchi uninstall <version>` — Remove an installed version.
+
+### Names from other tools
+
+| You type | Enchi runs |
+| --- | --- |
+| `enchi list`, `enchi ls` | `enchi versions` |
+| `enchi search` | `enchi available` |
+| `enchi remove`, `enchi rm` | `enchi uninstall` |
+| `enchi run` | `enchi exec` |
+
+A mistyped command is answered with the closest one.
 
 ### Introspection
 
@@ -119,7 +133,7 @@ Combine them for agents: `enchi uninstall 3.12.10 --dry-run --json`, then the sa
 
 Unlike upstream `pyenv` which requires a plugin (`pyenv-virtualenv`), Enchi has built-in, first-class support for managed venvs.
 
-- `enchi venv create <version> <name>` — Create a named venv under the managed root.
+- `enchi venv create [version] <name>` — Create a named venv under the managed root. Without a version it uses the Python selected in this folder.
 - `enchi venv list` — List all managed venvs.
 - `enchi venv info <spec>` — Show details for a managed venv.
 - `enchi venv use <name>` — Assign local (default) or global selection to a managed venv spec. This writes a version file; it does not activate a shell session.
@@ -130,11 +144,11 @@ Unlike upstream `pyenv` which requires a plugin (`pyenv-virtualenv`), Enchi has 
 
 ### Pip Package Management & Diagnostics (`pip`)
 
-Enchi includes a robust, conflict-safe `pip` integration suite to manage environment dependencies cleanly.
+Enchi includes a conflict-safe `pip` integration. `list`, `outdated` and `check` use the version or venv selected in this folder when no target is given.
 
-* `enchi pip list <target> [--json]` — List installed third-party libraries and versions inside a runtime version or managed venv target.
-* `enchi pip outdated <target> [--json]` — Check PyPI for available upgrades. JSON objects are `{name, version, latest_version}`.
-* `enchi pip check <target> [--json]` — Run `pip check` for broken requirements.
+* `enchi pip list [target] [--json]` — List installed third-party libraries and versions inside a runtime version or managed venv target.
+* `enchi pip outdated [target] [--json]` — Check PyPI for available upgrades. JSON objects are `{name, version, latest_version}`.
+* `enchi pip check [target] [--json]` — Run `pip check` for broken requirements.
 * `enchi pip precheck <target> -r <requirements>` — Statically resolve a local file or HTTPS URL and report conflicts before install. Pip option lines (`-r`, `--index-url`, …) and unparseable versions fail closed.
 * `enchi pip analyze <target> [dir]` — Scan Python sources for third-party imports missing from the target environment.
 * `enchi pip install <target> [-r requirements.txt]` — Idempotently install packages from a local file path or remote HTTPS URL (GitHub blob paths are translated to raw). `http://` is rejected.
@@ -161,8 +175,8 @@ enchi pip update --all 3.14.7/envs/api
 ### Diagnostics & Self-Healing
 
 - `enchi doctor` — Run a suite of health checks to verify your installation, PATH, and platform prerequisites.
-  - **Android/Termux Auditing:** On Termux environments, the doctor will automatically audit the state of required compiler toolchains (`clang`, `make`, `pkg-config`) and system header libraries (`libffi`, `openssl`, `readline`, `ncurses`) to verify source-compilation readiness.
-- `enchi doctor --fix` — Attempt to automatically resolve common configuration issues and self-heal missing Termux build dependencies via automated package installation (`pkg install ...`). On Windows, `--fix` (and GUI Self-Healing) removes App Installer `python.exe` / `python3.exe` stubs from `%LOCALAPPDATA%\Microsoft\WindowsApps` when those stubs sit ahead of enchi shims. That is the functional fix; Windows does not expose a public API to flip the Settings toggles. Turning **App Installer python.exe** and **python3.exe** off in Settings is optional and only prevents Windows from recreating the stubs. Windows 11: Settings > Apps > Advanced app settings > App execution aliases (`ms-settings:advanced-apps`). Windows 10: Settings > Apps > App execution aliases.
+  - **Android/Termux Auditing:** On Termux environments, the doctor will automatically audit the state of required compiler toolchains (`clang`, `make`, `pkg-config`) and system header libraries (`libffi`, `openssl`, `readline`, `ncurses`) and Termux's `libandroid-posix-semaphore` (without it `multiprocessing` cannot create locks).
+- `enchi doctor --fix` — Attempt to automatically resolve common configuration issues and self-heal missing Termux build dependencies via automated package installation (`pkg install ...`). On Linux and macOS it installs the system packages Python needs to compile (apt, dnf, yum, pacman, zypper, apk, or Homebrew); `enchi install` offers the same before a build. On Windows, `--fix` (and GUI Self-Healing) removes App Installer `python.exe` / `python3.exe` stubs from `%LOCALAPPDATA%\Microsoft\WindowsApps` when those stubs sit ahead of enchi shims. That is the functional fix; Windows does not expose a public API to flip the Settings toggles. Turning **App Installer python.exe** and **python3.exe** off in Settings is optional and only prevents Windows from recreating the stubs. Windows 11: Settings > Apps > Advanced app settings > App execution aliases (`ms-settings:advanced-apps`). Windows 10: Settings > Apps > App execution aliases.
 - `enchi preflight` / `enchi environment` — Report OS, toolchain, and source-build readiness before compiling Python.
 
 ## Shell Integration

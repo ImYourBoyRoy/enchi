@@ -4,7 +4,9 @@
 mod android;
 mod gate;
 mod intel;
+mod linux;
 mod macos;
+mod packages;
 mod report;
 mod types;
 
@@ -16,10 +18,11 @@ pub use report::{cmd_environment, cmd_preflight};
 pub use types::{PlatformFact, PlatformIntelligence, PreflightVerdict};
 
 pub(crate) use android::{
-    android_source_build_env, detect_android_api_level, inspect_android_toolchain,
-    is_termux_environment, resolve_termux_prefix, termux_required_pkg_packages,
+    RequirementKind, TERMUX_REQUIREMENTS, add_posix_shm, android_source_build_env,
+    compiler_api_level, inspect_android_toolchain, is_termux_environment, resolve_termux_prefix,
 };
 pub(crate) use gate::ensure_source_build_ready;
-pub(crate) use macos::{
-    inspect_macos_toolchain, macos_source_build_env, try_install_or_update_macos_clt,
+pub(crate) use macos::{inspect_macos_toolchain, macos_source_build_env};
+pub(crate) use packages::{
+    BREW_PACKAGES, install_build_packages, missing_build_packages, offer_build_packages,
 };

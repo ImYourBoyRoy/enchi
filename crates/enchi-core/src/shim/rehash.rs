@@ -2,83 +2,111 @@
 //! Shim manifest, locking, inventory scanning, and rehash execution.
 
 use std::collections::HashSet;
-use std::fs;
-use std::fs::OpenOptions;
+use std::fs::{self, File, OpenOptions, TryLockError};
 use std::path::Path;
-use std::process;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::thread;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use crate::PyenvError;
 use crate::catalog::installed_version_names;
 use crate::command::CommandReport;
 use crate::context::AppContext;
-use crate::fs_util::process_exists;
 use crate::plugin::collect_rehash_hook_names;
-use crate::runtime::{inventory_roots_for_version, prefix_bin_dirs};
+use crate::runtime::{collect_shim_names_from_prefix, inventory_roots_for_version};
 
-use super::paths::remove_shim_artifacts;
-use super::render::write_shim_artifacts;
+use super::paths::{is_leftover, remove_shim_artifacts};
+use super::render::{generated_shim_command, replace_file, write_shim_artifacts};
 use super::types::{
-    RehashLockGuard, SHIM_LOCK_FILE, SHIM_LOCK_STALE_SECS, SHIM_MANIFEST_FILE, ShimManifest,
+    LEGACY_SHIM_LOCK_FILE, RehashSummary, SHIM_LOCK_FILE, SHIM_LOCK_WAIT, SHIM_MANIFEST_FILE,
+    ShimManifest,
 };
 
 pub fn cmd_rehash(ctx: &AppContext) -> CommandReport {
     match rehash_shims(ctx) {
-        Ok(_) => CommandReport::empty_success(),
+        Ok(summary) => CommandReport::success(vec![summary.describe()]),
         Err(error) => CommandReport::failure(vec![error.to_string()], 1),
     }
 }
 
-pub(crate) fn rehash_shims(ctx: &AppContext) -> Result<usize, PyenvError> {
+/// Bring the shims in line with what is installed, waiting for another refresh to finish first.
+pub(crate) fn rehash_shims(ctx: &AppContext) -> Result<RehashSummary, PyenvError> {
     let shims_dir = ctx.shims_dir();
     fs::create_dir_all(&shims_dir).map_err(io_error)?;
-    let _lock = acquire_rehash_lock(&shims_dir)?;
+    let _lock = lock_shims(&shims_dir, SHIM_LOCK_WAIT)?;
+    refresh(ctx, &shims_dir)
+}
 
+/// Refresh the shims while a shell starts. Several terminals often open together, so one that
+/// finds a refresh running leaves it to that one, and nothing is ever printed over a new prompt:
+/// `enchi rehash` and `enchi doctor` report problems when asked.
+pub(crate) fn rehash_shims_at_startup(ctx: &AppContext) {
+    let shims_dir = ctx.shims_dir();
+    if let Ok(Some(_lock)) = open_lock(&shims_dir).map(|file| try_lock(file).ok()) {
+        let _ = refresh(ctx, &shims_dir);
+    }
+}
+
+/// Refresh after packages changed. `Some` describes commands that appeared or went away.
+pub(crate) fn rehash_after_change(ctx: &AppContext) -> Option<String> {
+    match rehash_shims(ctx) {
+        Ok(summary) => summary.changed().then(|| summary.describe()),
+        Err(error) => Some(error.to_string()),
+    }
+}
+
+fn refresh(ctx: &AppContext, shims_dir: &Path) -> Result<RehashSummary, PyenvError> {
     let commands = collect_rehash_commands(ctx)?;
-    let previous = read_shim_manifest(&shims_dir).unwrap_or_default();
-    let current = commands.iter().cloned().collect::<HashSet<_>>();
+    let current = commands.iter().map(String::as_str).collect::<HashSet<_>>();
+    let mut summary = RehashSummary {
+        total: commands.len(),
+        ..RehashSummary::default()
+    };
+
+    // The manifest alone is not enough: one lost or cut short would leave its shims for ever.
+    let previous = read_shim_manifest(shims_dir).unwrap_or_default();
+    let mut stale = previous.commands.iter().cloned().collect::<HashSet<_>>();
+    for entry in fs::read_dir(shims_dir).map_err(io_error)?.flatten() {
+        let path = entry.path();
+        if is_leftover(&path) {
+            let _ = fs::remove_file(&path);
+        } else if let Some(command) = generated_shim_command(&path) {
+            stale.insert(command);
+        }
+    }
 
     for command in &commands {
-        write_shim_artifacts(ctx, &shims_dir, command)?;
+        let existed = super::paths::shim_native_path(shims_dir, command).exists();
+        if write_shim_artifacts(ctx, shims_dir, command)? {
+            if existed {
+                summary.updated += 1;
+            } else {
+                summary.added.push(command.clone());
+            }
+        }
     }
 
-    for stale in previous
-        .commands
-        .into_iter()
-        .filter(|name| !current.contains(name))
-    {
-        remove_shim_artifacts(&shims_dir, &stale);
+    for command in stale {
+        if !current.contains(command.as_str()) && remove_shim_artifacts(shims_dir, &command) {
+            summary.removed.push(command);
+        }
     }
+    summary.removed.sort();
 
-    write_shim_manifest(&shims_dir, &commands)?;
-    Ok(commands.len())
+    if previous.commands != commands {
+        write_shim_manifest(shims_dir, &commands)?;
+    }
+    Ok(summary)
 }
 
 fn collect_rehash_commands(ctx: &AppContext) -> Result<Vec<String>, PyenvError> {
-    let versions = installed_version_names(ctx)?;
     let mut commands = HashSet::new();
 
-    for version in versions {
+    for version in installed_version_names(ctx)? {
         for prefix in inventory_roots_for_version(ctx, &version) {
-            for directory in prefix_bin_dirs(&prefix) {
-                if !directory.is_dir() {
-                    continue;
-                }
-
-                for entry in fs::read_dir(&directory).map_err(io_error)? {
-                    let entry = entry.map_err(io_error)?;
-                    let path = entry.path();
-                    if !path.is_file() {
-                        continue;
-                    }
-
-                    if let Some(name) =
-                        crate::runtime::normalize_shim_name(&path, ctx.path_ext.as_deref())
-                    {
-                        commands.insert(name);
-                    }
-                }
-            }
+            commands.extend(collect_shim_names_from_prefix(
+                &prefix,
+                ctx.path_ext.as_deref(),
+            )?);
         }
     }
 
@@ -89,7 +117,7 @@ fn collect_rehash_commands(ctx: &AppContext) -> Result<Vec<String>, PyenvError> 
     expand_python_shim_commands(&mut commands);
 
     let mut values = commands.into_iter().collect::<Vec<_>>();
-    values.sort_by_key(|value| value.to_ascii_lowercase());
+    values.sort_by_key(|value| (value.to_ascii_lowercase(), value.clone()));
     Ok(values)
 }
 
@@ -121,95 +149,45 @@ fn write_shim_manifest(shims_dir: &Path, commands: &[String]) -> Result<(), Pyen
     let payload = serde_json::to_string_pretty(&manifest).map_err(|error| {
         PyenvError::Io(format!("enchi: failed to serialize shim manifest: {error}"))
     })?;
-    fs::write(path, payload).map_err(io_error)
+    replace_file(&path, payload.as_bytes())
 }
 
-fn acquire_rehash_lock(shims_dir: &Path) -> Result<RehashLockGuard, PyenvError> {
-    let path = shims_dir.join(SHIM_LOCK_FILE);
-    let pid = process::id();
-    let created_at = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_secs();
-    let payload = format!("pid={pid}\ncreated_at={created_at}\n");
-
-    for _ in 0..2 {
-        match OpenOptions::new().write(true).create_new(true).open(&path) {
-            Ok(mut file) => {
-                use std::io::Write as _;
-
-                file.write_all(payload.as_bytes()).map_err(io_error)?;
-                file.flush().map_err(io_error)?;
-                return Ok(RehashLockGuard { path, pid });
-            }
-            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
-                if lock_file_is_stale(&path) {
-                    let _ = fs::remove_file(&path);
-                    continue;
-                }
-                return Err(PyenvError::Io(format!(
-                    "enchi: cannot rehash: lock {} already exists",
-                    path.display()
-                )));
-            }
-            Err(error) => return Err(io_error(error)),
-        }
-    }
-
-    Err(PyenvError::Io(format!(
-        "enchi: cannot rehash: failed to acquire lock {}",
-        path.display()
-    )))
+fn open_lock(shims_dir: &Path) -> Result<File, PyenvError> {
+    // Older versions used the file's existence as the lock and could leave it behind.
+    let _ = fs::remove_file(shims_dir.join(LEGACY_SHIM_LOCK_FILE));
+    OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(shims_dir.join(SHIM_LOCK_FILE))
+        .map_err(io_error)
 }
 
-fn lock_file_is_stale(path: &Path) -> bool {
-    let Ok(metadata) = fs::metadata(path) else {
-        return false;
-    };
-
-    let Ok(contents) = fs::read_to_string(path) else {
-        if let Some(elapsed) = metadata.modified().ok().and_then(|m| m.elapsed().ok()) {
-            return elapsed.as_secs() > SHIM_LOCK_STALE_SECS;
-        }
-        return true;
-    };
-
-    let pid = contents
-        .lines()
-        .find_map(|line| line.strip_prefix("pid="))
-        .and_then(|value| value.parse::<u32>().ok());
-
-    if pid.is_some_and(|p| !process_exists(p)) {
-        return true;
+/// The operating system drops the lock when its holder exits, however that happens. A file
+/// system without locks (some network drives) goes without: every write is atomic anyway.
+fn try_lock(file: File) -> Result<File, File> {
+    match file.try_lock() {
+        Ok(()) | Err(TryLockError::Error(_)) => Ok(file),
+        Err(TryLockError::WouldBlock) => Err(file),
     }
+}
 
-    let created_at = contents
-        .lines()
-        .find_map(|line| line.strip_prefix("created_at="))
-        .and_then(|value| value.parse::<u64>().ok());
-
-    if let Some(created_at) = created_at {
-        let now = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_secs();
-        if now.saturating_sub(created_at) > SHIM_LOCK_STALE_SECS {
-            return true;
-        }
-    } else {
-        if contents.trim().is_empty() {
-            if let Some(elapsed) = metadata.modified().ok().and_then(|m| m.elapsed().ok()) {
-                return elapsed.as_millis() >= 1000;
+fn lock_shims(shims_dir: &Path, wait: Duration) -> Result<File, PyenvError> {
+    let deadline = Instant::now() + wait;
+    let mut file = open_lock(shims_dir)?;
+    loop {
+        match try_lock(file) {
+            Ok(file) => return Ok(file),
+            Err(_) if Instant::now() >= deadline => {
+                return Err(PyenvError::Io(
+                    "enchi: another enchi has been refreshing the shims for a while; try `enchi rehash` again in a moment"
+                        .to_string(),
+                ));
             }
-            return true;
+            Err(busy) => file = busy,
         }
-        if let Some(elapsed) = metadata.modified().ok().and_then(|m| m.elapsed().ok()) {
-            return elapsed.as_secs() > SHIM_LOCK_STALE_SECS;
-        }
-        return true;
+        thread::sleep(Duration::from_millis(25));
     }
-
-    false
 }
 
 fn io_error(error: std::io::Error) -> PyenvError {

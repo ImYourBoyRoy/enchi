@@ -152,7 +152,10 @@ fn versions_json(ctx: &AppContext, entries: Vec<super::types::VersionEntry>) -> 
 pub fn plan_uninstall(ctx: &AppContext, versions: &[String]) -> CommandReport {
     if versions.is_empty() {
         return CommandReport::failure(
-            vec!["enchi: uninstall operation requires at least one version argument".to_string()],
+            vec![
+                "enchi: uninstall operation requires at least one version argument".to_string(),
+                "hint: `enchi versions` lists what is installed".to_string(),
+            ],
             1,
         );
     }
@@ -211,7 +214,10 @@ pub fn cmd_uninstall(ctx: &AppContext, versions: &[String], force: bool) -> Comm
             return prompt_interactive_uninstall(ctx, force);
         }
         return CommandReport::failure(
-            vec!["enchi: uninstall operation requires at least one version argument".to_string()],
+            vec![
+                "enchi: uninstall operation requires at least one version argument".to_string(),
+                "hint: `enchi versions` lists what is installed".to_string(),
+            ],
             1,
         );
     }
@@ -331,8 +337,11 @@ pub fn cmd_uninstall(ctx: &AppContext, versions: &[String], force: bool) -> Comm
         }
     }
 
-    if removed_any && let Err(error) = rehash_shims(ctx) {
-        stderr.push(error.to_string());
+    if removed_any {
+        match rehash_shims(ctx) {
+            Ok(summary) => stdout.push(summary.describe()),
+            Err(error) => stderr.push(error.to_string()),
+        }
     }
 
     let exit_code = if stderr.is_empty() { 0 } else { 1 };

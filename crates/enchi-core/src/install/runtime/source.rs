@@ -5,6 +5,7 @@ use std::fs;
 
 use crate::context::AppContext;
 use crate::error::PyenvError;
+use crate::preflight::ensure_source_build_ready;
 
 use super::super::archive::{download_package, extract_archive, validate_python};
 use super::super::report::io_error;
@@ -22,6 +23,8 @@ pub(super) fn install_runtime_via_cpython_source(
     force: bool,
     on_progress: Option<&mut dyn FnMut(&str)>,
 ) -> Result<InstallOutcome, PyenvError> {
+    // Before anything is removed or downloaded.
+    ensure_source_build_ready()?;
     remove_existing_install_dir(plan, force)?;
     run_before_install_hooks(ctx, plan)?;
 
@@ -47,13 +50,6 @@ pub(super) fn install_runtime_via_cpython_source(
         progress.push(
             "workspace",
             format!("created build workspace at {}", build_dir.display()),
-        );
-        progress.push(
-            "preflight",
-            format!(
-                "verifying {} source-build prerequisites before compile",
-                std::env::consts::OS
-            ),
         );
         let mut build_progress = |step: &str| {
             // Steps from the builder already include a phase prefix.

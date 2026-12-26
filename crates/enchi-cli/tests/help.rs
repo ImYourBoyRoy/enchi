@@ -29,9 +29,9 @@ fn stderr(output: &Output) -> String {
     String::from_utf8_lossy(&output.stderr).into_owned()
 }
 
-/// Command names from the rows of `enchi --help` (`  name   description`).
+/// Command names from the rows of `enchi --help --full` (`  name   description`).
 fn listed_commands(home: &Path) -> Vec<String> {
-    let help = pyenv(home, &["--help"]);
+    let help = pyenv(home, &["--help", "--full"]);
     assert!(help.status.success(), "{}", stderr(&help));
     stdout(&help)
         .lines()
@@ -64,11 +64,64 @@ fn help_shows_the_usage_and_description_of_a_command() {
 }
 
 #[test]
-fn bare_help_lists_the_commands() {
+fn the_default_help_is_short_and_points_at_the_full_list() {
     let home = TempDir::new().unwrap();
-    let output = pyenv(home.path(), &["help"]);
-    assert!(output.status.success(), "{}", stderr(&output));
-    assert!(stdout(&output).starts_with("Usage: enchi <command>"));
+    let short = pyenv(home.path(), &["--help"]);
+    assert!(short.status.success(), "{}", stderr(&short));
+    let text = stdout(&short);
+    assert!(text.contains("Usage: enchi <command>"), "{text}");
+    assert!(text.contains("enchi --help --full"), "{text}");
+    assert!(text.lines().count() <= 22, "too tall for a laptop: {text}");
+    for spelling in [&["-h"][..], &["help"]] {
+        assert_eq!(stdout(&pyenv(home.path(), spelling)), text, "{spelling:?}");
+    }
+}
+
+#[test]
+fn every_spelling_of_the_full_help_prints_the_same_list() {
+    let home = TempDir::new().unwrap();
+    let full = pyenv(home.path(), &["--help", "--full"]);
+    assert!(full.status.success(), "{}", stderr(&full));
+    assert!(stdout(&full).lines().count() > 40);
+    for spelling in [&["help", "--full"][..], &["help", "--all"], &["--full"]] {
+        assert_eq!(
+            stdout(&pyenv(home.path(), spelling)),
+            stdout(&full),
+            "{spelling:?}"
+        );
+    }
+}
+
+#[test]
+fn enchi_alone_says_how_to_start_and_keeps_its_exit_code() {
+    let home = TempDir::new().unwrap();
+    let output = pyenv(home.path(), &[]);
+    assert_eq!(output.status.code(), Some(1));
+    assert!(stdout(&output).contains("enchi use"), "{}", stdout(&output));
+}
+
+#[test]
+fn a_mistyped_command_is_answered_with_the_nearest_one() {
+    let home = TempDir::new().unwrap();
+    for (typed, expected) in [("instal", "install"), ("verions", "versions")] {
+        let output = pyenv(home.path(), &[typed]);
+        assert!(!output.status.success());
+        let message = format!("{}{}", stdout(&output), stderr(&output));
+        assert!(message.contains(expected), "{typed}: {message}");
+    }
+}
+
+#[test]
+fn familiar_names_from_other_tools_work() {
+    let home = TempDir::new().unwrap();
+    for (alias, command) in [("list", "versions"), ("ls", "versions")] {
+        let by_alias = pyenv(home.path(), &[alias]);
+        let by_name = pyenv(home.path(), &[command]);
+        assert_eq!(by_alias.status.code(), by_name.status.code(), "{alias}");
+        assert_eq!(stdout(&by_alias), stdout(&by_name), "{alias}");
+        let help = pyenv(home.path(), &["help", alias]);
+        assert!(help.status.success(), "{alias}: {}", stderr(&help));
+    }
 }
 
 #[test]

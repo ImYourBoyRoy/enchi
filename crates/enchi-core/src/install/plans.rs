@@ -61,7 +61,14 @@ pub fn cmd_install(ctx: &AppContext, options: &InstallCommandOptions) -> Command
         {
             return prompt_interactive_install(ctx, options);
         }
-        return CommandReport::failure(vec![PyenvError::MissingInstallVersion.to_string()], 1);
+        return CommandReport::failure(
+            vec![
+                PyenvError::MissingInstallVersion.to_string(),
+                "hint: `enchi available` lists what can be installed; `enchi install 3` gets the newest"
+                    .to_string(),
+            ],
+            1,
+        );
     }
 
     if is_split_help_request(&options.versions) {
@@ -101,6 +108,13 @@ pub fn cmd_install(ctx: &AppContext, options: &InstallCommandOptions) -> Command
                             let _ = io::stdout().flush();
                         }
                     };
+                    // Before the download, so nobody waits for it only to learn about a compiler.
+                    if !json_mode
+                        && cpython_source_provider_name(platform) == Some(plan.provider.as_str())
+                        && (options.force || !plan.install_dir.exists())
+                    {
+                        crate::preflight::offer_build_packages();
+                    }
                     match install_runtime(ctx, &plan, options.force, Some(&mut live_progress)) {
                         Ok(outcome) => outcomes.push(outcome),
                         Err(error) => stderr.extend(render_install_error_lines(&error, requested)),

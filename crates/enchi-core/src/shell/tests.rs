@@ -63,7 +63,7 @@ fn shell_command_requires_integration() {
     let (_temp, ctx) = test_context();
     let report = cmd_shell(&ctx, &[]);
     assert_eq!(report.exit_code, 1);
-    assert!(report.stderr[0].contains("shell integration not enabled"));
+    assert!(report.stderr[0].contains("needs Enchi's shell integration"));
 }
 
 #[test]
@@ -71,11 +71,11 @@ fn activate_and_deactivate_require_integration_without_shell_wrapper() {
     let (_temp, ctx) = test_context();
     let activate = cmd_activate(&ctx, &[String::from("demo")]);
     assert_eq!(activate.exit_code, 1);
-    assert!(activate.stderr[0].contains("shell integration not enabled"));
+    assert!(activate.stderr[0].contains("needs Enchi's shell integration"));
 
     let deactivate = cmd_deactivate(&ctx, &[]);
     assert_eq!(deactivate.exit_code, 1);
-    assert!(deactivate.stderr[0].contains("shell integration not enabled"));
+    assert!(deactivate.stderr[0].contains("needs Enchi's shell integration"));
 }
 
 #[test]
@@ -195,12 +195,7 @@ fn init_print_for_pwsh_sets_path_env_and_function() {
             .iter()
             .any(|line| line.contains("$Env:PYENV_SHELL=\"pwsh\""))
     );
-    assert!(
-        report
-            .stdout
-            .iter()
-            .any(|line| line.contains("function pyenv"))
-    );
+    assert!(report.stdout.iter().any(|line| line == "function enchi {"));
     assert!(
         report
             .stdout
@@ -347,20 +342,11 @@ fn init_print_for_bash_and_zsh_emit_sh_function_safely() {
     for shell in ["bash", "zsh"] {
         let report = cmd_init(&ctx, &[String::from("-"), String::from(shell)]);
         assert_eq!(report.exit_code, 0);
+        assert!(report.stdout.iter().any(|line| line == "enchi() {"));
         assert!(report.stdout.iter().any(|line| line == "pyenv() {"));
-        assert!(
-            report
-                .stdout
-                .iter()
-                .any(|line| line.contains("if [ \"$#\" -eq 0 ]; then"))
-        );
         assert!(report.stdout.iter().all(|line| !line.contains("local ")));
-        assert!(
-            report
-                .stdout
-                .iter()
-                .any(|line| line.contains("pyenv_output=\"$(\"$cli_exe\""))
-        );
+        // Starting a shell must neither run another program nor print anything.
+        assert!(report.stdout.iter().all(|line| !line.ends_with("rehash")));
     }
 }
 
@@ -369,19 +355,20 @@ fn init_print_for_fish_emits_fish_specific_function() {
     let (_temp, ctx) = test_context();
     let report = cmd_init(&ctx, &[String::from("-"), String::from("fish")]);
     assert_eq!(report.exit_code, 0);
+    assert!(report.stdout.iter().any(|line| line == "function enchi"));
     assert!(report.stdout.iter().any(|line| line == "function pyenv"));
-    assert!(
-        report
-            .stdout
-            .iter()
-            .any(|line| line.contains("if test (count $argv) -eq 0"))
-    );
-    assert!(
-        report
-            .stdout
-            .iter()
-            .any(|line| line.contains("switch \"$command\""))
-    );
+    // fish has no `hash`.
+    assert!(report.stdout.iter().all(|line| !line.contains("hash -r")));
+}
+
+#[test]
+fn init_for_cmd_leaves_the_enchi_program_alone() {
+    let (_temp, ctx) = test_context();
+    let script = cmd_init(&ctx, &[String::from("-"), String::from("cmd")])
+        .stdout
+        .join("\n");
+    assert!(!script.contains("doskey enchi="));
+    assert!(script.contains("doskey pyenv=") && script.contains("sh-cmd -- $*"));
 }
 
 #[test]
@@ -450,12 +437,7 @@ fn virtualenv_init_delegates_to_init_output() {
     let (_temp, ctx) = test_context();
     let report = cmd_virtualenv_init(&ctx, &[String::from("-"), String::from("pwsh")]);
     assert_eq!(report.exit_code, 0);
-    assert!(
-        report
-            .stdout
-            .iter()
-            .any(|line| line.contains("function pyenv"))
-    );
+    assert!(report.stdout.iter().any(|line| line == "function enchi {"));
     assert!(
         report
             .stdout

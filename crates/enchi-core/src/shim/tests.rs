@@ -7,7 +7,6 @@ mod cases {
     use std::ffi::OsString;
     use std::fs;
     use std::path::PathBuf;
-    use std::time::{SystemTime, UNIX_EPOCH};
 
     use tempfile::TempDir;
 
@@ -18,7 +17,7 @@ mod cases {
     use super::super::paths::adjusted_path;
     use super::super::rehash::{cmd_rehash, rehash_shims};
     use super::super::render::make_executable;
-    use super::super::types::SHIM_LOCK_FILE;
+    use super::super::types::{LEGACY_SHIM_LOCK_FILE, SHIM_MANIFEST_FILE};
 
     fn test_path_ext() -> Option<OsString> {
         if cfg!(windows) {
@@ -80,7 +79,7 @@ mod cases {
             fs::write(version_dir.join("python.exe"), "").expect("python");
         } else {
             fs::create_dir_all(version_dir.join("bin")).expect("bin");
-            fs::write(version_dir.join("bin").join("python"), "").expect("python");
+            seed_executable(&version_dir.join("bin").join("python"));
         }
 
         rehash_shims(&ctx).expect("rehash");
@@ -110,11 +109,11 @@ mod cases {
             fs::write(version_dir.join("Scripts").join("pip.cmd"), "").expect("pip");
         } else {
             fs::create_dir_all(version_dir.join("bin")).expect("bin");
-            fs::write(version_dir.join("bin").join("python"), "").expect("python");
-            fs::write(version_dir.join("bin").join("pip"), "").expect("pip");
+            seed_executable(&version_dir.join("bin").join("python"));
+            seed_executable(&version_dir.join("bin").join("pip"));
         }
 
-        let count = rehash_shims(&ctx).expect("rehash");
+        let count = rehash_shims(&ctx).expect("rehash").total;
         if cfg!(windows) {
             assert_eq!(count, 4);
             assert!(ctx.shims_dir().join("python.exe").is_file());
@@ -130,7 +129,6 @@ mod cases {
             assert!(ctx.shims_dir().join("pip3").is_file());
         }
         assert!(ctx.shims_dir().join(".pyenv-shims.json").is_file());
-        assert!(!ctx.shims_dir().join(SHIM_LOCK_FILE).exists());
 
         let report = cmd_rehash(&ctx);
         assert_eq!(report.exit_code, 0);
@@ -145,7 +143,7 @@ mod cases {
             fs::write(version_dir.join("python.exe"), "").expect("python");
         } else {
             fs::create_dir_all(version_dir.join("bin")).expect("bin");
-            fs::write(version_dir.join("bin").join("python"), "").expect("python");
+            seed_executable(&version_dir.join("bin").join("python"));
         }
 
         rehash_shims(&ctx).expect("rehash");
@@ -183,7 +181,7 @@ mod cases {
             fs::write(version_dir.join("python.exe"), "").expect("python");
         } else {
             fs::create_dir_all(version_dir.join("bin")).expect("version");
-            fs::write(version_dir.join("bin").join("python"), "").expect("python");
+            seed_executable(&version_dir.join("bin").join("python"));
         }
 
         rehash_shims(&ctx).expect("rehash");
@@ -284,60 +282,164 @@ mod cases {
         );
     }
 
-    #[test]
-    fn rehash_fails_when_fresh_lock_exists() {
-        let (_temp, ctx) = test_context();
-        fs::create_dir_all(ctx.shims_dir()).expect("shims dir");
-        let created_at = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_secs();
-        fs::write(
-            ctx.shims_dir().join(SHIM_LOCK_FILE),
-            format!("pid={}\ncreated_at={created_at}\n", std::process::id()),
-        )
-        .expect("lock");
+    fn seed_executable(path: &std::path::Path) {
+        fs::write(path, "").expect("command");
+        make_executable(path).expect("executable");
+    }
 
-        let error = rehash_shims(&ctx).expect_err("rehash should fail");
-        assert!(error.to_string().contains("cannot rehash"));
+    fn seed_command(ctx: &AppContext, version: &str, name: &str) -> PathBuf {
+        let path = if cfg!(windows) {
+            ctx.versions_dir().join(version).join(format!("{name}.exe"))
+        } else {
+            ctx.versions_dir().join(version).join("bin").join(name)
+        };
+        fs::create_dir_all(path.parent().unwrap()).expect("bin");
+        seed_executable(&path);
+        path
     }
 
     #[test]
-    fn rehash_replaces_stale_lock_file() {
+    fn terminals_that_open_together_all_refresh_without_an_error() {
         let (_temp, ctx) = test_context();
-        let version_dir = ctx.versions_dir().join("3.12.6");
-        fs::create_dir_all(&version_dir).expect("version");
-        fs::write(version_dir.join("python.exe"), "").expect("python");
-        fs::create_dir_all(ctx.shims_dir()).expect("shims dir");
-        let created_at = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_secs()
-            .saturating_sub(60 * 60);
-        fs::write(
-            ctx.shims_dir().join(SHIM_LOCK_FILE),
-            format!("pid=9999\ncreated_at={created_at}\n"),
-        )
-        .expect("lock");
-
-        let count = rehash_shims(&ctx).expect("rehash");
-        assert_eq!(count, 2);
-        assert!(!ctx.shims_dir().join(SHIM_LOCK_FILE).exists());
+        for name in ["python", "pip", "black", "ruff", "pytest"] {
+            seed_command(&ctx, "3.14.0", name);
+        }
+        std::thread::scope(|scope| {
+            let runs: Vec<_> = (0..12)
+                .map(|_| scope.spawn(|| rehash_shims(&ctx)))
+                .collect();
+            for run in runs {
+                assert_eq!(run.join().unwrap().expect("rehash").total, 7);
+            }
+        });
+        let leftovers = fs::read_dir(ctx.shims_dir())
+            .unwrap()
+            .flatten()
+            .filter(|entry| super::super::paths::is_leftover(&entry.path()))
+            .count();
+        assert_eq!(leftovers, 0);
     }
 
     #[test]
-    fn rehash_replaces_empty_lock_file() {
+    fn a_lock_left_by_an_older_version_does_not_matter() {
         let (_temp, ctx) = test_context();
-        let version_dir = ctx.versions_dir().join("3.12.6");
-        fs::create_dir_all(&version_dir).expect("version");
-        fs::write(version_dir.join("python.exe"), "").expect("python");
+        seed_command(&ctx, "3.12.6", "python");
         fs::create_dir_all(ctx.shims_dir()).expect("shims dir");
-        fs::write(ctx.shims_dir().join(SHIM_LOCK_FILE), "").expect("empty lock");
-        std::thread::sleep(std::time::Duration::from_millis(1050));
+        let legacy = ctx.shims_dir().join(LEGACY_SHIM_LOCK_FILE);
+        fs::write(&legacy, format!("pid={}\n", std::process::id())).expect("lock");
 
-        let count = rehash_shims(&ctx).expect("rehash");
-        assert_eq!(count, 2);
-        assert!(!ctx.shims_dir().join(SHIM_LOCK_FILE).exists());
+        assert_eq!(rehash_shims(&ctx).expect("rehash").total, 2);
+        assert!(!legacy.exists());
+    }
+
+    #[test]
+    fn a_refresh_says_what_changed_and_leaves_right_shims_alone() {
+        let (_temp, ctx) = test_context();
+        seed_command(&ctx, "3.14.0", "python");
+        let black = seed_command(&ctx, "3.14.0", "black");
+        assert_eq!(
+            rehash_shims(&ctx).unwrap().describe(),
+            "Shims refreshed: added black, python, python3 (3 commands)."
+        );
+
+        let shim = ctx.shims_dir().join(executable_name("python"));
+        let written = fs::metadata(&shim).unwrap().modified().unwrap();
+        assert_eq!(
+            cmd_rehash(&ctx).stdout,
+            ["Shims are up to date (3 commands)."]
+        );
+        assert_eq!(fs::metadata(&shim).unwrap().modified().unwrap(), written);
+
+        fs::remove_file(black).unwrap();
+        assert_eq!(
+            rehash_shims(&ctx).unwrap().describe(),
+            "Shims refreshed: removed black (2 commands)."
+        );
+    }
+
+    #[test]
+    fn shims_missing_from_the_manifest_are_still_cleaned_up() {
+        let (_temp, ctx) = test_context();
+        seed_command(&ctx, "3.14.0", "python");
+        let gone = seed_command(&ctx, "3.14.0", "gone");
+        rehash_shims(&ctx).unwrap();
+        fs::remove_file(gone).unwrap();
+        fs::remove_file(ctx.shims_dir().join(SHIM_MANIFEST_FILE)).unwrap();
+        let theirs = ctx.shims_dir().join("my-own-script");
+        fs::write(&theirs, "#!/bin/sh\necho mine\n").unwrap();
+
+        assert_eq!(rehash_shims(&ctx).unwrap().removed, ["gone"]);
+        assert!(theirs.exists());
+    }
+
+    #[test]
+    fn activation_scripts_and_dotfiles_get_no_shim() {
+        let (_temp, ctx) = test_context();
+        for name in ["python", "activate", "Activate", "deactivate", ".gitignore"] {
+            seed_command(&ctx, "3.14.0", name);
+        }
+        rehash_shims(&ctx).unwrap();
+        for name in ["activate", "Activate", "deactivate", ".gitignore"] {
+            assert!(
+                !ctx.shims_dir().join(executable_name(name)).exists(),
+                "{name}"
+            );
+        }
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn a_program_added_by_pip_gets_its_shim_right_away() {
+        let (_temp, ctx) = test_context();
+        let pip = seed_command(&ctx, "3.14.0", "pip");
+        fs::write(
+            &pip,
+            "#!/bin/sh\nprintf '#!/bin/sh\\n' > \"$(dirname \"$0\")/black\"\nchmod +x \"$(dirname \"$0\")/black\"\n",
+        )
+        .unwrap();
+        fs::write(ctx.root.join("version"), "3.14.0").unwrap();
+
+        let report = cmd_exec(&ctx, "pip", &["install".into(), "black".into()]);
+        assert_eq!(report.exit_code, 0, "{:?}", report.stderr);
+        assert!(ctx.shims_dir().join("black").is_file());
+    }
+
+    /// `enchi migrate` leaves the old root as a link, and its shims may still be on PATH.
+    #[test]
+    #[cfg(unix)]
+    fn system_never_means_enchis_own_shims_by_another_path() {
+        let (temp, mut ctx) = test_context();
+        seed_command(&ctx, "3.14.0", "python");
+        rehash_shims(&ctx).unwrap();
+        let alias = temp.path().join("old-root");
+        std::os::unix::fs::symlink(&ctx.root, &alias).unwrap();
+        let other = temp.path().join("other-root").join("shims");
+        fs::create_dir_all(&other).unwrap();
+        fs::copy(ctx.shims_dir().join("python"), other.join("python")).unwrap();
+        fs::write(ctx.root.join("version"), "system").unwrap();
+
+        let shims = [alias.join("shims"), other];
+        ctx.path_env = Some(std::env::join_paths(&shims).unwrap());
+        assert_eq!(cmd_exec(&ctx, "python", &[]).exit_code, 127);
+
+        let system = temp.path().join("usr-bin");
+        fs::create_dir_all(&system).unwrap();
+        let python = system.join("python");
+        fs::write(&python, "#!/bin/sh\nexit 7\n").unwrap();
+        make_executable(&python).unwrap();
+        ctx.path_env = Some(std::env::join_paths(shims.iter().chain([&system])).unwrap());
+        assert_eq!(cmd_exec(&ctx, "python", &[]).exit_code, 7);
+    }
+
+    #[test]
+    fn a_missing_version_names_the_command_that_installs_it() {
+        let (_temp, ctx) = test_context();
+        seed_command(&ctx, "3.13.1", "python");
+        seed_command(&ctx, "3.14.0", "python");
+        fs::write(ctx.root.join("version"), "3.12.1").unwrap();
+        let text = cmd_exec(&ctx, "python", &[]).stderr.join("\n");
+        assert!(text.contains("enchi install 3.12.1"), "{text}");
+        assert!(text.contains("enchi use 3.14.0"), "{text}");
     }
 
     #[test]

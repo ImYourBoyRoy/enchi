@@ -71,6 +71,17 @@ fn dynamic_builtin_completions(ctx: &AppContext, command: &str, args: &[String])
             }
             values
         }
+        "use" => {
+            let mut values = merged_known_version_names(ctx);
+            values.extend(installed_version_names(ctx).unwrap_or_default());
+            values.extend(
+                list_managed_venvs(ctx)
+                    .unwrap_or_default()
+                    .into_iter()
+                    .map(|info| info.spec),
+            );
+            values
+        }
         "latest" => merged_known_version_names(ctx),
         "hooks" => DEFAULT_HOOK_COMMANDS
             .iter()

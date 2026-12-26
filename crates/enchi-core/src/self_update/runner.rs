@@ -3,7 +3,6 @@
 
 use std::cmp::Ordering;
 use std::collections::HashMap;
-use std::env;
 use std::fs;
 use std::io::{self, IsTerminal, Write};
 use std::path::{Path, PathBuf};
@@ -60,7 +59,7 @@ fn run_self_update(ctx: &AppContext, options: &SelfUpdateOptions) -> Result<Vec<
     confirm_self_update(ctx, &target, options.yes, options.force)?;
 
     let staged = stage_release_bundle(&repo, &target.target_tag)?;
-    let current_exe = env::current_exe().unwrap_or_default();
+    let current_exe = crate::current_exe().unwrap_or_default();
     let bin_dir = ctx.root.join("bin");
     let hand_over_to_background = options.restart_gui || is_gui_launch(&current_exe, &bin_dir);
 
@@ -139,7 +138,7 @@ fn installer_failure(output: &std::process::Output) -> String {
 }
 
 fn ensure_portable_install(ctx: &AppContext, allow_gui_launcher: bool) -> Result<(), String> {
-    let current_exe = env::current_exe()
+    let current_exe = crate::current_exe()
         .map_err(|error| format!("enchi: failed to resolve current executable path: {error}"))?;
 
     if let Some(source) = crate::installer::package_source_for(&current_exe) {

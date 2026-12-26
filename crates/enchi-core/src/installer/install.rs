@@ -268,6 +268,9 @@ fn install_with_reporter(
     }
 
     sweep_replaced_binaries(&layout.bin_dir());
+    if !options.yes && !options.force {
+        crate::preflight::offer_build_packages();
+    }
     finish(reporter, options, &layout, &log_path, &profiles_changed);
 
     if options.relaunch_gui && layout.gui_exe().is_file() {
@@ -381,7 +384,7 @@ fn normalize_root(root: &Path) -> Result<PathBuf, String> {
 fn resolve_sources(options: &SelfInstallOptions) -> Result<Sources, String> {
     let source_dir = match &options.source_dir {
         Some(dir) => dir.clone(),
-        None => env::current_exe()
+        None => crate::current_exe()
             .ok()
             .and_then(|exe| exe.parent().map(Path::to_path_buf))
             .ok_or_else(|| {
@@ -397,7 +400,7 @@ fn resolve_sources(options: &SelfInstallOptions) -> Result<Sources, String> {
 
     // The pyenv-native updater runs `<bundle>/pyenv self-install`: that binary is Enchi under its
     // old name, so when the bundle has no `enchi` next to it, install the running binary itself.
-    let running_as_legacy = env::current_exe().ok().filter(|exe| {
+    let running_as_legacy = crate::current_exe().ok().filter(|exe| {
         exe.file_stem()
             .and_then(|stem| stem.to_str())
             .is_some_and(|stem| stem.eq_ignore_ascii_case(crate::brand::LEGACY_CLI))
@@ -972,7 +975,7 @@ fn finish(
         reporter.plain("");
         reporter
             .warn("This installer ran in its own process and cannot modify an already-open shell.");
-        reporter.info("To use pyenv in your current shell right now, run:");
+        reporter.info("To use Enchi in your current shell right now, run:");
         reporter.plain(&hint);
     }
     if let Some(profile_path) = profiles_changed.first() {

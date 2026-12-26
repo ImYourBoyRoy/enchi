@@ -130,7 +130,7 @@ pub(super) fn collect_checks_for_platform(
         checks.push(windows_powershell_7_check(ctx));
     } else {
         checks.extend(non_windows_source_build_checks(ctx, platform));
-        checks.extend(termux_compile_environment_checks(ctx));
+        checks.extend(termux_compile_environment_checks());
         if platform == "macos" {
             checks.extend(macos_toolchain_checks());
         }
@@ -203,76 +203,45 @@ fn android_termux_readiness_checks() -> Vec<DoctorCheck> {
     ]
 }
 
-fn termux_compile_environment_checks(ctx: &AppContext) -> Vec<DoctorCheck> {
-    use super::helpers::is_termux_environment;
+fn termux_compile_environment_checks() -> Vec<DoctorCheck> {
+    use crate::preflight::{
+        RequirementKind, TERMUX_REQUIREMENTS, is_termux_environment, resolve_termux_prefix,
+    };
+
     if !is_termux_environment() {
         return Vec::new();
     }
-
-    let mut checks = Vec::new();
-    let termux_usr = Path::new("/data/data/com.termux/files/usr");
-
-    // 1. Check for compile-time CLI tools
-    let tools = [
-        ("clang", vec!["clang", "gcc", "cc"]),
-        ("make", vec!["make"]),
-        ("pkg-config", vec!["pkg-config"]),
-    ];
-
-    for (name, cmds) in tools {
-        let status = command_presence_check(
-            ctx,
-            &format!("termux-tool-{}", name),
-            &cmds,
-            &format!("Termux tool {} is missing", name),
-            "linux",
-        );
-        checks.push(status);
-    }
-
-    // 2. Check for system libraries headers or shared objects
-    let libraries = [
-        (
-            "libffi",
-            vec!["include/ffi.h", "include/ffi/ffi.h", "lib/libffi.so"],
-        ),
-        ("openssl", vec!["include/openssl/ssl.h", "lib/libssl.so"]),
-        (
-            "readline",
-            vec!["include/readline/readline.h", "lib/libreadline.so"],
-        ),
-        (
-            "ncurses",
-            vec![
-                "include/ncurses.h",
-                "include/ncursesw/ncurses.h",
-                "lib/libncurses.so",
-            ],
-        ),
-        ("sqlite", vec!["include/sqlite3.h", "lib/libsqlite3.so"]),
-        ("zlib", vec!["include/zlib.h", "lib/libz.so"]),
-        ("bzip2", vec!["include/bzlib.h", "lib/libbz2.so"]),
-        ("xz", vec!["include/lzma.h", "lib/liblzma.so"]),
-    ];
-
-    for (lib, paths) in libraries {
-        let found = paths.iter().any(|rel| termux_usr.join(rel).exists());
-        checks.push(DoctorCheck {
-            name: format!("termux-lib-{}", lib),
-            status: if found {
-                DoctorStatus::Ok
-            } else {
-                DoctorStatus::Warn
-            },
-            detail: if found {
-                i18n_args("doctor-termux-lib-ok", &[("lib", lib.to_string())])
-            } else {
-                i18n_args("doctor-termux-lib-missing", &[("lib", lib.to_string())])
-            },
-        });
-    }
-
-    checks
+    let Some(prefix) = resolve_termux_prefix() else {
+        return Vec::new();
+    };
+    TERMUX_REQUIREMENTS
+        .iter()
+        .map(|requirement| {
+            let found = requirement.is_met(&prefix);
+            let detail = match (requirement.kind, found) {
+                (RequirementKind::Tool, true) => {
+                    format!("{} available in {}", requirement.name, prefix.display())
+                }
+                (_, true) => i18n_args(
+                    "doctor-termux-lib-ok",
+                    &[("lib", requirement.package.to_string())],
+                ),
+                (_, false) => i18n_args(
+                    "doctor-termux-lib-missing",
+                    &[("lib", requirement.package.to_string())],
+                ),
+            };
+            DoctorCheck {
+                name: requirement.check_name(),
+                status: if found {
+                    DoctorStatus::Ok
+                } else {
+                    DoctorStatus::Warn
+                },
+                detail,
+            }
+        })
+        .collect()
 }
 
 fn selected_env_checks(selected: &SelectedVersions) -> Vec<DoctorCheck> {
@@ -482,7 +451,10 @@ fn path_membership_check(
 }
 
 fn functional_shim_check(ctx: &AppContext, selected: &SelectedVersions) -> DoctorCheck {
-    if selected.versions.is_empty() {
+    let python_shim = python_shim_path(&ctx.shims_dir());
+    // Before the first install there is no shim, and `enchi rehash` could not make one.
+    let only_system = selected.versions.iter().all(|version| version == "system");
+    if only_system && !python_shim.exists() {
         return DoctorCheck {
             name: "functional-shim-check".to_string(),
             status: DoctorStatus::Info,
@@ -497,9 +469,6 @@ fn functional_shim_check(ctx: &AppContext, selected: &SelectedVersions) -> Docto
             detail: i18n("doctor-func-skip-missing"),
         };
     }
-
-    let shims_dir = ctx.shims_dir();
-    let python_shim = python_shim_path(&shims_dir);
 
     if !python_shim.exists() {
         return DoctorCheck {
@@ -733,6 +702,10 @@ fn non_windows_source_build_checks(ctx: &AppContext, platform: &str) -> Vec<Doct
         ..pkg_config_status
     });
 
+    if platform == "linux" {
+        checks.push(build_packages_check());
+    }
+
     let toolchain_missing = checks
         .iter()
         .any(|check| check.status == DoctorStatus::Warn);
@@ -755,6 +728,28 @@ fn non_windows_source_build_checks(ctx: &AppContext, platform: &str) -> Vec<Doct
 
     checks.push(non_windows_python_build_check(ctx));
     checks
+}
+
+fn build_packages_check() -> DoctorCheck {
+    let (status, detail) = match crate::preflight::missing_build_packages() {
+        None => (DoctorStatus::Ok, i18n("doctor-build-packages-ok")),
+        Some(missing) => (
+            if missing.essential.is_empty() {
+                DoctorStatus::Info
+            } else {
+                DoctorStatus::Warn
+            },
+            i18n_args(
+                "doctor-build-packages-missing",
+                &[("packages", missing.all())],
+            ),
+        ),
+    };
+    DoctorCheck {
+        name: "source-build-packages".to_string(),
+        status,
+        detail,
+    }
 }
 
 fn command_presence_check(

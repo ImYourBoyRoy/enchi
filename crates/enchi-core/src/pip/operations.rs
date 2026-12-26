@@ -14,6 +14,7 @@ use crate::command::CommandReport;
 use crate::context::AppContext;
 use crate::process::PyenvCommandExt;
 use crate::runtime::find_command_in_prefix;
+use crate::shim::rehash_after_change;
 use crate::venv::{resolve_installed_runtime_version, resolve_managed_venv};
 use crate::version::installed_version_dir;
 
@@ -613,7 +614,9 @@ pub fn cmd_pip_install(ctx: &AppContext, target: &str, path_or_url: &str) -> Com
     }
 
     let stdout_str = String::from_utf8_lossy(&output.stdout);
-    CommandReport::success(stdout_str.lines().map(ToOwned::to_owned).collect())
+    let mut lines: Vec<String> = stdout_str.lines().map(ToOwned::to_owned).collect();
+    lines.extend(rehash_after_change(ctx));
+    CommandReport::success(lines)
 }
 
 /// What `enchi pip install -r <file-or-url> <target>` would do (`--dry-run`): the target must
@@ -699,6 +702,12 @@ pub fn cmd_pip_update(
     packages: &[String],
     all: bool,
 ) -> CommandReport {
+    let mut report = pip_update(ctx, target, packages, all);
+    report.stdout.extend(rehash_after_change(ctx));
+    report
+}
+
+fn pip_update(ctx: &AppContext, target: &str, packages: &[String], all: bool) -> CommandReport {
     let py_path = match resolve_interpreter_path(ctx, target) {
         Ok(p) => p,
         Err(e) => return CommandReport::failure(vec![e], 1),

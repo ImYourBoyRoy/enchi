@@ -9,6 +9,7 @@ mod selection;
 #[cfg(test)]
 mod tests;
 mod types;
+mod use_command;
 
 pub use self::commands::{
     cmd_global, cmd_local, cmd_root, cmd_version, cmd_version_file, cmd_version_file_read,
@@ -17,3 +18,4 @@ pub use self::commands::{
 pub use self::files::{find_local_version_file, read_version_file, version_file_path};
 pub use self::selection::{installed_version_dir, resolve_selected_versions, version_origin};
 pub use self::types::{SelectedVersions, VersionOrigin};
+pub use self::use_command::cmd_use;

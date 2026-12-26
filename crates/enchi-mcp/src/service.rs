@@ -96,7 +96,7 @@ impl EnchiMcpServer {
             .mcp_command
             .map(std::path::PathBuf::from)
             .unwrap_or_else(|| {
-                std::env::current_exe().unwrap_or_else(|_| std::path::PathBuf::from("enchi-mcp"))
+                enchi_core::current_exe().unwrap_or_else(|_| std::path::PathBuf::from("enchi-mcp"))
             });
         let enchi_root = params.enchi_root.unwrap_or_else(|| ctx.root.clone());
         Ok(Json(build_toolkit_guide(
@@ -128,7 +128,7 @@ impl EnchiMcpServer {
             .mcp_command
             .map(std::path::PathBuf::from)
             .unwrap_or_else(|| {
-                std::env::current_exe().unwrap_or_else(|_| std::path::PathBuf::from("enchi-mcp"))
+                enchi_core::current_exe().unwrap_or_else(|_| std::path::PathBuf::from("enchi-mcp"))
             });
         let enchi_root = params.enchi_root.unwrap_or_else(|| ctx.root.clone());
         Ok(Json(build_install_instructions(
@@ -158,7 +158,7 @@ impl EnchiMcpServer {
     #[tool(
         name = "doctor_fix",
         annotations(read_only_hint = false, destructive_hint = false),
-        description = "Plan safe automated doctor repairs (shims/layout, Termux packages, best-effort macOS CLT/OpenSSL). Returns the plan only; pass apply=true to run it. Review the plan first: some fixes install system packages."
+        description = "Plan safe automated doctor repairs (shims/layout, and the system packages a Python build needs: apt, dnf, yum, pacman, zypper or apk on Linux, Termux pkg, best-effort macOS CLT/OpenSSL). Returns the plan only; pass apply=true to run it. Show the plan to the user first: installing packages on Linux needs administrator rights, through passwordless sudo or a desktop password dialog that this call waits for."
     )]
     pub async fn doctor_fix(
         &self,

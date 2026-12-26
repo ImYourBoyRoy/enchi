@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 
 use crate::context::AppContext;
 use crate::runtime::{find_command_in_prefix, search_path_entries};
+use crate::shim::holds_enchi_shim;
 
 pub(crate) fn find_system_command(ctx: &AppContext, command: &str) -> Option<PathBuf> {
     for candidate in command_lookup_candidates(command) {
@@ -34,6 +35,7 @@ fn find_system_command_exact(ctx: &AppContext, command: &str) -> Option<PathBuf>
         !removal_targets
             .iter()
             .any(|target| paths_equal(entry, target))
+            && !holds_enchi_shim(entry, command)
     });
 
     search_path_entries(&path_entries, command, ctx.path_ext.as_deref())

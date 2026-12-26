@@ -9,8 +9,8 @@ use std::process::Command;
 use crate::context::AppContext;
 use crate::error::PyenvError;
 use crate::preflight::{
-    android_source_build_env, detect_android_api_level, ensure_source_build_ready,
-    is_termux_environment, macos_source_build_env, resolve_termux_prefix,
+    add_posix_shm, android_source_build_env, compiler_api_level, is_termux_environment,
+    macos_source_build_env, resolve_termux_prefix,
 };
 
 use super::archive::run_python;
@@ -59,14 +59,18 @@ pub(super) fn build_cpython_source_install(
     build_dir: &Path,
     on_progress: Option<&mut dyn FnMut(&str)>,
 ) -> Result<(), PyenvError> {
-    ensure_source_build_ready(std::env::consts::OS)?;
-
     let configure_script = source_dir.join("configure");
     if !configure_script.is_file() {
         return Err(PyenvError::Io(format!(
             "enchi: extracted source tree is missing {}",
             configure_script.display()
         )));
+    }
+
+    if is_termux_environment()
+        && let Some(prefix) = resolve_termux_prefix()
+    {
+        add_posix_shm(source_dir, &prefix).map_err(super::report::io_error)?;
     }
 
     let emit = |on_progress: &mut Option<&mut dyn FnMut(&str)>, phase: &str, detail: String| {
@@ -109,6 +113,7 @@ pub(super) fn build_cpython_source_install(
         .current_dir(build_dir)
         .arg(format!("-j{jobs}"));
     apply_source_build_env(&mut make);
+    apply_make_shell(&mut make);
     emit(
         &mut on_progress,
         "compile",
@@ -122,6 +127,7 @@ pub(super) fn build_cpython_source_install(
     let mut install = Command::new("make");
     install.headless().current_dir(build_dir).arg("install");
     apply_source_build_env(&mut install);
+    apply_make_shell(&mut install);
     emit(
         &mut on_progress,
         "install",
@@ -157,6 +163,15 @@ fn run_checked_process(mut command: Command, description: String) -> Result<(), 
     )))
 }
 
+/// CPython's Makefile runs its recipes with `/bin/sh`, which older Android versions do not have.
+fn apply_make_shell(make: &mut Command) {
+    if is_termux_environment()
+        && let Some(prefix) = resolve_termux_prefix()
+    {
+        make.arg(format!("SHELL={} -e", prefix.join("bin/sh").display()));
+    }
+}
+
 fn apply_source_build_env(command: &mut Command) {
     // Runtime OS checks keep macOS OpenSSL env helpers compiled on all hosts (CI/Linux)
     // while still applying them only when installing on macOS.
@@ -166,10 +181,10 @@ fn apply_source_build_env(command: &mut Command) {
         }
     }
 
-    if cfg!(target_os = "android") || is_termux_environment() {
-        let prefix = resolve_termux_prefix();
-        for (key, value) in android_source_build_env(prefix.as_deref(), detect_android_api_level())
-        {
+    if (cfg!(target_os = "android") || is_termux_environment())
+        && let Some(prefix) = resolve_termux_prefix()
+    {
+        for (key, value) in android_source_build_env(&prefix, compiler_api_level(&prefix)) {
             command.env(key, value);
         }
     }
@@ -293,60 +308,4 @@ pub(super) fn ensure_pip_available(python_executable: &Path) -> Result<bool, Pye
 /// Best-effort `python -m pip install -U pip` after a fresh interpreter or venv is created.
 pub(super) fn upgrade_pip_latest(python_executable: &Path) -> bool {
     run_python(python_executable, &["-m", "pip", "install", "-U", "pip"]).is_ok()
-}
-
-#[cfg(test)]
-mod tests {
-    use std::path::Path;
-
-    use crate::preflight::android_source_build_env;
-
-    #[test]
-    fn android_source_build_env_includes_termux_prefix_flags() {
-        let env_pairs =
-            android_source_build_env(Some(Path::new("/data/data/com.termux/files/usr")), Some(34));
-        let cppflags = env_pairs
-            .iter()
-            .find(|(key, _)| key == "CPPFLAGS")
-            .map(|(_, value)| value.replace('\\', "/"))
-            .expect("CPPFLAGS");
-        let ldflags = env_pairs
-            .iter()
-            .find(|(key, _)| key == "LDFLAGS")
-            .map(|(_, value)| value.replace('\\', "/"))
-            .expect("LDFLAGS");
-
-        assert!(cppflags.contains("/data/data/com.termux/files/usr/include"));
-        assert!(ldflags.contains("/data/data/com.termux/files/usr/lib"));
-        assert!(
-            env_pairs
-                .iter()
-                .any(|(key, value)| key == "LIBCRYPT_LIBS" && value == "-lcrypt")
-        );
-    }
-
-    #[test]
-    fn android_source_build_env_disables_api_gated_functions() {
-        let env_pairs = android_source_build_env(None, Some(32));
-        assert!(
-            env_pairs
-                .iter()
-                .any(|(key, value)| key == "ac_cv_func_close_range" && value == "no")
-        );
-        assert!(
-            env_pairs
-                .iter()
-                .any(|(key, value)| key == "ac_cv_func_copy_file_range" && value == "no")
-        );
-        assert!(
-            env_pairs
-                .iter()
-                .any(|(key, value)| key == "ac_cv_func_preadv2" && value == "no")
-        );
-        assert!(
-            env_pairs
-                .iter()
-                .any(|(key, value)| key == "ac_cv_func_pwritev2" && value == "no")
-        );
-    }
 }

@@ -8,6 +8,7 @@ license.workspace = true
 clap.workspace = true
 enchi-core = { path = "../enchi-core" }
 serde_json.workspace = true
+terminal_size.workspace = true
 
 [[bin]]
 name = "enchi"

@@ -1,14 +1,15 @@
 // ./crates/enchi-core/src/shim/types.rs
 //! Shared shim models and guards for exec/rehash workflows.
 
-use std::fs;
 use std::path::PathBuf;
+use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
 pub(super) const SHIM_MANIFEST_FILE: &str = ".pyenv-shims.json";
-pub(super) const SHIM_LOCK_FILE: &str = ".pyenv-shims.lock";
-pub(super) const SHIM_LOCK_STALE_SECS: u64 = 5;
+pub(super) const SHIM_LOCK_FILE: &str = ".enchi-shims.lock";
+pub(super) const LEGACY_SHIM_LOCK_FILE: &str = ".pyenv-shims.lock";
+pub(super) const SHIM_LOCK_WAIT: Duration = Duration::from_secs(10);
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
 pub(super) struct ShimManifest {
@@ -23,19 +24,58 @@ pub(super) struct ExecTarget {
     pub version_name: Option<String>,
 }
 
-#[derive(Debug)]
-pub(super) struct RehashLockGuard {
-    pub path: PathBuf,
-    pub pid: u32,
+/// What a refresh of the shims changed.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub(crate) struct RehashSummary {
+    pub total: usize,
+    pub added: Vec<String>,
+    pub removed: Vec<String>,
+    /// Shims that were there and pointed somewhere else.
+    pub updated: usize,
 }
 
-impl Drop for RehashLockGuard {
-    fn drop(&mut self) {
-        if let Ok(contents) = fs::read_to_string(&self.path) {
-            let pid_pattern = format!("pid={}", self.pid);
-            if contents.contains(&pid_pattern) {
-                let _ = fs::remove_file(&self.path);
-            }
+impl RehashSummary {
+    pub fn changed(&self) -> bool {
+        !self.added.is_empty() || !self.removed.is_empty()
+    }
+
+    /// One line for people, such as `Shims refreshed: added black, blackd (67 commands).`
+    pub fn describe(&self) -> String {
+        let mut changes = Vec::new();
+        if !self.added.is_empty() {
+            changes.push(format!("added {}", name_list(&self.added)));
+        }
+        if !self.removed.is_empty() {
+            changes.push(format!("removed {}", name_list(&self.removed)));
+        }
+        if self.updated > 0 {
+            changes.push(format!("updated {}", self.updated));
+        }
+        let noun = if self.total == 1 {
+            "command"
+        } else {
+            "commands"
+        };
+        if changes.is_empty() {
+            format!("Shims are up to date ({} {noun}).", self.total)
+        } else {
+            format!(
+                "Shims refreshed: {} ({} {noun}).",
+                changes.join("; "),
+                self.total
+            )
         }
     }
+}
+
+fn name_list(names: &[String]) -> String {
+    const SHOWN: usize = 8;
+    if names.len() <= SHOWN {
+        return names.join(", ");
+    }
+    format!(
+        "{} and {} more",
+        names[..SHOWN].join(", "),
+        names.len() - SHOWN
+    )
 }

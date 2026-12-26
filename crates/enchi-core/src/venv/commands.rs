@@ -10,6 +10,7 @@ use crate::command::CommandReport;
 use crate::context::AppContext;
 use crate::error::PyenvError;
 use crate::fs_util::{prune_empty_parents, remove_dir_all_with_retry, rename_with_retry};
+use crate::shim::rehash_after_change;
 use crate::venv_paths::{managed_venv_dir, managed_venv_spec, managed_venvs_root};
 use crate::version::{cmd_global, cmd_local, installed_version_dir};
 
@@ -125,6 +126,7 @@ pub fn cmd_venv_create(
                     .unwrap_or_else(|| "missing".to_string())
             ));
             stdout.push(format!("Local version updated: {local_written}"));
+            stdout.extend(rehash_after_change(ctx));
             CommandReport::success(stdout)
         }
         Err(error) => CommandReport::failure(vec![error.to_string()], 1),
@@ -300,10 +302,12 @@ pub fn cmd_venv_delete(ctx: &AppContext, spec: &str, force: bool) -> CommandRepo
     match fs::remove_dir_all(&info.path) {
         Ok(_) => {
             prune_empty_parents(&info.path, &managed_venvs_root(ctx));
-            CommandReport::success(vec![
+            let mut stdout = vec![
                 format!("Removed managed venv {}", info.spec),
                 "Hint: update any `.python-version` files that pointed at this venv.".to_string(),
-            ])
+            ];
+            stdout.extend(rehash_after_change(ctx));
+            CommandReport::success(stdout)
         }
         Err(error) => CommandReport::failure(
             vec![format!(
@@ -544,7 +548,10 @@ pub fn cmd_venv_upgrade(
     } else {
         UpgradeConfirmation::Prompt
     };
-    venv_upgrade_impl(ctx, spec, new_runtime, force, set_local, confirmation)
+    refresh_after(
+        ctx,
+        venv_upgrade_impl(ctx, spec, new_runtime, force, set_local, confirmation),
+    )
 }
 
 /// Same as [`cmd_venv_upgrade`] but never reads from stdin. Use this from hosts whose stdin/stdout
@@ -557,14 +564,22 @@ pub fn cmd_venv_upgrade_noninteractive(
     replace_existing: bool,
     set_local: bool,
 ) -> CommandReport {
-    venv_upgrade_impl(
+    refresh_after(
         ctx,
-        spec,
-        new_runtime,
-        replace_existing,
-        set_local,
-        UpgradeConfirmation::AssumeYes,
+        venv_upgrade_impl(
+            ctx,
+            spec,
+            new_runtime,
+            replace_existing,
+            set_local,
+            UpgradeConfirmation::AssumeYes,
+        ),
     )
+}
+
+fn refresh_after(ctx: &AppContext, mut report: CommandReport) -> CommandReport {
+    report.stdout.extend(rehash_after_change(ctx));
+    report
 }
 
 fn venv_upgrade_impl(

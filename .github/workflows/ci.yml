@@ -439,6 +439,41 @@ jobs:
             --platform android \
             --arch arm64
 
+  # Runs Enchi in Termux's own userland (bionic libc, Termux packages): lists versions over HTTPS,
+  # repairs missing packages, builds CPython, and creates a venv.
+  termux-functional:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-linux-android
+
+      - name: Rust cache
+        uses: Swatinem/rust-cache@v2
+
+      - name: Install cargo-ndk
+        run: cargo install cargo-ndk --locked
+
+      - name: Build enchi and enchi-mcp for x86_64 Android
+        shell: bash
+        run: |
+          export ANDROID_NDK_HOME=$ANDROID_NDK_ROOT
+          cargo ndk -t x86_64 --platform 24 -- build -p enchi-cli -p enchi-mcp
+          mkdir -p dist/termux
+          cp target/x86_64-linux-android/debug/{enchi,enchi-mcp} dist/termux/
+
+      - name: Use Enchi inside Termux
+        shell: bash
+        run: |
+          docker run --rm -v "$PWD/scripts:/scripts:ro" -v "$PWD/dist/termux:/bundle:ro" \
+            termux/termux-docker:x86_64 bash /scripts/smoke-termux.sh /bundle
+
   macos-arm64-smoke:
     runs-on: macos-latest
 

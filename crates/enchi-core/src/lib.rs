@@ -7,6 +7,7 @@ mod catalog;
 mod command;
 mod config;
 mod context;
+mod current_exe;
 mod doctor;
 mod error;
 mod executable;
@@ -58,6 +59,7 @@ pub use context::{
     AppContext, ensure_managed_path, is_pyenv_win_root, launch_path, path_with_managed_entries,
     resolve_dir, resolve_root,
 };
+pub use current_exe::current_exe;
 pub use doctor::{
     DoctorCheck, DoctorFix, DoctorFixOutcome, DoctorOptions, DoctorStatus, apply_doctor_fixes,
     apply_doctor_fixes_with_options, cmd_doctor, collect_checks, collect_checks_with_options,
@@ -113,7 +115,7 @@ pub use shell::{
     InitCommandOptions, cmd_activate, cmd_deactivate, cmd_init, cmd_sh_activate, cmd_sh_cmd,
     cmd_sh_deactivate, cmd_sh_rehash, cmd_sh_shell, cmd_shell, cmd_virtualenv_init,
 };
-pub use shim::{cmd_exec, cmd_rehash};
+pub use shim::{cmd_exec, cmd_rehash, exec_command};
 pub use text::{
     append_text_block, line_ending_for, normalize_block_eol, strip_utf8_bom, trim_env_value,
 };
@@ -131,7 +133,7 @@ pub use venv_compat::{
     cmd_virtualenv, cmd_virtualenv_delete, cmd_virtualenv_prefix, cmd_virtualenvs,
 };
 pub use version::{
-    SelectedVersions, VersionOrigin, cmd_global, cmd_local, cmd_root, cmd_version,
+    SelectedVersions, VersionOrigin, cmd_global, cmd_local, cmd_root, cmd_use, cmd_version,
     cmd_version_file, cmd_version_file_read, cmd_version_file_write, cmd_version_name,
     cmd_version_origin, find_local_version_file, installed_version_dir, read_version_file,
     resolve_selected_versions, version_file_path, version_origin,

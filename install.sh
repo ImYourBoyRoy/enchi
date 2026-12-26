@@ -30,7 +30,9 @@ TAG="${ENCHI_INSTALL_TAG:-${PYENV_NATIVE_INSTALL_TAG:-}}"
 RELEASE_BASE_URL="${ENCHI_INSTALL_RELEASE_BASE_URL:-${PYENV_NATIVE_INSTALL_RELEASE_BASE_URL:-}}"
 BUNDLE_URL="${ENCHI_INSTALL_BUNDLE_URL:-${PYENV_NATIVE_INSTALL_BUNDLE_URL:-}}"
 CHECKSUM_URL="${ENCHI_INSTALL_CHECKSUM_URL:-${PYENV_NATIVE_INSTALL_CHECKSUM_URL:-}}"
-TEMP_ROOT="${TMPDIR:-/tmp}/enchi-install"
+# Termux has no /tmp; its own is under $PREFIX.
+case "${PREFIX:-}" in *com.termux*) DEFAULT_TMP="$PREFIX/tmp" ;; *) DEFAULT_TMP="/tmp" ;; esac
+TEMP_ROOT="${TMPDIR:-$DEFAULT_TMP}/enchi-install"
 KEEP_DOWNLOADS="false"
 ASSUME_YES="false"
 
@@ -123,6 +125,11 @@ command -v tar >/dev/null 2>&1 || fail "tar is required"
 
 PLATFORM="$(detect_platform)"
 ARCH="$(detect_arch)"
+# A 64-bit phone can run a 32-bit Termux, so ask Termux's package manager rather than the kernel.
+if [ "$PLATFORM" = "android" ] && [ -z "$BUNDLE_URL" ]; then
+  termux_arch="$(dpkg --print-architecture 2>/dev/null || uname -m)"
+  [ "$termux_arch" = "aarch64" ] || fail "releases for Termux are built for 64-bit ARM (aarch64) only; this Termux is $termux_arch. Build from source instead: pkg install rust git && cargo install --git https://github.com/${GITHUB_REPO} enchi-cli enchi-mcp"
+fi
 ASSET="enchi-${PLATFORM}-${ARCH}.tar.gz"
 # Releases cut before the rename only publish this name (same layout, with `pyenv` as the CLI).
 LEGACY_ASSET="pyenv-native-${PLATFORM}-${ARCH}.tar.gz"

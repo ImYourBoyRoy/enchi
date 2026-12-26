@@ -14,22 +14,23 @@ use enchi_core::{
     SelfInstallOptions, SelfUninstallOptions, SelfUpdateOptions, ShellKind, UpgradeOptions,
     VenvUseScope, VersionsCommandOptions, apply_doctor_fixes, cmd_activate, cmd_agent_skills,
     cmd_available, cmd_commands, cmd_completions, cmd_config_get, cmd_config_path, cmd_config_set,
-    cmd_config_show, cmd_deactivate, cmd_doctor, cmd_environment, cmd_exec, cmd_external,
-    cmd_global, cmd_help, cmd_hooks, cmd_init, cmd_install, cmd_latest, cmd_local, cmd_migrate,
+    cmd_config_show, cmd_deactivate, cmd_doctor, cmd_environment, cmd_external, cmd_global,
+    cmd_help, cmd_hooks, cmd_init, cmd_install, cmd_latest, cmd_local, cmd_migrate,
     cmd_pip_analyze_imports, cmd_pip_check, cmd_pip_install, cmd_pip_list, cmd_pip_outdated,
     cmd_pip_precheck_requirements, cmd_pip_update, cmd_pip_update_all, cmd_prefix, cmd_preflight,
     cmd_prompt, cmd_rehash, cmd_root, cmd_self_uninstall_with, cmd_self_update, cmd_sh_activate,
     cmd_sh_cmd, cmd_sh_deactivate, cmd_sh_rehash, cmd_sh_shell, cmd_shell, cmd_shims, cmd_status,
-    cmd_uninstall, cmd_upgrade, cmd_venv_create, cmd_venv_delete, cmd_venv_info, cmd_venv_list,
-    cmd_venv_rename, cmd_venv_upgrade, cmd_venv_use, cmd_version, cmd_version_file,
+    cmd_uninstall, cmd_upgrade, cmd_use, cmd_venv_create, cmd_venv_delete, cmd_venv_info,
+    cmd_venv_list, cmd_venv_rename, cmd_venv_upgrade, cmd_venv_use, cmd_version, cmd_version_file,
     cmd_version_file_read, cmd_version_file_write, cmd_version_name, cmd_version_origin,
     cmd_versions, cmd_virtualenv, cmd_virtualenv_delete, cmd_virtualenv_init,
-    cmd_virtualenv_prefix, cmd_virtualenvs, cmd_whence, cmd_which, doctor_fix_plan, parse_agents,
-    plan_pip_install, plan_pip_update, plan_uninstall, plan_venv_create, plan_venv_delete,
-    plan_venv_rename, plan_venv_upgrade,
+    cmd_virtualenv_prefix, cmd_virtualenvs, cmd_whence, cmd_which, doctor_fix_plan, exec_command,
+    parse_agents, plan_pip_install, plan_pip_update, plan_uninstall, plan_venv_create,
+    plan_venv_delete, plan_venv_rename, plan_venv_upgrade,
 };
 
 use crate::cli::{Cli, Commands, ConfigCommands, PipCommands, VenvCommands};
+use crate::help::{self, TopLevelHelp};
 
 pub(crate) fn run() -> ExitCode {
     enchi_core::init_i18n();
@@ -46,13 +47,17 @@ pub(crate) fn run() -> ExitCode {
                 return ExitCode::from(1);
             }
         };
-        return emit_report(cmd_exec(&ctx, &command_name, &args));
+        return emit_report(exec_command(&ctx, &command_name, &args));
     }
 
-    let cli = parse_localized_cli();
-    let Some(command) = cli.command else {
-        let _ = localize_clap(Cli::command()).print_help();
-        let _ = writeln!(io::stdout());
+    let args = normalize_cli_args(std::env::args_os());
+    if let Some(kind) = help::requested(args.get(1..).unwrap_or_default()) {
+        help::print(kind);
+        // Like `pyenv` and `git`, running with nothing to do is not a success.
+        return ExitCode::from(u8::from(kind == TopLevelHelp::Overview));
+    }
+    let Some(command) = parse_localized_cli(&args).command else {
+        help::print(TopLevelHelp::Short);
         return ExitCode::from(1);
     };
 
@@ -67,20 +72,16 @@ pub(crate) fn run() -> ExitCode {
     emit_report(dispatch_command(&mut ctx, command))
 }
 
-fn parse_localized_cli() -> Cli {
-    let args = normalize_cli_args(std::env::args_os());
+fn parse_localized_cli(args: &[OsString]) -> Cli {
     let cmd = localize_clap(Cli::command());
-    match cmd.try_get_matches_from(&args) {
+    match cmd.try_get_matches_from(args) {
         Ok(matches) => Cli::from_arg_matches(&matches).unwrap_or_else(|err| err.exit()),
         Err(err) => err.exit(),
     }
 }
 
 fn localize_clap(mut cmd: clap::Command) -> clap::Command {
-    cmd = cmd
-        .about(enchi_core::lookup_i18n("cli-about"))
-        .after_help(enchi_core::lookup_i18n("cli-help-concepts"))
-        .help_template(localized_help_template());
+    cmd = cmd.about(enchi_core::lookup_i18n("cli-about"));
     localize_command_tree(&mut cmd, None);
     cmd
 }
@@ -119,107 +120,6 @@ fn localize_command_tree(cmd: &mut clap::Command, parent: Option<&str>) {
             localize_command_tree(child, Some(&name));
         }
     }
-}
-
-fn help_row(name: &str, about_id: &str) -> String {
-    format!("  {name:<18} {}", enchi_core::lookup_i18n(about_id))
-}
-
-fn help_section(heading_id: &str, rows: &[(&str, &str)]) -> String {
-    let mut lines = vec![format!("{}:", enchi_core::lookup_i18n(heading_id))];
-    lines.extend(rows.iter().map(|(name, about_id)| help_row(name, about_id)));
-    lines.join("\n")
-}
-
-fn localized_help_template() -> String {
-    let body = [
-        help_section(
-            "cli-help-selection",
-            &[
-                ("global", "cli-global-about"),
-                ("local", "cli-local-about"),
-                ("shell", "cli-shell-about"),
-                ("latest", "cli-latest-about"),
-                ("version", "cli-version-about"),
-                ("version-name", "cli-version-name-about"),
-                ("version-origin", "cli-version-origin-about"),
-                ("prefix", "cli-prefix-about"),
-            ],
-        ),
-        help_section(
-            "cli-help-provisioning",
-            &[
-                ("install", "cli-install-about"),
-                ("available", "cli-available-about"),
-                ("versions", "cli-versions-about"),
-                ("upgrade", "cli-upgrade-about"),
-                ("uninstall", "cli-uninstall-about"),
-            ],
-        ),
-        help_section(
-            "cli-help-environment",
-            &[("venv", "cli-venv-about"), ("pip", "cli-pip-about")],
-        ),
-        help_section(
-            "cli-help-interface",
-            &[
-                ("init", "cli-init-about"),
-                ("gui", "cli-gui-about"),
-                ("rehash", "cli-rehash-about"),
-                ("shims", "cli-shims-about"),
-                ("prompt", "cli-prompt-about"),
-                ("exec", "cli-exec-about"),
-                ("completions", "cli-completions-about"),
-            ],
-        ),
-        help_section(
-            "cli-help-diagnostics",
-            &[
-                ("doctor", "cli-doctor-about"),
-                ("preflight", "cli-preflight-about"),
-                ("environment", "cli-environment-about"),
-                ("status", "cli-status-about"),
-                ("config", "cli-config-about"),
-                ("root", "cli-root-about"),
-                ("which", "cli-which-about"),
-                ("whence", "cli-whence-about"),
-                ("version-file", "cli-version-file-about"),
-                ("version-file-read", "cli-version-file-read-about"),
-            ],
-        ),
-        help_section(
-            "cli-help-maintenance",
-            &[
-                ("self-install", "cli-self-install-about"),
-                ("self-update", "cli-self-update-about"),
-                ("self-uninstall", "cli-self-uninstall-about"),
-                ("agent-skills", "cli-agent-skills-about"),
-                ("migrate", "cli-migrate-about"),
-            ],
-        ),
-        help_section(
-            "cli-help-support",
-            &[
-                ("help", "cli-help-about"),
-                ("commands", "cli-commands-about"),
-                ("hooks", "cli-hooks-about"),
-            ],
-        ),
-    ]
-    .join("\n\n");
-    format!(
-        "\
-{{before-help}}{{name}} {{version}}
-{{about-with-newline}}
-{{usage-heading}} {{usage}}
-
-{body}
-
-{{options}}
-
-{{after-help}}
-"
-    )
 }
 
 fn normalize_cli_args(args: impl IntoIterator<Item = OsString>) -> Vec<OsString> {
@@ -309,6 +209,7 @@ impl JsonMode {
 /// `venv list`, `pip outdated`, ...) print their own documents and are not listed here.
 fn json_mode(command: &Commands) -> Option<JsonMode> {
     match command {
+        Commands::Use { json: true, .. } => JsonMode::new("use", false),
         Commands::Global { json: true, .. } => JsonMode::new("global", false),
         Commands::Local { json: true, .. } => JsonMode::new("local", false),
         Commands::Latest { json: true, .. } => JsonMode::new("latest", false),
@@ -477,7 +378,7 @@ fn envelope_data(command: &str, report: &CommandReport) -> Option<serde_json::Va
 
 fn run_command(ctx: &mut AppContext, command: Commands) -> CommandReport {
     match command {
-        Commands::ManualHelp { usage, command } => cmd_help(ctx, command.as_deref(), usage),
+        Commands::ManualHelp { usage, command, .. } => cmd_help(ctx, command.as_deref(), usage),
         Commands::Commands { sh, no_sh } => cmd_commands(ctx, sh, no_sh),
         Commands::Root { .. } => cmd_root(ctx),
         Commands::Gui => dispatch_gui(ctx),
@@ -625,6 +526,11 @@ fn run_command(ctx: &mut AppContext, command: Commands) -> CommandReport {
         Commands::Version { bare, .. } => cmd_version(ctx, bare),
         Commands::Status { json } => cmd_status(ctx, json),
         Commands::Prompt => cmd_prompt(ctx),
+        Commands::Use {
+            global,
+            json,
+            version,
+        } => cmd_use(ctx, version.as_deref(), global, json),
         Commands::Global {
             unset, versions, ..
         } => cmd_global(ctx, &versions, unset),
@@ -745,7 +651,7 @@ fn run_command(ctx: &mut AppContext, command: Commands) -> CommandReport {
         Commands::ShDeactivate { args } => cmd_sh_deactivate(ctx, &args),
         Commands::ShRehash => cmd_sh_rehash(ctx),
         Commands::ShCmd { args } => cmd_sh_cmd(ctx, &args),
-        Commands::Exec { command, args } => cmd_exec(ctx, &command, &args),
+        Commands::Exec { command, args } => exec_command(ctx, &command, &args),
         Commands::External(args) => cmd_external(ctx, &args),
     }
 }
@@ -770,7 +676,7 @@ fn dispatch_gui(_ctx: &AppContext) -> CommandReport {
     use std::path::PathBuf;
     use std::process::Command;
 
-    let exe = std::env::current_exe().unwrap_or_else(|_| PathBuf::from(enchi_core::brand::CLI));
+    let exe = enchi_core::current_exe().unwrap_or_else(|_| PathBuf::from(enchi_core::brand::CLI));
     let mut gui_exe = exe.clone();
     gui_exe.set_file_name(if cfg!(windows) {
         "enchi-gui.exe"
@@ -835,10 +741,13 @@ fn dispatch_venv(ctx: &AppContext, command: VenvCommands) -> CommandReport {
             force,
             set_local,
             dry_run,
-            version,
-            name,
+            spec,
             ..
         } => {
+            let (version, name) = match venv_create_target(ctx, spec) {
+                Ok(target) => target,
+                Err(message) => return CommandReport::failure(vec![message], 1),
+            };
             if dry_run {
                 plan_venv_create(ctx, &version, &name, force)
             } else {
@@ -895,11 +804,61 @@ fn dispatch_venv(ctx: &AppContext, command: VenvCommands) -> CommandReport {
     }
 }
 
+/// `venv create <name>` uses the Python selected here; `venv create <version> <name>` is explicit.
+fn venv_create_target(ctx: &AppContext, mut spec: Vec<String>) -> Result<(String, String), String> {
+    let name = spec.pop().unwrap_or_default();
+    if let Some(version) = spec.pop() {
+        return Ok((version, name));
+    }
+    if name.starts_with(|c: char| c.is_ascii_digit()) && name.contains('.') {
+        return Err(format!(
+            "enchi: `{name}` looks like a Python version; the environment needs a name too\nhint: enchi venv create {name} <name>"
+        ));
+    }
+    Ok((selected_runtime(ctx)?, name))
+}
+
+/// The runtime selected here, or the base runtime of the selected venv.
+fn selected_runtime(ctx: &AppContext) -> Result<String, String> {
+    let target = selected_target(ctx)?;
+    Ok(enchi_core::resolve_managed_venv(ctx, &target)
+        .map(|venv| venv.base_version)
+        .unwrap_or(target))
+}
+
+/// The first managed runtime or venv selected here.
+fn selected_target(ctx: &AppContext) -> Result<String, String> {
+    enchi_core::resolve_selected_versions(ctx, false)
+        .versions
+        .into_iter()
+        .find(|version| version != "system")
+        .ok_or_else(|| {
+            "enchi: no managed Python is selected here\nhint: run `enchi use <version>` first, or name a runtime or venv (see `enchi versions`)".to_string()
+        })
+}
+
+fn with_target(
+    ctx: &AppContext,
+    target: Option<String>,
+    run: impl FnOnce(&str) -> CommandReport,
+) -> CommandReport {
+    match target.map_or_else(|| selected_target(ctx), Ok) {
+        Ok(target) => run(&target),
+        Err(message) => CommandReport::failure(vec![message], 1),
+    }
+}
+
 fn dispatch_pip(ctx: &AppContext, command: PipCommands) -> CommandReport {
     match command {
-        PipCommands::List { json, target } => cmd_pip_list(ctx, &target, json),
-        PipCommands::Outdated { json, target } => cmd_pip_outdated(ctx, &target, json),
-        PipCommands::Check { json, target } => cmd_pip_check(ctx, &target, json),
+        PipCommands::List { json, target } => {
+            with_target(ctx, target, |target| cmd_pip_list(ctx, target, json))
+        }
+        PipCommands::Outdated { json, target } => {
+            with_target(ctx, target, |target| cmd_pip_outdated(ctx, target, json))
+        }
+        PipCommands::Check { json, target } => {
+            with_target(ctx, target, |target| cmd_pip_check(ctx, target, json))
+        }
         PipCommands::Precheck {
             requirement,
             target,
@@ -1061,7 +1020,7 @@ fn confirm_doctor_fixes(fixes: &[DoctorFix]) -> bool {
 }
 
 fn shim_invocation_name() -> Option<String> {
-    let exe = std::env::current_exe().ok()?;
+    let exe = enchi_core::current_exe().ok()?;
     let stem = Path::new(&exe).file_stem()?.to_string_lossy().to_string();
     let lowered = stem.to_ascii_lowercase();
     if enchi_core::brand::is_cli_name(&lowered)

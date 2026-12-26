@@ -8,7 +8,7 @@ use crate::context::AppContext;
 use crate::error::PyenvError;
 
 use super::emit::{
-    ps_single_quote, render_shell_function, shell_emit_rehash, shell_emit_set_shell,
+    ps_single_quote, render_shell_function, shell_emit_forget_paths, shell_emit_set_shell,
 };
 use super::helpers::io_error;
 use super::types::{InitCommandOptions, InitMode, ShellKind};
@@ -62,7 +62,7 @@ pub(super) fn ensure_init_dirs(ctx: &AppContext) -> Result<(), PyenvError> {
 pub(super) fn render_init_help(shell: ShellKind) -> Vec<String> {
     match shell {
         ShellKind::Pwsh => vec![
-            "# Load pyenv automatically by appending".to_string(),
+            "# Load Enchi automatically by appending".to_string(),
             "# the following to $PROFILE.CurrentUserCurrentHost:".to_string(),
             String::new(),
             "$__pyenv_init = (enchi init - pwsh) -join \"`n\"".to_string(),
@@ -71,20 +71,20 @@ pub(super) fn render_init_help(shell: ShellKind) -> Vec<String> {
             "# Restart your shell for the changes to take effect.".to_string(),
         ],
         ShellKind::Cmd => vec![
-            "REM For CMD, initialize pyenv in each session with:".to_string(),
+            "REM For CMD, initialize Enchi in each session with:".to_string(),
             "FOR /F \"delims=\" %i IN ('enchi init - cmd') DO %i".to_string(),
             String::new(),
-            "REM This adds shims to PATH and installs a doskey macro for `enchi shell`."
+            "REM This adds shims to PATH and installs a doskey macro for `pyenv shell`."
                 .to_string(),
         ],
         ShellKind::Fish => vec![
-            "# Load pyenv automatically by evaluating the generated init script:".to_string(),
+            "# Load Enchi automatically by evaluating the generated init script:".to_string(),
             "enchi init - fish | source".to_string(),
             String::new(),
             "# Restart your shell for the changes to take effect.".to_string(),
         ],
         _ => vec![
-            "# Load pyenv automatically by evaluating the generated init script:".to_string(),
+            "# Load Enchi automatically by evaluating the generated init script:".to_string(),
             format!("eval \"$(enchi init - {})\"", shell.canonical_name()),
             String::new(),
             "# Restart your shell for the changes to take effect.".to_string(),
@@ -135,10 +135,7 @@ pub(super) fn render_init_path(ctx: &AppContext, options: &InitCommandOptions) -
     };
 
     if !options.no_rehash {
-        lines.extend(shell_emit_rehash(
-            options.shell,
-            &ctx.cli_exe_path().display().to_string(),
-        ));
+        lines.extend(shell_emit_forget_paths(options.shell));
     }
     lines
 }
@@ -163,21 +160,22 @@ fn render_pwsh_path_lines(shims: &str, no_push_path: bool) -> Vec<String> {
         vec![
             format!("$__pyenv_shims = '{quoted}'"),
             "$Env:_PYENV_SHELL_INIT_SHIMS = $__pyenv_shims".to_string(),
-            "$__pyenv_path = if ($Env:PATH) { $Env:PATH -split ';' } else { @() }".to_string(),
+            "$__pyenv_path = if ($Env:PATH) { $Env:PATH -split [System.IO.Path]::PathSeparator } else { @() }".to_string(),
             "if (-not ($__pyenv_path | Where-Object { $_ -and ($_ -ieq $__pyenv_shims) })) {"
                 .to_string(),
-            "  $Env:PATH = (@($__pyenv_shims) + $__pyenv_path) -join ';'".to_string(),
+            "  $Env:PATH = (@($__pyenv_shims) + $__pyenv_path) -join [System.IO.Path]::PathSeparator".to_string(),
             "}".to_string(),
             "Remove-Variable __pyenv_shims, __pyenv_path -ErrorAction SilentlyContinue".to_string(),
         ]
     } else {
         vec![
             format!("$__pyenv_shims = '{quoted}'"),
-            "if ($Env:_PYENV_SHELL_INIT_SHIMS -ine $__pyenv_shims) {".to_string(),
-            "  $__pyenv_path = if ($Env:PATH) { $Env:PATH -split ';' | Where-Object { $_ -and ($_ -ine $__pyenv_shims) } } else { @() }".to_string(),
-            "  $Env:PATH = (@($__pyenv_shims) + $__pyenv_path) -join ';'".to_string(),
-            "  $Env:_PYENV_SHELL_INIT_SHIMS = $__pyenv_shims".to_string(),
+            "$__pyenv_path = if ($Env:PATH) { @($Env:PATH -split [System.IO.Path]::PathSeparator | Where-Object { $_ }) } else { @() }".to_string(),
+            "if (-not ($Env:VIRTUAL_ENV -and ($__pyenv_path -icontains $__pyenv_shims))) {".to_string(),
+            "  $__pyenv_path = @($__pyenv_path | Where-Object { $_ -ine $__pyenv_shims })".to_string(),
+            "  $Env:PATH = (@($__pyenv_shims) + $__pyenv_path) -join [System.IO.Path]::PathSeparator".to_string(),
             "}".to_string(),
+            "$Env:_PYENV_SHELL_INIT_SHIMS = $__pyenv_shims".to_string(),
             "Remove-Variable __pyenv_shims, __pyenv_path -ErrorAction SilentlyContinue".to_string(),
         ]
     }
@@ -212,21 +210,28 @@ fn render_sh_path_lines(shims: &str, no_push_path: bool) -> Vec<String> {
             format!("export _PYENV_SHELL_INIT_SHIMS=\"{shims}\""),
         ];
     }
-    // Move the shims to the front exactly once. Other startup files (for example the
-    // /etc/profile.d snippet from the .deb/.rpm) may already have added them without
-    // setting the guard variable, so strip any existing copies before prepending.
+    // Move the shims to the front, wherever earlier startup files left them. This cannot be
+    // skipped because an outer shell already did it: a login shell may have rebuilt PATH since
+    // (macOS `path_helper`, /etc/profile). An active venv is meant to stay ahead of the shims.
     vec![
-        format!("if [ \"${{_PYENV_SHELL_INIT_SHIMS-}}\" != \"{shims}\" ]; then"),
-        "  __pyenv_path=\":${PATH}:\"".to_string(),
-        format!("  while case \"$__pyenv_path\" in *\":{shims}:\"*) true ;; *) false ;; esac; do"),
-        format!("    __pyenv_path=\"${{__pyenv_path%%:{shims}:*}}:${{__pyenv_path#*:{shims}:}}\""),
-        "  done".to_string(),
-        "  __pyenv_path=\"${__pyenv_path#:}\"".to_string(),
-        "  __pyenv_path=\"${__pyenv_path%:}\"".to_string(),
-        format!("  export PATH=\"{shims}${{__pyenv_path:+:$__pyenv_path}}\""),
-        format!("  export _PYENV_SHELL_INIT_SHIMS=\"{shims}\""),
-        "  unset __pyenv_path".to_string(),
-        "fi".to_string(),
+        "case \"${VIRTUAL_ENV:+venv}:${PATH}:\" in".to_string(),
+        format!("  venv*\":{shims}:\"*) ;;"),
+        "  *)".to_string(),
+        "    __pyenv_path=\":${PATH}:\"".to_string(),
+        format!(
+            "    while case \"$__pyenv_path\" in *\":{shims}:\"*) true ;; *) false ;; esac; do"
+        ),
+        format!(
+            "      __pyenv_path=\"${{__pyenv_path%%:{shims}:*}}:${{__pyenv_path#*:{shims}:}}\""
+        ),
+        "    done".to_string(),
+        "    __pyenv_path=\"${__pyenv_path#:}\"".to_string(),
+        "    __pyenv_path=\"${__pyenv_path%:}\"".to_string(),
+        format!("    export PATH=\"{shims}${{__pyenv_path:+:$__pyenv_path}}\""),
+        "    unset __pyenv_path".to_string(),
+        "    ;;".to_string(),
+        "esac".to_string(),
+        format!("export _PYENV_SHELL_INIT_SHIMS=\"{shims}\""),
     ]
 }
 
@@ -240,13 +245,13 @@ fn render_fish_path_lines(shims: &str, no_push_path: bool) -> Vec<String> {
         ]
     } else {
         vec![
-            format!("if test \"$_PYENV_SHELL_INIT_SHIMS\" != '{shims}'"),
+            format!("if not set -q VIRTUAL_ENV; or not contains -- '{shims}' $PATH"),
             format!("  while set -l __pyenv_i (contains -i -- '{shims}' $PATH)"),
             "    set -e PATH[$__pyenv_i]".to_string(),
             "  end".to_string(),
             format!("  set -gx PATH '{shims}' $PATH"),
-            format!("  set -gx _PYENV_SHELL_INIT_SHIMS '{shims}'"),
             "end".to_string(),
+            format!("set -gx _PYENV_SHELL_INIT_SHIMS '{shims}'"),
         ]
     }
 }

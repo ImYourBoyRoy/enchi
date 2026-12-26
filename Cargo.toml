@@ -11,14 +11,14 @@ resolver = "3"
 [workspace.package]
 edition = "2024"
 license = "MIT"
-version = "0.9.0"
+version = "0.10.0"
 # Shared direct deps. Keep caret/minimum operators so `cargo update` can take
 # the newest compatible crates.io releases without pinning exact versions.
 [workspace.dependencies]
 anyhow = "^1.0.104"
 base64 = "^0.23.1"
 bzip2 = "^0.6.1"
-clap = { version = "^4.6.6", features = ["derive"] }
+clap = { version = "^4.6.6", features = ["derive", "wrap_help"] }
 # 0.13 is the unic-langid line fluent-templates 0.15 still requires.
 # 0.14.2 is a parallel icu_locid fork — do not bump until fluent-templates does.
 fluent-langneg = "^0.13.0"
@@ -39,9 +39,11 @@ tar = "^0.4.46"
 tauri = "^2.12.5"
 tauri-build = "^2.7.4"
 tempfile = "^3.27.0"
+terminal_size = "^0.4.4"
 thiserror = "^2.0.20"
 tokio = "^1.53.1"
 toml = "^1.1.4"
 unic-langid = { version = "^0.9.6", features = ["macros"] }
+webpki-root-certs = "^1.0.12"
 winreg = "^0.56.0"
 zip = { version = "^9.0.0", default-features = false }

@@ -1,6 +1,7 @@
 // ./crates/enchi-core/src/shim/exec.rs
 //! Shim-backed executable dispatch for selected runtimes and managed envs.
 
+use std::io::IsTerminal;
 use std::path::PathBuf;
 use std::process::Command;
 
@@ -12,13 +13,112 @@ use crate::runtime::{managed_search_roots_for_version, prefix_bin_dirs};
 use crate::version::resolve_selected_versions;
 
 use super::paths::adjusted_path;
+use super::rehash::rehash_after_change;
 use super::types::ExecTarget;
 
+/// Run `command` from the selected Python and wait for it.
 pub fn cmd_exec(ctx: &AppContext, command: &str, args: &[String]) -> CommandReport {
-    let target = match resolve_exec_target(ctx, command) {
-        Ok(target) => target,
-        Err(report) => return report,
+    match prepare(ctx, command, args) {
+        Ok(child) => run_and_wait(ctx, child, command, args),
+        Err(report) => report,
+    }
+}
+
+/// Like [`cmd_exec`], for the CLI and the shims: on Unix this process becomes the command, so
+/// Ctrl-C, job control and exit signals behave as if the command had been started directly.
+/// Commands that may add or remove programs are waited for, to refresh the shims afterwards.
+pub fn exec_command(ctx: &AppContext, command: &str, args: &[String]) -> CommandReport {
+    #[cfg(unix)]
+    if !may_change_commands(command, args) {
+        use std::os::unix::process::CommandExt;
+
+        return match prepare(ctx, command, args) {
+            Ok(mut child) => {
+                let error = child.exec();
+                start_failure(&child, &error)
+            }
+            Err(report) => report,
+        };
+    }
+    cmd_exec(ctx, command, args)
+}
+
+fn run_and_wait(
+    ctx: &AppContext,
+    mut child: Command,
+    command: &str,
+    args: &[String],
+) -> CommandReport {
+    let status = match child.status() {
+        Ok(status) => status,
+        Err(error) => return start_failure(&child, &error),
     };
+    let mut stderr = Vec::new();
+    if may_change_commands(command, args)
+        && let Some(change) = rehash_after_change(ctx)
+        && std::io::stderr().is_terminal()
+    {
+        stderr.push(change);
+    }
+    CommandReport {
+        stdout: Vec::new(),
+        stderr,
+        exit_code: exit_code(status),
+    }
+}
+
+fn start_failure(child: &Command, error: &std::io::Error) -> CommandReport {
+    CommandReport::failure(
+        vec![format!(
+            "enchi: failed to execute {}: {error}",
+            child.get_program().to_string_lossy()
+        )],
+        1,
+    )
+}
+
+fn exit_code(status: std::process::ExitStatus) -> i32 {
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::ExitStatusExt;
+        if let Some(signal) = status.signal() {
+            return 128 + signal;
+        }
+    }
+    status.code().unwrap_or(1)
+}
+
+/// Whether a command installs or removes programs next to Python: pip and friends, or
+/// `python -m pip`.
+fn may_change_commands(command: &str, args: &[String]) -> bool {
+    const INSTALLERS: &[&str] = &[
+        "conda",
+        "easy_install",
+        "ensurepip",
+        "flit",
+        "hatch",
+        "mamba",
+        "pdm",
+        "poetry",
+        "uv",
+    ];
+    let installs = |name: &str| {
+        let name = name.to_ascii_lowercase();
+        INSTALLERS.contains(&name.as_str()) || name.starts_with("pip")
+    };
+    if installs(command) {
+        return true;
+    }
+    command.to_ascii_lowercase().starts_with("python")
+        && args
+            .iter()
+            .position(|arg| arg == "-m")
+            .and_then(|index| args.get(index + 1))
+            .is_some_and(|module| installs(module))
+}
+
+fn prepare(ctx: &AppContext, command: &str, args: &[String]) -> Result<Command, CommandReport> {
+    let target = resolve_exec_target(ctx, command)?;
 
     let origin = crate::version::version_origin(ctx).to_string();
     let selected = resolve_selected_versions(ctx, false);
@@ -44,7 +144,7 @@ pub fn cmd_exec(ctx: &AppContext, command: &str, args: &[String]) -> CommandRepo
         ],
     ) {
         Ok(results) => results,
-        Err(error) => return CommandReport::failure(vec![error.to_string()], 1),
+        Err(error) => return Err(CommandReport::failure(vec![error.to_string()], 1)),
     };
     let hook_actions = parse_hook_actions(
         &hook_results
@@ -70,20 +170,7 @@ pub fn cmd_exec(ctx: &AppContext, command: &str, args: &[String]) -> CommandRepo
         child.env(key, value);
     }
 
-    match child.status() {
-        Ok(status) => CommandReport {
-            stdout: Vec::new(),
-            stderr: Vec::new(),
-            exit_code: status.code().unwrap_or(1),
-        },
-        Err(error) => CommandReport::failure(
-            vec![format!(
-                "enchi: failed to execute {}: {error}",
-                executable.display()
-            )],
-            1,
-        ),
-    }
+    Ok(child)
 }
 
 fn resolve_exec_target(ctx: &AppContext, command: &str) -> Result<ExecTarget, CommandReport> {
@@ -134,10 +221,19 @@ fn resolve_exec_target(ctx: &AppContext, command: &str) -> Result<ExecTarget, Co
             {
                 format!("enchi: managed venv `{version}` no longer exists (set by {origin})")
             } else {
-                format!("enchi: version `{version}` is not installed (set by {origin})")
+                format!(
+                    "enchi: version `{version}` is not installed (set by {origin}); run `enchi install {version}`"
+                )
             }
         })
         .collect::<Vec<_>>();
     stderr.push(format!("enchi: {command}: command not found"));
+    let elsewhere = crate::executable::cmd_whence(ctx, command, false).stdout;
+    if let Some(newest) = elsewhere.last() {
+        stderr.push(format!(
+            "The `{command}` command exists in: {}. Switch with `enchi use {newest}`.",
+            elsewhere.join(", ")
+        ));
+    }
     Err(CommandReport::failure(stderr, 127))
 }

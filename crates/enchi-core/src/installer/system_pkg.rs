@@ -90,7 +90,7 @@ pub(crate) fn remove_system_package(
                 .to_string(),
         );
     }
-    let exe = std::env::current_exe()
+    let exe = crate::current_exe()
         .map_err(|error| format!("enchi: cannot locate this executable: {error}"))?;
     if package_source_for(&exe).as_deref() != Some("pkg") {
         return Err(

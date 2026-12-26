@@ -126,12 +126,20 @@ pub(crate) fn shell_emit_set(shell: ShellKind, version_value: &str) -> Vec<Strin
 }
 
 pub(crate) fn shell_emit_rehash(shell: ShellKind, exe_path: &str) -> Vec<String> {
-    match shell {
+    let mut lines = match shell {
         ShellKind::Pwsh => vec![format!("& '{}' rehash", ps_single_quote(exe_path))],
-        ShellKind::Cmd => vec![format!("\"{}\" rehash", exe_path)],
-        _ => vec![
-            format!("\"{}\" rehash", exe_path),
-            "hash -r 2>/dev/null || true".to_string(),
-        ],
+        _ => vec![format!("\"{exe_path}\" rehash")],
+    };
+    lines.extend(shell_emit_forget_paths(shell));
+    lines
+}
+
+/// Make the shell look commands up again. Only the Bourne family remembers where they were.
+pub(crate) fn shell_emit_forget_paths(shell: ShellKind) -> Vec<String> {
+    match shell {
+        ShellKind::Pwsh | ShellKind::Cmd | ShellKind::Fish => Vec::new(),
+        ShellKind::Bash | ShellKind::Zsh | ShellKind::Sh => {
+            vec!["hash -r 2>/dev/null || true".to_string()]
+        }
     }
 }

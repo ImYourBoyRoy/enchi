@@ -13,13 +13,16 @@ use crate::preflight::{
 };
 
 use super::archive::run_python;
-use super::report::{format_command_output_suffix, io_error};
+use super::build_log::{BuildLog, ssl_module_problem};
+use super::report::io_error;
+use super::source_patches::patch_ssl_for_openssl4;
 use super::types::InstallPlan;
 
 pub(super) fn build_cpython_source_install(
     plan: &InstallPlan,
     source_dir: &Path,
     build_dir: &Path,
+    log_dir: &Path,
     on_progress: Option<&mut dyn FnMut(&str)>,
 ) -> Result<(), EnchiError> {
     let configure_script = source_dir.join("configure");
@@ -43,6 +46,14 @@ pub(super) fn build_cpython_source_install(
     };
 
     let mut on_progress = on_progress;
+    if patch_ssl_for_openssl4(source_dir).map_err(io_error)? {
+        emit(
+            &mut on_progress,
+            "patch",
+            "prepared the ssl module so that it also builds with OpenSSL 4".to_string(),
+        );
+    }
+    let log = BuildLog::create(log_dir, &plan.resolved_version);
     let prefix_arg = format!("--prefix={}", plan.install_dir.display());
     let mut configure = Command::new("sh");
     configure
@@ -63,10 +74,12 @@ pub(super) fn build_cpython_source_install(
             plan.resolved_version
         ),
     );
-    run_checked_process(
+    log.run(
         configure,
-        format!("configure source build for `{}`", plan.resolved_version),
+        &format!("configure source build for `{}`", plan.resolved_version),
     )?;
+
+    compile_ssl_first(plan, build_dir, &log, &mut on_progress)?;
 
     let jobs = std::thread::available_parallelism()
         .map(|value| value.get())
@@ -85,7 +98,16 @@ pub(super) fn build_cpython_source_install(
             plan.resolved_version
         ),
     );
-    run_checked_process(make, format!("build `{}`", plan.resolved_version))?;
+    let built = log.run(make, &format!("build `{}`", plan.resolved_version))?;
+    // Stop here: pip cannot download anything without `ssl`.
+    if let Some(reason) = ssl_module_problem(&built.stdout, &built.stderr) {
+        return Err(EnchiError::Io(format!(
+            "enchi: Python {} built without a working `ssl` module, so it was not installed\n  \
+             {reason}{}\n{SSL_ADVICE}",
+            plan.resolved_version,
+            log.pointer()
+        )));
+    }
 
     let mut install = Command::new("make");
     install.headless().current_dir(build_dir).arg("install");
@@ -100,30 +122,57 @@ pub(super) fn build_cpython_source_install(
             plan.install_dir.display()
         ),
     );
-    run_checked_process(
+    log.run(
         install,
-        format!(
+        &format!(
             "install `{}` into {}",
             plan.resolved_version,
             plan.install_dir.display()
         ),
-    )
+    )?;
+    Ok(())
 }
 
-fn run_checked_process(mut command: Command, description: String) -> Result<(), EnchiError> {
-    let output = command
-        .output()
-        .map_err(|error| EnchiError::Io(format!("enchi: failed to {description}: {error}")))?;
+const SSL_ADVICE: &str = "Install a newer patch release of Python, or point PKG_CONFIG_PATH at the \
+pkgconfig folder of an OpenSSL that this release supports, then install again.";
 
-    if output.status.success() {
+/// An OpenSSL that is too new for a release shows up when `_ssl` is compiled. Do that first,
+/// which takes seconds, rather than after the whole interpreter is built.
+fn compile_ssl_first(
+    plan: &InstallPlan,
+    build_dir: &Path,
+    log: &BuildLog,
+    on_progress: &mut Option<&mut dyn FnMut(&str)>,
+) -> Result<(), EnchiError> {
+    // Before 3.11, `setup.py` builds these modules and the Makefile has no rule for them.
+    let makefile = fs::read_to_string(build_dir.join("Makefile")).map_err(io_error)?;
+    let objects: Vec<&str> = ["Modules/_ssl.o", "Modules/_hashopenssl.o"]
+        .into_iter()
+        .filter(|object| {
+            let rule = format!("{object}:");
+            makefile.lines().any(|line| line.starts_with(&rule))
+        })
+        .collect();
+    if objects.is_empty() {
         return Ok(());
     }
 
-    Err(EnchiError::Io(format!(
-        "enchi: failed to {description} with exit code {}{}",
-        output.status.code().unwrap_or(1),
-        format_command_output_suffix(&output.stdout, &output.stderr)
-    )))
+    if let Some(callback) = on_progress.as_mut() {
+        callback("compile: checking that the ssl module compiles against this OpenSSL");
+    }
+    let mut make = Command::new("make");
+    make.headless().current_dir(build_dir).args(&objects);
+    apply_source_build_env(&mut make);
+    apply_make_shell(&mut make);
+    log.run(
+        make,
+        &format!(
+            "compile the `ssl` module of Python {} against this system's OpenSSL",
+            plan.resolved_version
+        ),
+    )
+    .map_err(|error| EnchiError::Io(format!("{error}\n{SSL_ADVICE}")))?;
+    Ok(())
 }
 
 /// CPython's Makefile runs its recipes with `/bin/sh`, which older Android versions do not have.

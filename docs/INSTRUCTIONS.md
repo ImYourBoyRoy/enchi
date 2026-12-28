@@ -772,6 +772,12 @@ Install it now? [Y/n]
 
 `enchi doctor --fix` does the same at any time. Supported: apt, dnf, yum, pacman, zypper, apk, Homebrew with the Xcode Command Line Tools, and Termux's pkg. `sudo` asks for your password itself; without a terminal (the dashboard) your desktop shows its own password dialog. If something required is still missing, the install stops before downloading anything. Set `ENCHI_SKIP_BUILD_CHECK=1` to build anyway, for example with libraries in an unusual place.
 
+### A build that fails
+
+The error shows the lines that name the problem. The whole output of the last build of each version is in `<root>/logs/build-<version>.log`.
+
+CPython 3.14.11 and older do not know OpenSSL 4. Their `ssl` module compiles and then fails to import with `undefined symbol: TLSv1_method`; releases before 3.14.1 and 3.13.10 do not compile it at all. When Enchi builds one of these it first makes CPython's own later changes to the source, which change nothing with an older OpenSSL. If `ssl` still cannot be built, the install stops and says why, because `pip` could not download anything without it.
+
 ### Useful help surfaces
 
 ```powershell

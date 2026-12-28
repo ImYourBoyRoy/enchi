@@ -169,34 +169,3 @@ pub(super) fn unique_suffix() -> String {
 pub(super) fn io_error(error: std::io::Error) -> EnchiError {
     EnchiError::Io(format!("enchi: {error}"))
 }
-
-pub(super) fn format_command_output_suffix(stdout: &[u8], stderr: &[u8]) -> String {
-    let mut details = Vec::new();
-
-    let stdout_text = String::from_utf8_lossy(stdout).trim().to_string();
-    if !stdout_text.is_empty() {
-        details.push(format!(
-            "; stdout: {}",
-            summarize_command_text(&stdout_text)
-        ));
-    }
-
-    let stderr_text = String::from_utf8_lossy(stderr).trim().to_string();
-    if !stderr_text.is_empty() {
-        details.push(format!(
-            "; stderr: {}",
-            summarize_command_text(&stderr_text)
-        ));
-    }
-
-    details.concat()
-}
-
-pub(super) fn summarize_command_text(text: &str) -> String {
-    let compact = text.lines().map(str::trim).collect::<Vec<_>>().join(" ");
-    if compact.len() <= 220 {
-        compact
-    } else {
-        format!("{}...", &compact[..220])
-    }
-}

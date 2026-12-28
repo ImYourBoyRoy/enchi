@@ -59,7 +59,13 @@ pub(super) fn install_runtime_via_cpython_source(
                 progress.push("build", step);
             }
         };
-        build_cpython_source_install(plan, &source_dir, &build_dir, Some(&mut build_progress))?;
+        build_cpython_source_install(
+            plan,
+            &source_dir,
+            &build_dir,
+            &ctx.root.join("logs"),
+            Some(&mut build_progress),
+        )?;
         progress.push(
             "install",
             format!(

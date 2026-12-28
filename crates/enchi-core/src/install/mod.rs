@@ -2,6 +2,7 @@
 //! Install planning, provider discovery, download/extraction, and runtime provisioning.
 
 mod archive;
+mod build_log;
 pub(crate) mod checksum;
 mod fetch;
 mod plans;
@@ -10,6 +11,7 @@ mod providers;
 mod report;
 mod runtime;
 mod runtime_support;
+mod source_patches;
 mod types;
 
 pub use plans::{cmd_available, cmd_install, resolve_install_plan};

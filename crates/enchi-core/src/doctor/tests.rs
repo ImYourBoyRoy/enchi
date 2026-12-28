@@ -313,7 +313,8 @@ mod cases {
         #[test]
         fn a_pyenv_native_root_is_warned_about() {
             let (temp, ctx) = test_context();
-            fs::write(ctx.root.join("bin").join("enchi"), "cli").expect("marker");
+            let cli = crate::brand::exe_name(crate::brand::CLI);
+            fs::write(ctx.root.join("bin").join(cli), "cli").expect("marker");
             let new_root = temp.path().join(".enchi");
             let checks = migrate_checks(&ctx, Some(&new_root), &machine(&temp));
             assert_eq!(checks.len(), 1, "{checks:?}");

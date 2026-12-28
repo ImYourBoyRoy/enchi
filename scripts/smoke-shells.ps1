@@ -2,13 +2,12 @@
 <#
 Purpose: Smoke-test Windows shell integration for Enchi across PowerShell 7, Windows PowerShell 5.1, and CMD using a temporary portable root.
 How to run: pwsh -NoLogo -NoProfile -File .\scripts\smoke-shells.ps1 [-EnchiExe <path>]
-Inputs: Optional path to a built enchi.exe binary (-PyenvExe is accepted as an alias). Defaults to ../target/debug/enchi.exe.
-Outputs/side effects: Launches each target shell in a temporary workspace, evaluates generated init code, and verifies that the shell wrapper (`enchi`, or the `pyenv` compatibility alias, whichever the init code defines) resolves `shell 3.13.12` correctly.
+Inputs: Optional path to a built enchi.exe binary. Defaults to ../target/debug/enchi.exe.
+Outputs/side effects: Launches each target shell in a temporary workspace, evaluates generated init code, and verifies that the shell wrapper resolves `shell 3.13.12` correctly.
 Notes: Designed for CI smoke coverage of shell wrappers and dotted-version forwarding behavior on Windows.
 #>
 
 param(
-    [Alias('PyenvExe')]
     [string]$EnchiExe = (Join-Path $PSScriptRoot '..\target\debug\enchi.exe')
 )
 
@@ -61,8 +60,8 @@ Set-Location '$($pwshLayout.WorkDir.Replace("'", "''"))'
 `$__init = (& '$($resolvedEnchiExe.Replace("'", "''"))' init --no-rehash - pwsh) -join [Environment]::NewLine
 if (-not `$__init) { throw 'Expected non-empty init output' }
 Invoke-Expression `$__init
-# The init code defines the `enchi` wrapper function (and possibly the `pyenv` alias); test whichever exists.
-`$__wrapper = if (Get-Command enchi -CommandType Function -ErrorAction SilentlyContinue) { 'enchi' } else { 'pyenv' }
+`$__wrapper = 'enchi'
+if (-not (Get-Command `$__wrapper -CommandType Function -ErrorAction SilentlyContinue)) { throw 'Expected init to define the enchi function' }
 # Regression: init must still return capturable stdout after the wrapper function shadows the exe.
 `$__init2 = (& `$__wrapper init --no-rehash - pwsh) -join [Environment]::NewLine
 if (-not `$__init2) { throw "`$__wrapper init returned empty after function load (stdout not pipelined)" }
@@ -80,7 +79,8 @@ Set-Location '$($ps5Layout.WorkDir.Replace("'", "''"))'
 `$__init = (& '$($resolvedEnchiExe.Replace("'", "''"))' init --no-rehash - pwsh) -join [Environment]::NewLine
 if (-not `$__init) { throw 'Expected non-empty init output' }
 Invoke-Expression `$__init
-`$__wrapper = if (Get-Command enchi -CommandType Function -ErrorAction SilentlyContinue) { 'enchi' } else { 'pyenv' }
+`$__wrapper = 'enchi'
+if (-not (Get-Command `$__wrapper -CommandType Function -ErrorAction SilentlyContinue)) { throw 'Expected init to define the enchi function' }
 `$__init2 = (& `$__wrapper init --no-rehash - pwsh) -join [Environment]::NewLine
 if (-not `$__init2) { throw "`$__wrapper init returned empty after function load (stdout not pipelined)" }
 if (`$__init2 -notmatch ('function ' + `$__wrapper)) { throw "Captured init output missing the `$__wrapper function" }
@@ -99,7 +99,7 @@ $cmdScript = @"
 setlocal
 set "ENCHI_ROOT=$($cmdLayout.EnchiRoot)"
 cd /d "$($cmdLayout.WorkDir)"
-findstr /c:"doskey enchi=" "$($cmdLayout.Root)\init.cmd" >nul || findstr /c:"doskey pyenv=" "$($cmdLayout.Root)\init.cmd" >nul || exit /b 1
+findstr /c:"doskey enchi-shell=" "$($cmdLayout.Root)\init.cmd" >nul || exit /b 1
 set "ENCHI_SHELL=cmd"
 for /f "delims=" %%i in ('"$resolvedEnchiExe" sh-cmd shell 3.13.12') do %%i
 if errorlevel 1 exit /b 1

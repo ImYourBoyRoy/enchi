@@ -7,7 +7,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use serde::Serialize;
 
 use crate::command::CommandReport;
-use crate::error::PyenvError;
+use crate::error::EnchiError;
 
 use super::types::{InstallOutcome, InstallPlan};
 
@@ -99,7 +99,7 @@ fn render_outcome_lines_with_progress(
     lines
 }
 
-pub(super) fn render_install_error_lines(error: &PyenvError, requested: &str) -> Vec<String> {
+pub(super) fn render_install_error_lines(error: &EnchiError, requested: &str) -> Vec<String> {
     if matches!(
         requested.trim().to_ascii_lowercase().as_str(),
         "-help" | "--help" | "/?"
@@ -111,14 +111,14 @@ pub(super) fn render_install_error_lines(error: &PyenvError, requested: &str) ->
     }
 
     match error {
-        PyenvError::UnsupportedInstallTarget(_) => vec![
+        EnchiError::UnsupportedInstallTarget(_) => vec![
             "enchi: no native install provider is configured for this platform/version."
                 .to_string(),
             format!("hint: run `enchi install --list {requested}`"),
             "hint: run `enchi doctor` to inspect platform prerequisites and shell/path health"
                 .to_string(),
         ],
-        PyenvError::UnknownVersion(_) => vec![
+        EnchiError::UnknownVersion(_) => vec![
             error.to_string(),
             format!("hint: run `enchi install --list {requested}`"),
         ],
@@ -166,8 +166,8 @@ pub(super) fn unique_suffix() -> String {
     )
 }
 
-pub(super) fn io_error(error: std::io::Error) -> PyenvError {
-    PyenvError::Io(format!("enchi: {error}"))
+pub(super) fn io_error(error: std::io::Error) -> EnchiError {
+    EnchiError::Io(format!("enchi: {error}"))
 }
 
 pub(super) fn format_command_output_suffix(stdout: &[u8], stderr: &[u8]) -> String {

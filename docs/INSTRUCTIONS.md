@@ -2,7 +2,7 @@
 
 ## Purpose
 
-This document is the full, detailed usage guide for Enchi (the new name of pyenv-native).
+This document is the full, detailed usage guide for Enchi.
 
 If `../README.md` is the fast public overview, this file is the clear step-by-step handbook for:
 
@@ -18,11 +18,10 @@ If `../README.md` is the fast public overview, this file is the clear step-by-st
 ### Naming and install root in one minute
 
 - The command is **`enchi`**; the MCP server is **`enchi-mcp`**; the desktop app is **`enchi-gui`** (`enchi gui`).
-- A **fresh** install puts everything under `~/.enchi` (Windows `%USERPROFILE%\.enchi`). An **existing pyenv-native install keeps its root** (usually `~/.pyenv`); `enchi self-install` detects it and upgrades it in place. Nothing is moved automatically.
-- `ENCHI_ROOT` selects the install root. The classic `PYENV_ROOT` is still honoured as a fallback, and `PYENV_VERSION`, `PYENV_SHELL`, `PYENV_DIR`, and the other `PYENV_*` variables keep their names.
-- Installs made by pyenv-native keep a `pyenv` alias (and `pyenv-mcp`) next to the new binaries, so scripts and MCP configs keep working.
+- Everything lives under `~/.enchi` (Windows `%USERPROFILE%\.enchi`). A **pyenv-native install** in `~/.pyenv` is updated where it is until you run `enchi migrate`. Enchi never installs into a pyenv folder.
+- `ENCHI_ROOT` selects the install root. Enchi reads no `PYENV_*` variables.
 
-Coming from pyenv-native? See [MIGRATING.md](./MIGRATING.md).
+Coming from pyenv-native or pyenv? See [MIGRATING.md](./MIGRATING.md).
 
 ---
 
@@ -107,7 +106,7 @@ Google's built-in Android Terminal app is different from Termux: it runs a Debia
 
 This is the simplest path when you just want Enchi installed quickly from GitHub.
 
-The `$HOME/.enchi/bin` paths above are for a fresh install. If you are upgrading an existing pyenv-native install, its root stays `~/.pyenv`, so substitute `$HOME/.pyenv/bin` (the installer prints the root it used).
+The `$HOME/.enchi/bin` paths above are for a fresh install. A pyenv-native install stays in `~/.pyenv` until migrated, so substitute `$HOME/.pyenv/bin` (the installer prints the folder it used).
 
 These entrypoints are interactive by default. They print a preflight summary, show the install root and integration changes, then ask for confirmation before they proceed. For automation, add `-Yes` on Windows or `--yes` on Linux/macOS.
 
@@ -145,7 +144,7 @@ python -m pip install enchi
 enchi-bootstrap install --github-repo imyourboyroy/enchi
 ```
 
-The distribution is `enchi`; its console script is `enchi-bootstrap` (not `enchi`, so it never shadows the real binary). The old `pyenv-native` PyPI package is now a thin wrapper that depends on `enchi` and forwards to `enchi-bootstrap`. (`imyourboyroy/enchi` is the GitHub repository that publishes releases; it keeps that name until the repository itself is renamed.)
+The distribution is `enchi`; its console script is `enchi-bootstrap` (not `enchi`, so it never shadows the real binary).
 
 ### Option 4: install from a local bundle
 
@@ -177,7 +176,7 @@ A per-user NSIS setup (no administrator rights). It unpacks the release bundle t
 
 `enchi-macos-arm64.pkg` (Apple silicon) and `enchi-macos-x64.pkg` (Intel) are flat installer packages; the matching `.dmg` is a disk image that carries the same `.pkg` plus a read-me. They require macOS 11 or newer and install system-wide, like the Linux packages:
 
-- `enchi` and `enchi-mcp` in `/usr/local/bin` (already on every user's `PATH`, with `pyenv` and `pyenv-mcp` as compatibility links) and the desktop app as `/Applications/Enchi.app`.
+- `enchi` and `enchi-mcp` in `/usr/local/bin` (already on every user's `PATH`) and the desktop app as `/Applications/Enchi.app`.
 - Python versions, virtual environments, and shims stay per user in `~/.enchi`. Add `eval "$(enchi init - zsh)"` to `~/.zshrc` to put the shims on `PATH`; the installer's last page says so.
 - **Upgrade** by installing a newer `.pkg` over the old one. `enchi self-update` declines on a package install (the file `/usr/local/share/enchi/install-source` says `pkg`) and prints that instruction.
 - **Uninstall** with `sudo enchi self-uninstall --system`, which removes exactly what the installer receipt lists and forgets the receipt (`pkgutil --forget`). Run `enchi self-uninstall` first (no sudo) if you also want `~/.enchi` and the shell integration gone.
@@ -190,7 +189,7 @@ sudo installer -pkg enchi-macos-arm64.pkg -target /
 
 ### Debian, RPM, and Termux packages
 
-System packages install `enchi` and `enchi-mcp` (plus `enchi-gui`, its launcher and icons where the bundle has them, and `pyenv` / `pyenv-mcp` compatibility symlinks) under the system prefix: `/usr` on Debian and Fedora, `$PREFIX` on Termux. A file in `/etc/profile.d` (Termux: `$PREFIX/etc/profile.d`) puts `~/.enchi/shims` on `PATH` for login shells; for `enchi shell` and completions add `eval "$(enchi init - bash)"` to your shell profile as usual.
+System packages install `enchi` and `enchi-mcp` (plus `enchi-gui`, its launcher and icons where the bundle has them) under the system prefix: `/usr` on Debian and Fedora, `$PREFIX` on Termux. A file in `/etc/profile.d` (Termux: `$PREFIX/etc/profile.d`) puts `~/.enchi/shims` on `PATH` for login shells; for `enchi shell` and completions add `eval "$(enchi init - bash)"` to your shell profile as usual.
 
 ```bash
 sudo apt install ./enchi_<version>_amd64.deb
@@ -198,9 +197,9 @@ sudo dnf install ./enchi-<version>-1.x86_64.rpm
 pkg install ./enchi_<version>_aarch64.deb      # Termux
 ```
 
-- **Python versions, shims, and venvs stay per user** in `~/.enchi` (or `ENCHI_ROOT`); an existing `~/.pyenv` from pyenv-native keeps being used. The package only provides the program.
+- **Python versions, shims, and venvs stay per user** in `~/.enchi` (or `ENCHI_ROOT`); a pyenv-native `~/.pyenv` keeps being used until you migrate it. The package only provides the program.
 - **The package manager owns updates.** Packages ship `share/enchi/install-source`; `enchi self-update` reads it, declines, and prints the right command (`sudo apt install --only-upgrade enchi`, `sudo dnf upgrade enchi`, `pkg upgrade enchi`). The GUI update check reports the same.
-- The package is named `enchi` and replaces `pyenv-native`: the `.deb` declares `Replaces`/`Provides`/`Conflicts: pyenv-native` and the `.rpm` `Obsoletes`/`Provides: pyenv-native`, so `apt`/`dnf` upgrades swap the old package for the new one. It also declares `Conflicts: pyenv` (the unrelated classic `pyenv` package, which would fight over `/usr/bin/pyenv`). The `.deb` carries a `libc6` floor read from the binary itself, so installing on a too-old distribution fails cleanly instead of crashing at run time.
+- The package is named `enchi` and replaces `pyenv-native`: the `.deb` declares `Replaces`/`Provides`/`Conflicts: pyenv-native` and the `.rpm` `Obsoletes`/`Provides: pyenv-native`, so `apt`/`dnf` upgrades swap the old package for the new one. The `.deb` carries a `libc6` floor read from the binary itself, so installing on a too-old distribution fails cleanly instead of crashing at run time.
 - **Supported distributions.** The Linux x64 bundle is built on Ubuntu 22.04 (glibc 2.35) and the release fails if the executables ever need more (`--max-glibc 35`). The `.deb` declares `libc6 (>= 2.N)` and the `.rpm` a matching `libc.so.6(GLIBC_2.N)` requirement from the binaries' real symbol versions, so unsupported systems refuse the install. CI installs and runs the packages on Ubuntu 22.04/24.04, Debian 12/13, Rocky 9, Fedora, Amazon Linux 2023, and openSUSE Leap 15.6. The ARM64 packages are static (musl) and have no glibc requirement.
 - The packages are reproducible for a given commit (`SOURCE_DATE_EPOCH` or the commit time is used for file timestamps).
 
@@ -325,11 +324,11 @@ enchi self-install --yes            # re-apply PATH/profile integration and refr
 enchi self-install --help           # every option
 ```
 
-`enchi self-update` downloads and verifies the target release bundle, then runs the bundle's `enchi self-install` to swap the binaries in place. For mirrors or offline testing, set `ENCHI_RELEASE_BASE_URL` (the earlier `PYENV_NATIVE_RELEASE_BASE_URL` is still read) to a directory that holds the bundle and its `.sha256` (`https://`, or `http://` on loopback).
+`enchi self-update` downloads and verifies the target release bundle, then runs the bundle's `enchi self-install` to swap the binaries in place. For mirrors or offline testing, set `ENCHI_RELEASE_BASE_URL` to a directory that holds the bundle and its `.sha256` (`https://`, or `http://` on loopback).
 
 ### Default behavior highlights
 
-- installs under `ENCHI_ROOT` (or `PYENV_ROOT`), an existing install's root, or the platform default managed root (`~/.enchi`),
+- installs under `ENCHI_ROOT`, a pyenv-native install's folder, or the default (`~/.enchi`),
 - defaults to a user-writable install root so admin rights are typically unnecessary,
 - surfaces an explicit elevation warning when the selected root is not writable,
 - avoids Windows registry registration by default,
@@ -383,8 +382,8 @@ After installation, initialize your shell so shim resolution and shell-scoped ve
 ### PowerShell shell init
 
 ```powershell
-$__pyenv_init = (enchi init - pwsh) -join "`n"
-if ($__pyenv_init) { Invoke-Expression $__pyenv_init }
+$__enchi_init = (enchi init - pwsh) -join "`n"
+if ($__enchi_init) { Invoke-Expression $__enchi_init }
 ```
 
 ### CMD shell init
@@ -544,7 +543,7 @@ enchi install pypy3.11
 
 Runtime archives from native providers are checksum-verified against **publisher metadata fetched at install time** (NuGet SHA-512 from `api.nuget.org` registration first, python.org release-file SHA-256, pypy.org checksums page). Download-URL `.sha512` sidecars are used for NuGet only when the nupkg host is `nuget.org` and the catalog cannot be reached. Hashes are not hardcoded per version. A failed verify deletes the cached download and aborts.
 
-Linux/macOS **python-build** fallbacks prefetch the official CPython source tarball into `PYTHON_BUILD_CACHE_PATH`, verify the publisher SHA-256, then invoke `python-build`. CPython installs fail closed if prefetch or verify fails. Non-CPython python-build definitions still warn when no tarball is present.
+On Linux, macOS and Termux, CPython is compiled from the official source tarball, which must match the publisher SHA-256. Enchi installs CPython and PyPy only.
 
 ### Preview an install plan before downloading or building
 
@@ -578,7 +577,7 @@ Managed envs live under `ENCHI_ROOT/venvs/<runtime>/<name>`.
 That gives you predictable names, avoids hidden project-specific duplication, and lets
 `.python-version` point directly at a managed env spec such as `3.14.7/envs/api`.
 
-Compatibility aliases from upstream pyenv workflows are also supported:
+The command names pyenv-virtualenv users know are also available:
 
 ```powershell
 enchi virtualenv 3.13 api
@@ -678,8 +677,8 @@ enchi config set storage.versions_dir D:\PythonRuntimes
 | --- | --- | --- |
 | `storage.versions_dir` | `<ENCHI_ROOT>/versions` | Managed runtimes directory |
 | `storage.cache_dir` | `<ENCHI_ROOT>/cache` | Download and metadata cache |
-| `windows.registry_mode` | `disabled` | On Windows, `pep514` writes HKCU PEP-514 keys under `Software\Python\PyenvNative` so IDEs can discover managed interpreters. Official `PythonCore` keys are not modified. No-op on Linux/macOS. |
-| `plugins.search_path` | `true` | When true, plugin discovery also walks PATH (pyenv-compatible). Set `false` to limit to `ENCHI_ROOT/plugins` and `PYENV_PLUGIN_PATH`. |
+| `windows.registry_mode` | `disabled` | On Windows, `pep514` writes HKCU PEP-514 keys under `Software\Python\Enchi` so IDEs can discover managed interpreters. Official `PythonCore` keys are not modified. No-op on Linux/macOS. |
+| `plugins.search_path` | `true` | When true, plugin discovery also walks PATH (`enchi-<name>` commands). Set `false` to limit to `ENCHI_ROOT/plugins` and `ENCHI_PLUGIN_PATH`. |
 | `install.arch` | `auto` | Requested install architecture |
 | `install.source_base_url` | provider default | Override provider source URL |
 | `install.python_build_path` | unset | Optional non-Windows fallback path |
@@ -792,11 +791,10 @@ Repository automation is one cross-platform Rust tool, `cargo xtask` (see `xtask
 ```sh
 cargo xtask check                  # format, clippy, tests, version sync, policy checks, Python, a11y, audit
 cargo xtask check --quick          # skip the slower GUI a11y and cargo-audit steps
-cargo xtask version-check          # Cargo / PyPI (enchi and the legacy wrapper) / bootstrap / Tauri versions agree
+cargo xtask version-check          # Cargo / PyPI / bootstrap / Tauri versions agree
 cargo xtask set-version 0.7.0      # bump every manifest, then run `cargo build` to refresh Cargo.lock
 cargo xtask bundle                 # build release binaries and write dist/enchi-<os>-<arch>.{tar.gz,zip} + .sha256,
-                                   # plus the legacy dist/pyenv-native-<os>-<arch>.{tar.gz,zip} + .sha256
-cargo xtask bundle --help          # --target, --platform, --arch, --cargo cross, --no-gui, --skip-build, --no-legacy-compat
+cargo xtask bundle --help          # --target, --platform, --arch, --cargo cross, --no-gui, --skip-build
 cargo xtask doctor                 # is Rust (and optionally the Android toolchain) set up? --require-android makes Android mandatory
 cargo xtask gui                    # build and launch the desktop GUI
 cargo xtask new-locale fr-CA       # seed a Fluent locale from en-US (see docs/I18N.md)
@@ -819,10 +817,6 @@ else
   gh api -X POST "repos/$repo/rulesets" --input .github/rulesets/protect-main.json
 fi
 ```
-
-### The legacy `pyenv-native-*` archives
-
-Every release also publishes `pyenv-native-<platform>-<arch>.tar.gz|zip` (and `.sha256`) with the same contents as the `enchi-*` archives plus a copy of the CLI named `pyenv` (`pyenv.exe` on Windows). Already-installed pyenv-native binaries download exactly that asset name and run `<bundle>/pyenv self-install` from it, which is how an existing install updates into Enchi. `cargo xtask bundle` writes both by default (`--legacy-compat`, on by default; `--no-legacy-compat` or `--legacy-compat=false` skips them), and `XTASK_LEGACY_COMPAT=false` does the same for the release workflow. The bundle manifest of the legacy archive lists `"legacy_executable": "pyenv"`. New installs and the package formats use the `enchi-*` archives only.
 
 ### Build the native CLI
 
@@ -1010,7 +1004,6 @@ docs/
   screenshots/                  GUI screenshots for documentation
 packaging/                      Homebrew notes
 python-package/                 PyPI `enchi` package (pipx bootstrap, `enchi-bootstrap`)
-python-package-legacy/          final PyPI `pyenv-native` release: depends on `enchi`, forwards to `enchi-bootstrap`
 scripts/                        publish, packaging, validation, and smoke-test helpers
 ```
 
@@ -1018,7 +1011,7 @@ scripts/                        publish, packaging, validation, and smoke-test h
 
 ## Final notes
 
-Enchi is trying to be respectful to upstream `pyenv` while also being unafraid to improve the experience where native implementation details genuinely matter.
+Enchi is trying to be respectful to `pyenv` while also being unafraid to improve the experience where native implementation details genuinely matter.
 
 That means the design bias is:
 

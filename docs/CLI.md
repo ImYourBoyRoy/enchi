@@ -1,6 +1,6 @@
 # Enchi CLI Guide
 
-Enchi is a native Rust reimplementation of the `pyenv` experience. It is designed to provide familiar workflows while removing shell and platform limitations, especially on Windows.
+Enchi is a native Rust Python manager inspired by `pyenv`. It is designed to provide familiar workflows while removing shell and platform limitations, especially on Windows.
 
 > [!NOTE]
 > **Status: Actively Maturing**
@@ -59,7 +59,7 @@ MAINTENANCE:
   self-update        Update Enchi from GitHub Releases
   self-uninstall     Uninstall Enchi from your system
   agent-skills       Install the Enchi skill for coding assistants
-  migrate            Move your pyenv root to ~/.enchi (shows a plan first)
+  migrate            Bring over a pyenv-native or pyenv install (shows a plan first)
 
 SUPPORT:
   help               Display help for a command
@@ -81,7 +81,7 @@ SUPPORT:
 - `enchi install --list` — List all installable Python versions, including explicitly labeled alpha, beta, and release-candidate builds.
 - `enchi install <version>` — Download and install a specific Python version.
 - `enchi upgrade [--check] [--no-venvs] [--no-packages] [--no-repin] [--remove-old] [--json] [versions-or-lines...]` — Move installed CPython runtimes to the newest patch of the same `major.minor` line (for example `3.14.1` to `3.14.10`). Installs the new patch, **carries the old patch's own installed packages over** (exact versions, then lower bounds, `pip check` must pass; `--no-packages` skips this), migrates the managed venvs that used the old one (same `pip check`-gated path as `venv upgrade`), and only then rewrites matching global/local version-file lines. If the old patch holds something a snapshot cannot reproduce faithfully (a local build such as `torch+cu126`, a URL/VCS or editable install) or the restore fails, the packages are not carried, the new runtime is left clean, the pins and the old runtime stay where they are, and the item is reported as partial: a pin must never move to a runtime without its packages. It never crosses a minor line (use `venv upgrade` for 3.14 to 3.15), skips PyPy, free-threaded and pre-release installs, and keeps the old runtime unless `--remove-old` is given and nothing depends on it. `--check` (alias `--dry-run`) only reports. Project `.venv` directories and `.python-version` files in other folders are not touched.
-- `enchi migrate [--to <dir>] [--apply] [--rollback] [--cleanup] [--no-compat-link] [--no-cache] [--skip <name>] [--json]` — Move an existing root (`~/.pyenv`) to a new one (default `~/.enchi`). Prints the plan unless `--apply` is given: runtimes are reinstalled, managed venvs rebuilt from a package snapshot and verified with `pip check`, settings and the cache copied, and the shell profile and shims rewired last. The old root is kept as `<root>.pre-enchi` and the old path becomes a link to the new root. Anything that cannot be reproduced is left behind and reported. Progress is journaled so an interrupted run resumes; `--rollback` undoes it and `--cleanup` removes the backup. See docs/MIGRATING.md.
+- `enchi migrate [--from <dir>] [--to <dir>] [--apply] [--rollback] [--cleanup] [--no-compat-link] [--no-cache] [--skip <name>] [--json]` — Prints a plan unless `--apply` is given. For a pyenv-native folder (`~/.pyenv`) it moves to `~/.enchi`: runtimes are reinstalled, managed venvs rebuilt and checked with `pip check`, settings and the cache copied, the shell rewired last, and the old folder kept as `<root>.pre-enchi` behind a link; `--rollback` undoes it and `--cleanup` removes the backup. For a pyenv or pyenv-win install it makes the same CPython/PyPy versions and environments in Enchi and only reads pyenv (`--from` points at an unusual location). See docs/MIGRATING.md.
 - `enchi uninstall <version>` — Remove an installed version.
 
 ### Names from other tools
@@ -131,7 +131,7 @@ Combine them for agents: `enchi uninstall 3.12.10 --dry-run --json`, then the sa
 
 ### Managed Virtual Environments (`venv`)
 
-Unlike upstream `pyenv` which requires a plugin (`pyenv-virtualenv`), Enchi has built-in, first-class support for managed venvs.
+Enchi has built-in, first-class support for managed venvs.
 
 - `enchi venv create [version] <name>` — Create a named venv under the managed root. Without a version it uses the Python selected in this folder.
 - `enchi venv list` — List all managed venvs.
@@ -186,8 +186,8 @@ To enable shims and the `enchi` shell function, add the following to your shell 
 ### Windows (PowerShell Profile)
 
 ```powershell
-$__pyenv_init = (enchi init - pwsh) -join "`n"
-if ($__pyenv_init) { Invoke-Expression $__pyenv_init }
+$__enchi_init = (enchi init - pwsh) -join "`n"
+if ($__enchi_init) { Invoke-Expression $__enchi_init }
 ```
 
 ### Bash (`~/.bashrc`)

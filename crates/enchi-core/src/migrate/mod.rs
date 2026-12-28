@@ -1,5 +1,7 @@
 // ./crates/enchi-core/src/migrate/mod.rs
-//! `enchi migrate`: move an existing root (`~/.pyenv`) to a new one (`~/.enchi`).
+//! `enchi migrate`: bring an older setup into Enchi. A pyenv-native root (`~/.pyenv`) is moved to
+//! `~/.enchi`, described here; another project's pyenv is imported without changing it (see
+//! `import.rs`).
 //!
 //! Opt-in and never automatic. It plans first and changes nothing until `--apply`. Runtimes are
 //! installed again in the new root (a source build bakes its install path into itself), managed
@@ -15,6 +17,7 @@
 //! root is not moved away.
 
 mod engine;
+mod import;
 mod journal;
 mod plan;
 mod system;
@@ -26,16 +29,20 @@ use serde::Serialize;
 use crate::command::CommandReport;
 use crate::context::AppContext;
 use crate::installer::{home_dir, package_source_for};
+use crate::pyenv::{self, PyenvInstall};
 
 pub use engine::{ApplyOptions, Backend, apply, cleanup, rollback};
 pub use journal::{ItemState, Journal, Phase};
-pub use plan::{Action, MigrationPlan, PlanOptions, human_bytes};
+pub use plan::{Action, MigrationKind, MigrationPlan, PlanOptions, human_bytes};
 pub use system::SystemBackend;
 
 /// What to do. The default is to show the plan.
 #[derive(Debug, Clone, Default)]
 pub struct MigrateOptions {
-    /// New root. Default: `~/.enchi`.
+    /// Where to bring things from. Default: the current pyenv-native root, else a pyenv found on
+    /// this machine.
+    pub from: Option<PathBuf>,
+    /// New root for a move. Default: `~/.enchi`.
     pub to: Option<PathBuf>,
     pub apply: bool,
     pub rollback: bool,
@@ -55,8 +62,9 @@ pub fn default_new_root() -> Option<PathBuf> {
 /// attempt left behind. Read-only; the doctor hint and the GUI banner both come from here.
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 pub struct MigrationStatus {
-    /// The active root is a classic `.pyenv` and the new root does not exist yet.
+    /// There is something to bring across.
     pub offer: bool,
+    pub kind: MigrationKind,
     pub from: PathBuf,
     pub to: PathBuf,
     /// The record of an earlier attempt for this root, if any.
@@ -90,8 +98,87 @@ impl MigrationRecord {
     }
 }
 
-/// Work out the status for `ctx.root` and the new root `to`.
+/// Which of the two migrations applies here.
+enum Source {
+    /// Move `ctx.root`, a pyenv-native install.
+    Move,
+    /// Import into `ctx.root` from another folder.
+    Import(PyenvInstall),
+}
+
+fn is_link(path: &Path) -> bool {
+    engine::is_link(path)
+}
+
+/// The folder a pyenv-native install used, when Enchi now runs from somewhere else and the old
+/// data is still there (for example after a second, fresh install).
+fn left_behind_root(current: &Path, home: Option<&Path>) -> Option<PyenvInstall> {
+    let previous = home?.join(pyenv::DEFAULT_ROOT_DIR);
+    if previous == current || is_link(&previous) || !pyenv::is_enchi_root(&previous) {
+        return None;
+    }
+    pyenv::read(&previous)
+}
+
+/// Where to look for other installs. Tests pass their own, so they never see this computer's.
+pub(crate) struct Machine {
+    pub home: Option<PathBuf>,
+    /// The value of `PYENV_ROOT`, which may name the pyenv to import from.
+    pub pyenv_root: Option<std::ffi::OsString>,
+}
+
+impl Machine {
+    pub(crate) fn current() -> Self {
+        Self {
+            home: home_dir(),
+            pyenv_root: std::env::var_os(pyenv::ROOT_ENV),
+        }
+    }
+}
+
+fn source(ctx: &AppContext, options: &MigrateOptions) -> Result<Source, String> {
+    source_on(ctx, options, &Machine::current())
+}
+
+fn source_on(
+    ctx: &AppContext,
+    options: &MigrateOptions,
+    machine: &Machine,
+) -> Result<Source, String> {
+    if let Some(from) = &options.from {
+        if *from == ctx.root {
+            return Ok(Source::Move);
+        }
+        return pyenv::read(from)
+            .map(Source::Import)
+            .ok_or_else(|| format!("there is no pyenv with Pythons in it at {}", from.display()));
+    }
+    let previous_name = ctx
+        .root
+        .file_name()
+        .is_some_and(|name| name == pyenv::DEFAULT_ROOT_DIR);
+    if options.to.is_some() || (previous_name && pyenv::is_enchi_root(&ctx.root)) {
+        return Ok(Source::Move);
+    }
+    let home = machine.home.as_deref();
+    left_behind_root(&ctx.root, home)
+        .or_else(|| pyenv::detect(&ctx.root, home, machine.pyenv_root.clone()))
+        .map(Source::Import)
+        .ok_or_else(|| {
+            "nothing to migrate: no pyenv or pyenv-native install was found (pass --from <dir> if yours is elsewhere)".to_string()
+        })
+}
+
+/// Work out the status for `ctx.root`; `to` is where a move would go.
 pub fn migration_status(ctx: &AppContext, to: &Path) -> MigrationStatus {
+    migration_status_on(ctx, to, &Machine::current())
+}
+
+pub(crate) fn migration_status_on(
+    ctx: &AppContext,
+    to: &Path,
+    machine: &Machine,
+) -> MigrationStatus {
     let record = Journal::load(to)
         .filter(|journal| journal.from == ctx.root || journal.to == ctx.root)
         .map(|journal| MigrationRecord {
@@ -110,15 +197,34 @@ pub fn migration_status(ctx: &AppContext, to: &Path) -> MigrationStatus {
             to: journal.to,
             backup: journal.backup,
         });
-    let is_classic_root = ctx.root.file_name().is_some_and(|name| name == ".pyenv");
-    let is_link = std::fs::symlink_metadata(&ctx.root)
-        .map(|metadata| metadata.file_type().is_symlink())
-        .unwrap_or(false);
-    MigrationStatus {
-        offer: is_classic_root && ctx.root.is_dir() && !is_link && !to.exists(),
-        from: ctx.root.clone(),
-        to: to.to_path_buf(),
-        record,
+    match source_on(ctx, &MigrateOptions::default(), machine) {
+        Ok(Source::Import(found)) => {
+            let waiting = found
+                .runtimes
+                .iter()
+                .any(|name| !ctx.versions_dir().join(name).is_dir())
+                || found.venvs.iter().any(|venv| {
+                    !ctx.root
+                        .join("venvs")
+                        .join(&venv.runtime)
+                        .join(&venv.name)
+                        .is_dir()
+                });
+            MigrationStatus {
+                offer: waiting,
+                kind: MigrationKind::Import,
+                from: found.root,
+                to: ctx.root.clone(),
+                record,
+            }
+        }
+        other => MigrationStatus {
+            offer: other.is_ok() && ctx.root.is_dir() && !is_link(&ctx.root) && !to.exists(),
+            kind: MigrationKind::Move,
+            from: ctx.root.clone(),
+            to: to.to_path_buf(),
+            record,
+        },
     }
 }
 
@@ -127,6 +233,14 @@ pub fn plan_migration(
     options: &MigrateOptions,
     backend: &dyn Backend,
 ) -> Result<MigrationPlan, String> {
+    if let Source::Import(found) = source(ctx, options)? {
+        return Ok(import::plan_import(
+            &found,
+            &ctx.root,
+            &options.skip,
+            backend,
+        ));
+    }
     let to = destination(options)?;
     let resuming = Journal::load(&to).is_some_and(|journal| journal.from == ctx.root);
     Ok(plan::plan(
@@ -223,6 +337,34 @@ pub(crate) fn cmd_migrate_with(
             Ok(plan) => render_plan(&plan, options.json),
             Err(error) => CommandReport::failure(vec![format!("enchi: {error}")], 1),
         };
+    }
+
+    match source(ctx, options) {
+        Ok(Source::Move) => {}
+        Ok(Source::Import(found)) => {
+            return match import::apply_import(
+                &found,
+                &ctx.root,
+                &options.skip,
+                backend,
+                on_progress,
+            ) {
+                Ok(journal) => {
+                    let summary = if journal.phase == Phase::Complete {
+                        "import complete; pyenv was not changed"
+                    } else {
+                        "some items failed. Fix them and run `enchi migrate --apply` again"
+                    };
+                    let mut report = report_journal(&journal, options.json, summary);
+                    if journal.phase == Phase::NeedsAttention {
+                        report.exit_code = 1;
+                    }
+                    report
+                }
+                Err(error) => CommandReport::failure(vec![format!("enchi: {error}")], 1),
+            };
+        }
+        Err(error) => return CommandReport::failure(vec![format!("enchi: {error}")], 1),
     }
 
     let running_from_old_root = ctx.exe_path.starts_with(&ctx.root);
@@ -325,8 +467,12 @@ fn render_plan(plan: &MigrationPlan, json: bool) -> CommandReport {
         }
         return report;
     }
+    let title = match plan.kind {
+        MigrationKind::Move => "Move",
+        MigrationKind::Import => "Import",
+    };
     let mut lines = vec![
-        format!("Migrate {} -> {}", plan.from.display(), plan.to.display()),
+        format!("{title} {} -> {}", plan.from.display(), plan.to.display()),
         String::new(),
     ];
     let width = plan
@@ -349,7 +495,7 @@ fn render_plan(plan: &MigrationPlan, json: bool) -> CommandReport {
         ));
     }
     if plan.items.is_empty() {
-        lines.push("  (nothing found under the old root)".to_string());
+        lines.push("  (nothing found to migrate)".to_string());
     }
     if let Some(free) = plan.bytes_free {
         lines.push(String::new());
@@ -374,7 +520,13 @@ fn render_plan(plan: &MigrationPlan, json: bool) -> CommandReport {
         };
     }
     lines.push(String::new());
-    lines.push(if plan.compat_link {
+    let nothing_to_import = plan.kind == MigrationKind::Import
+        && plan.items.iter().all(|item| item.action == Action::Leave);
+    lines.push(if nothing_to_import {
+        "Nothing to import. pyenv and its folder are only read.".to_string()
+    } else if plan.kind == MigrationKind::Import {
+        "Nothing was changed. Run `enchi migrate --apply` to do this. pyenv and its folder are only read.".to_string()
+    } else if plan.compat_link {
         "Nothing was changed. Run `enchi migrate --apply` to do this. The old root is kept as a backup and the old path becomes a link to the new root.".to_string()
     } else {
         "Nothing was changed. Run `enchi migrate --apply` to do this. The old root stays where it is.".to_string()

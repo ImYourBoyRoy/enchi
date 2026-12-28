@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 
 use crate::catalog::compare_version_names;
 use crate::context::AppContext;
-use crate::error::PyenvError;
+use crate::error::EnchiError;
 use crate::executable::find_system_python_command;
 use crate::runtime::managed_search_roots_for_version;
 use crate::venv_paths::managed_venv_entries_for_base;
@@ -15,10 +15,10 @@ use crate::version::{VersionOrigin, find_local_version_file};
 
 use super::types::VersionEntry;
 
-pub(super) fn resolve_prefix_path(ctx: &AppContext, version: &str) -> Result<PathBuf, PyenvError> {
+pub(super) fn resolve_prefix_path(ctx: &AppContext, version: &str) -> Result<PathBuf, EnchiError> {
     if version == "system" {
         return system_prefix(ctx)
-            .ok_or_else(|| PyenvError::Io("enchi: system version not found in PATH".to_string()));
+            .ok_or_else(|| EnchiError::Io("enchi: system version not found in PATH".to_string()));
     }
 
     for prefix in managed_search_roots_for_version(ctx, version) {
@@ -33,12 +33,12 @@ pub(super) fn resolve_prefix_path(ctx: &AppContext, version: &str) -> Result<Pat
                 return Ok(prefix);
             }
         }
-        return Err(PyenvError::Io(format!(
+        return Err(EnchiError::Io(format!(
             "enchi: version `{resolved}` not installed"
         )));
     }
 
-    Err(PyenvError::Io(format!(
+    Err(EnchiError::Io(format!(
         "enchi: version `{version}` not installed"
     )))
 }
@@ -106,7 +106,7 @@ pub(super) fn list_version_entries(
     ctx: &AppContext,
     skip_aliases: bool,
     skip_envs: bool,
-) -> Result<Vec<VersionEntry>, PyenvError> {
+) -> Result<Vec<VersionEntry>, EnchiError> {
     let versions_dir = ctx.versions_dir();
     if !versions_dir.is_dir() {
         return Ok(Vec::new());
@@ -182,6 +182,6 @@ pub(super) fn confirm_uninstall(prefix: &Path) -> bool {
     }
 }
 
-pub(super) fn io_error(error: std::io::Error) -> PyenvError {
-    PyenvError::Io(format!("enchi: {error}"))
+pub(super) fn io_error(error: std::io::Error) -> EnchiError {
+    EnchiError::Io(format!("enchi: {error}"))
 }

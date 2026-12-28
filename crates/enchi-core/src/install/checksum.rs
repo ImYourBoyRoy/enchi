@@ -14,15 +14,13 @@ use std::fs;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 
+use crate::context::AppContext;
+use crate::error::EnchiError;
+use crate::http::build_blocking_client;
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD as BASE64;
 use serde::Deserialize;
 use sha2::{Digest, Sha256, Sha512};
-
-use crate::catalog::release_directory_name;
-use crate::context::AppContext;
-use crate::error::PyenvError;
-use crate::http::build_blocking_client;
 
 use super::report::io_error;
 use super::types::{InstallPlan, PYPY_INDEX_TTL_SECS};
@@ -66,11 +64,11 @@ pub(super) fn verify_package_digest(
     ctx: &AppContext,
     plan: &InstallPlan,
     path: &Path,
-) -> Result<(), PyenvError> {
+) -> Result<(), EnchiError> {
     let expected = resolve_expected_digest(ctx, plan)?;
     let actual = hash_file(path, expected.alg)?;
     if actual != expected.bytes {
-        return Err(PyenvError::ChecksumMismatch {
+        return Err(EnchiError::ChecksumMismatch {
             url: plan.download_url.clone(),
             algorithm: expected.alg.as_str().to_string(),
             expected: hex::encode(&expected.bytes),
@@ -85,7 +83,7 @@ pub(super) fn verify_package_digest(
 pub(super) fn resolve_expected_digest(
     ctx: &AppContext,
     plan: &InstallPlan,
-) -> Result<ExpectedDigest, PyenvError> {
+) -> Result<ExpectedDigest, EnchiError> {
     match resolve_publisher_digest(ctx, plan) {
         Ok(digest) => Ok(digest),
         Err(error) => {
@@ -100,14 +98,7 @@ pub(super) fn resolve_expected_digest(
 fn resolve_publisher_digest(
     ctx: &AppContext,
     plan: &InstallPlan,
-) -> Result<ExpectedDigest, PyenvError> {
-    if plan.download_url.starts_with("python-build://") {
-        return Err(PyenvError::MissingChecksum(format!(
-            "{} (python-build CPython sources are prefetched and verified in PYTHON_BUILD_CACHE_PATH)",
-            plan.download_url
-        )));
-    }
-
+) -> Result<ExpectedDigest, EnchiError> {
     if plan.provider == "windows-cpython-nuget" {
         return fetch_nuget_digest(plan);
     }
@@ -121,61 +112,7 @@ fn resolve_publisher_digest(
     fetch_generic_sidecar_digest(&plan.download_url)
 }
 
-pub(super) fn verify_python_build_cache(
-    ctx: &AppContext,
-    plan: &InstallPlan,
-) -> Result<Option<ExpectedDigest>, PyenvError> {
-    if !python_build_cache_is_cpython(plan) {
-        return Ok(None);
-    }
-    let cache_dir = ctx.cache_dir().join("python-build");
-    let version = plan.resolved_version.trim();
-    let release_directory = release_directory_name(version);
-    let names = [
-        format!("Python-{version}.tgz"),
-        format!("Python-{version}.tar.xz"),
-        format!("Python-{version}.tar.bz2"),
-    ];
-    for name in names {
-        let path = cache_dir.join(&name);
-        if !path.is_file() {
-            continue;
-        }
-        let mut probe = plan.clone();
-        probe.provider = format!("{}-cpython-source", plan.architecture);
-        probe.package_name = name.clone();
-        probe.package_version = version.to_string();
-        probe.cache_path = path.clone();
-        probe.download_url =
-            format!("https://www.python.org/ftp/python/{release_directory}/{name}");
-        verify_package_digest(ctx, &probe, &path)?;
-        return Ok(read_digest_sidecar(&path));
-    }
-    Ok(None)
-}
-
-pub(super) fn python_build_cache_is_cpython(plan: &InstallPlan) -> bool {
-    let family = plan.family.trim().to_ascii_lowercase();
-    if !family.is_empty() && family != "cpython" && family != "python" {
-        return false;
-    }
-    let version = plan.resolved_version.trim().to_ascii_lowercase();
-    const NON_CPYTHON_PREFIXES: [&str; 8] = [
-        "pypy",
-        "miniconda",
-        "anaconda",
-        "stackless",
-        "graalpy",
-        "micropython",
-        "ironpython",
-        "jython",
-    ];
-    !NON_CPYTHON_PREFIXES
-        .iter()
-        .any(|prefix| version.starts_with(prefix))
-}
-
-pub(super) fn hash_file(path: &Path, alg: DigestAlg) -> Result<Vec<u8>, PyenvError> {
+pub(super) fn hash_file(path: &Path, alg: DigestAlg) -> Result<Vec<u8>, EnchiError> {
     let mut file = fs::File::open(path).map_err(io_error)?;
     let mut buffer = [0u8; 64 * 1024];
     match alg {
@@ -213,7 +150,7 @@ fn digest_sidecar_path(path: &Path) -> PathBuf {
 pub(super) fn write_digest_sidecar(
     path: &Path,
     expected: &ExpectedDigest,
-) -> Result<(), PyenvError> {
+) -> Result<(), EnchiError> {
     let body = format!(
         "{} {}\n# source {}\n",
         expected.alg.as_str(),
@@ -252,7 +189,7 @@ pub(super) fn read_digest_sidecar(path: &Path) -> Option<ExpectedDigest> {
     })
 }
 
-fn fetch_nuget_digest(plan: &InstallPlan) -> Result<ExpectedDigest, PyenvError> {
+fn fetch_nuget_digest(plan: &InstallPlan) -> Result<ExpectedDigest, EnchiError> {
     match fetch_nuget_catalog_digest(plan) {
         Ok(digest) => Ok(digest),
         Err(catalog_error) => {
@@ -280,13 +217,13 @@ fn nuget_download_host_is_official(download_url: &str) -> bool {
     host == "nuget.org" || host.ends_with(".nuget.org")
 }
 
-fn fetch_nuget_catalog_digest(plan: &InstallPlan) -> Result<ExpectedDigest, PyenvError> {
+fn fetch_nuget_catalog_digest(plan: &InstallPlan) -> Result<ExpectedDigest, EnchiError> {
     let package = plan.package_name.to_ascii_lowercase();
     let version = plan.package_version.to_ascii_lowercase();
     let url = format!("{NUGET_REGISTRATION_BASE}/{package}/{version}.json");
     let body = http_get_text(&url)?;
     let registration = serde_json::from_str::<NugetRegistration>(&body).map_err(|error| {
-        PyenvError::Io(format!(
+        EnchiError::Io(format!(
             "enchi: failed to parse NuGet registration {url}: {error}"
         ))
     })?;
@@ -299,7 +236,7 @@ fn fetch_nuget_catalog_digest(plan: &InstallPlan) -> Result<ExpectedDigest, Pyen
     };
     let catalog_body = http_get_text(&catalog_url)?;
     let entry = serde_json::from_str::<NugetCatalogEntry>(&catalog_body).map_err(|error| {
-        PyenvError::Io(format!(
+        EnchiError::Io(format!(
             "enchi: failed to parse NuGet catalog {catalog_url}: {error}"
         ))
     })?;
@@ -309,16 +246,16 @@ fn fetch_nuget_catalog_digest(plan: &InstallPlan) -> Result<ExpectedDigest, Pyen
 fn nuget_entry_to_digest(
     entry: &NugetCatalogEntry,
     source: &str,
-) -> Result<ExpectedDigest, PyenvError> {
+) -> Result<ExpectedDigest, EnchiError> {
     let alg = DigestAlg::parse(entry.package_hash_algorithm.as_deref().unwrap_or("SHA512"))
         .ok_or_else(|| {
-            PyenvError::MissingChecksum(format!("{} (unknown NuGet hash algorithm)", source))
+            EnchiError::MissingChecksum(format!("{} (unknown NuGet hash algorithm)", source))
         })?;
     let hash = entry.package_hash.as_deref().ok_or_else(|| {
-        PyenvError::MissingChecksum(format!("{source} (NuGet catalog missing packageHash)"))
+        EnchiError::MissingChecksum(format!("{source} (NuGet catalog missing packageHash)"))
     })?;
     let bytes = BASE64.decode(hash.trim()).map_err(|error| {
-        PyenvError::Io(format!(
+        EnchiError::Io(format!(
             "enchi: invalid NuGet packageHash at {source}: {error}"
         ))
     })?;
@@ -329,18 +266,18 @@ fn nuget_entry_to_digest(
     })
 }
 
-fn fetch_python_org_source_digest(plan: &InstallPlan) -> Result<ExpectedDigest, PyenvError> {
+fn fetch_python_org_source_digest(plan: &InstallPlan) -> Result<ExpectedDigest, EnchiError> {
     let compact = plan.package_version.replace('.', "");
     let slug = format!("python-{compact}");
     let release_url = format!("{PYTHON_ORG_RELEASE_API}?slug={slug}");
     let release_body = http_get_text(&release_url)?;
     let releases = serde_json::from_str::<Vec<PythonRelease>>(&release_body).map_err(|error| {
-        PyenvError::Io(format!(
+        EnchiError::Io(format!(
             "enchi: failed to parse python.org release metadata {release_url}: {error}"
         ))
     })?;
     let release = releases.first().ok_or_else(|| {
-        PyenvError::MissingChecksum(format!(
+        EnchiError::MissingChecksum(format!(
             "{} (python.org has no release slug {slug})",
             plan.download_url
         ))
@@ -351,7 +288,7 @@ fn fetch_python_org_source_digest(plan: &InstallPlan) -> Result<ExpectedDigest, 
         .rsplit('/')
         .next()
         .ok_or_else(|| {
-            PyenvError::Io(format!(
+            EnchiError::Io(format!(
                 "enchi: python.org release URI missing id: {}",
                 release.resource_uri
             ))
@@ -359,7 +296,7 @@ fn fetch_python_org_source_digest(plan: &InstallPlan) -> Result<ExpectedDigest, 
     let files_url = format!("{PYTHON_ORG_RELEASE_FILE_API}?release={release_id}");
     let files_body = http_get_text(&files_url)?;
     let files = serde_json::from_str::<Vec<PythonReleaseFile>>(&files_body).map_err(|error| {
-        PyenvError::Io(format!(
+        EnchiError::Io(format!(
             "enchi: failed to parse python.org release files {files_url}: {error}"
         ))
     })?;
@@ -375,14 +312,14 @@ fn fetch_python_org_source_digest(plan: &InstallPlan) -> Result<ExpectedDigest, 
                     .is_some_and(|name| name == wanted)
         })
         .ok_or_else(|| {
-            PyenvError::MissingChecksum(format!(
+            EnchiError::MissingChecksum(format!(
                 "{} (python.org release files did not include {wanted})",
                 plan.download_url
             ))
         })?;
     let sha = file.sha256_sum.trim();
     if sha.len() != 64 || !sha.chars().all(|ch| ch.is_ascii_hexdigit()) {
-        return Err(PyenvError::MissingChecksum(format!(
+        return Err(EnchiError::MissingChecksum(format!(
             "{} (python.org sha256_sum missing)",
             plan.download_url
         )));
@@ -394,11 +331,11 @@ fn fetch_python_org_source_digest(plan: &InstallPlan) -> Result<ExpectedDigest, 
     })
 }
 
-fn fetch_pypy_digest(ctx: &AppContext, plan: &InstallPlan) -> Result<ExpectedDigest, PyenvError> {
+fn fetch_pypy_digest(ctx: &AppContext, plan: &InstallPlan) -> Result<ExpectedDigest, EnchiError> {
     let cache_path = ctx.cache_dir().join("indexes").join("pypy-checksums.html");
     let html = load_or_fetch_text(&cache_path, PYPY_CHECKSUMS_URL)?;
     parse_pypy_checksums(&html, &plan.package_name).ok_or_else(|| {
-        PyenvError::MissingChecksum(format!(
+        EnchiError::MissingChecksum(format!(
             "{} (no SHA-256 for {} on pypy.org/checksums.html)",
             plan.download_url, plan.package_name
         ))
@@ -451,7 +388,7 @@ fn html_unescape(value: &str) -> String {
         .replace("&quot;", "\"")
 }
 
-fn fetch_generic_sidecar_digest(download_url: &str) -> Result<ExpectedDigest, PyenvError> {
+fn fetch_generic_sidecar_digest(download_url: &str) -> Result<ExpectedDigest, EnchiError> {
     for (suffix, alg) in [
         (".sha256", DigestAlg::Sha256),
         (".sha512", DigestAlg::Sha512),
@@ -463,7 +400,7 @@ fn fetch_generic_sidecar_digest(download_url: &str) -> Result<ExpectedDigest, Py
             return Ok(digest);
         }
     }
-    Err(PyenvError::MissingChecksum(download_url.to_string()))
+    Err(EnchiError::MissingChecksum(download_url.to_string()))
 }
 
 fn parse_sum_file(body: &str, alg: DigestAlg, source: &str) -> Option<ExpectedDigest> {
@@ -486,7 +423,7 @@ fn parse_sum_file(body: &str, alg: DigestAlg, source: &str) -> Option<ExpectedDi
     })
 }
 
-fn load_or_fetch_text(cache_path: &Path, url: &str) -> Result<String, PyenvError> {
+fn load_or_fetch_text(cache_path: &Path, url: &str) -> Result<String, EnchiError> {
     if cache_path.is_file()
         && super::fetch::cache_is_fresh_with_ttl(cache_path, PYPY_INDEX_TTL_SECS)
     {
@@ -500,20 +437,20 @@ fn load_or_fetch_text(cache_path: &Path, url: &str) -> Result<String, PyenvError
     Ok(body)
 }
 
-fn http_get_text(url: &str) -> Result<String, PyenvError> {
+fn http_get_text(url: &str) -> Result<String, EnchiError> {
     let client = build_blocking_client()
-        .map_err(|error| PyenvError::Io(format!("enchi: failed to build HTTP client: {error}")))?;
+        .map_err(|error| EnchiError::Io(format!("enchi: failed to build HTTP client: {error}")))?;
     client
         .get(url)
         .send()
         .and_then(|response| response.error_for_status())
-        .map_err(|error| PyenvError::Io(format!("enchi: failed to query {url}: {error}")))?
+        .map_err(|error| EnchiError::Io(format!("enchi: failed to query {url}: {error}")))?
         .text()
-        .map_err(|error| PyenvError::Io(format!("enchi: failed to read {url}: {error}")))
+        .map_err(|error| EnchiError::Io(format!("enchi: failed to read {url}: {error}")))
 }
 
-fn io_error_from_hex(error: hex::FromHexError) -> PyenvError {
-    PyenvError::Io(format!("enchi: invalid hex digest: {error}"))
+fn io_error_from_hex(error: hex::FromHexError) -> EnchiError {
+    EnchiError::Io(format!("enchi: invalid hex digest: {error}"))
 }
 
 #[derive(Debug, Deserialize)]
@@ -601,7 +538,7 @@ mod tests {
             requested_version: "3.14.0".to_string(),
             resolved_version: "3.14.0".to_string(),
             family: "CPython".to_string(),
-            provider: "linux-cpython-python-build".to_string(),
+            provider: "test-mirror".to_string(),
             architecture: "x64".to_string(),
             runtime_version: "3.14.0".to_string(),
             free_threaded: false,
@@ -618,7 +555,7 @@ mod tests {
     }
 
     #[test]
-    fn python_build_url_uses_sidecar_when_publisher_is_unavailable() {
+    fn a_saved_digest_is_used_when_the_publisher_is_unavailable() {
         use super::{DigestAlg, ExpectedDigest, verify_package_digest, write_digest_sidecar};
         use crate::config::AppConfig;
         use crate::context::AppContext;
@@ -649,33 +586,8 @@ mod tests {
             path_ext: None,
             config: AppConfig::default(),
         };
-        let plan = sample_plan(&cache, "python-build://3.14.0");
+        let plan = sample_plan(&cache, "https://example.invalid/Python-3.14.0.tgz");
         verify_package_digest(&ctx, &plan, &cache).expect("sidecar fallback");
-    }
-
-    #[test]
-    fn python_build_url_without_sidecar_is_missing_checksum() {
-        use super::verify_package_digest;
-        use crate::config::AppConfig;
-        use crate::context::AppContext;
-        use crate::error::PyenvError;
-
-        let temp = tempfile::TempDir::new().expect("tempdir");
-        let cache = temp.path().join("pkg.tgz");
-        std::fs::write(&cache, b"abc").expect("cache");
-        let ctx = AppContext {
-            root: temp.path().join(".pyenv"),
-            dir: temp.path().join("work"),
-            exe_path: std::path::PathBuf::from("pyenv"),
-            env_version: None,
-            env_shell: None,
-            path_env: None,
-            path_ext: None,
-            config: AppConfig::default(),
-        };
-        let plan = sample_plan(&cache, "python-build://3.14.0");
-        let error = verify_package_digest(&ctx, &plan, &cache).expect_err("missing");
-        assert!(matches!(error, PyenvError::MissingChecksum(_)));
     }
 
     #[test]
@@ -683,7 +595,7 @@ mod tests {
         use super::{DigestAlg, ExpectedDigest, verify_package_digest, write_digest_sidecar};
         use crate::config::AppConfig;
         use crate::context::AppContext;
-        use crate::error::PyenvError;
+        use crate::error::EnchiError;
 
         let temp = tempfile::TempDir::new().expect("tempdir");
         let cache = temp.path().join("pkg.tgz");
@@ -707,36 +619,9 @@ mod tests {
             path_ext: None,
             config: AppConfig::default(),
         };
-        let plan = sample_plan(&cache, "python-build://3.14.0");
+        let plan = sample_plan(&cache, "https://example.invalid/Python-3.14.0.tgz");
         let error = verify_package_digest(&ctx, &plan, &cache).expect_err("mismatch");
-        assert!(matches!(error, PyenvError::ChecksumMismatch { .. }));
-    }
-
-    #[test]
-    fn python_build_cache_returns_none_when_tarball_missing() {
-        use super::verify_python_build_cache;
-        use crate::config::AppConfig;
-        use crate::context::AppContext;
-
-        let temp = tempfile::TempDir::new().expect("tempdir");
-        let root = temp.path().join(".pyenv");
-        std::fs::create_dir_all(root.join("cache")).expect("cache");
-        let ctx = AppContext {
-            root,
-            dir: temp.path().join("work"),
-            exe_path: std::path::PathBuf::from("pyenv"),
-            env_version: None,
-            env_shell: None,
-            path_env: None,
-            path_ext: None,
-            config: AppConfig::default(),
-        };
-        let plan = sample_plan(&temp.path().join("missing.tgz"), "python-build://3.14.0");
-        assert!(
-            verify_python_build_cache(&ctx, &plan)
-                .expect("ok")
-                .is_none()
-        );
+        assert!(matches!(error, EnchiError::ChecksumMismatch { .. }));
     }
 
     #[test]

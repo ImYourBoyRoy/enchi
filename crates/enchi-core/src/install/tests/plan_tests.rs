@@ -1,16 +1,11 @@
 // ./crates/enchi-core/src/install/tests/plan_tests.rs
 //! Install-plan resolution and command-behavior regression tests.
 
-use std::fs;
-
 use crate::config::RuntimeArch;
 
 use super::super::plans::resolve_install_plan_for_platform;
 use super::super::{InstallCommandOptions, cmd_install};
-use super::support::{
-    path_env_for, pypy_release, seed_package_index, seed_pypy_index, test_context,
-    write_fake_python_build,
-};
+use super::support::{pypy_release, seed_package_index, seed_pypy_index, test_context};
 
 #[test]
 fn resolve_install_plan_uses_nuget_package_for_cpython() {
@@ -177,27 +172,6 @@ fn install_command_treats_split_help_tokens_as_help() {
 }
 
 #[test]
-fn resolve_install_plan_delegates_to_python_build_on_linux() {
-    let (temp, mut ctx) = test_context();
-    let script = write_fake_python_build(&temp, &["stackless-3.7.5", "pypy3.10-7.3.15"]);
-    ctx.config.install.python_build_path = Some(script);
-
-    let plan = resolve_install_plan_for_platform(&ctx, "stackless-3.7.5", "linux").expect("plan");
-
-    assert_eq!(plan.provider, "linux-python-build");
-    assert_eq!(plan.family, "Stackless");
-    assert_eq!(plan.resolved_version, "stackless-3.7.5");
-    assert!(plan.download_url.starts_with("python-build://"));
-    assert!(
-        plan.python_executable
-            .display()
-            .to_string()
-            .replace('\\', "/")
-            .ends_with("/bin/python")
-    );
-}
-
-#[test]
 fn resolve_install_plan_prefers_native_cpython_source_on_linux() {
     let (_temp, ctx) = test_context();
     let plan = resolve_install_plan_for_platform(&ctx, "3.12", "linux").expect("plan");
@@ -254,41 +228,5 @@ fn stable_cpython_prefix_does_not_fall_forward_to_an_alpha() {
         .expect("seed cpython prerelease cache");
 
     let error = resolve_install_plan_for_platform(&ctx, "3.16", "linux").expect_err("no plan");
-    assert!(matches!(error, crate::error::PyenvError::UnknownVersion(_)));
-}
-
-#[test]
-fn resolve_python_build_path_can_search_path_environment() {
-    let (temp, mut ctx) = test_context();
-    let tool_dir = temp.path().join("tools");
-    fs::create_dir_all(&tool_dir).expect("tool dir");
-    let script_path = write_fake_python_build(&temp, &["3.12.10"]);
-    fs::copy(
-        &script_path,
-        tool_dir.join(script_path.file_name().expect("filename")),
-    )
-    .expect("copy script");
-    let final_script = tool_dir.join(script_path.file_name().expect("filename"));
-    ctx.path_env = Some(path_env_for(tool_dir));
-    ctx.path_ext = super::support::test_path_ext();
-
-    let resolved =
-        super::super::providers::resolve_python_build_path(&ctx).expect("python-build path");
-    assert_eq!(
-        resolved.to_string_lossy().to_ascii_lowercase(),
-        final_script.to_string_lossy().to_ascii_lowercase()
-    );
-}
-
-#[test]
-fn resolve_install_plan_falls_back_to_python_build_for_windows_python2() {
-    let (temp, mut ctx) = test_context();
-    ctx.config.install.arch = RuntimeArch::X64;
-    seed_package_index(&ctx, "python", &["3.12.10"]);
-    let script = write_fake_python_build(&temp, &["2.7.18", "3.12.10"]);
-    ctx.config.install.python_build_path = Some(script);
-
-    let plan = resolve_install_plan_for_platform(&ctx, "2.7.18", "windows").expect("plan");
-    assert_eq!(plan.resolved_version, "2.7.18");
-    assert_eq!(plan.provider, "windows-python-build");
+    assert!(matches!(error, crate::error::EnchiError::UnknownVersion(_)));
 }

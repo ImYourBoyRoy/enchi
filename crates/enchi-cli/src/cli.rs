@@ -497,13 +497,6 @@ pub(crate) enum Commands {
         dry_run: bool,
         #[arg(long = "json", help = "Output the result as JSON")]
         json: bool,
-        #[arg(
-            long = "legacy-aliases",
-            value_name = "auto|always|never",
-            default_value = "auto",
-            help = "Keep pyenv, pyenv-mcp and pyenv-gui as aliases for the Enchi binaries (auto: only when upgrading a pyenv-native install)"
-        )]
-        legacy_aliases: String,
         #[arg(long = "wait-for-pid", hide = true)]
         wait_for_pid: Option<u32>,
         #[arg(long = "relaunch-gui", hide = true)]
@@ -572,6 +565,12 @@ pub(crate) enum Commands {
         long_about = "Moves an existing root such as ~/.pyenv to a new one (default ~/.enchi). Without --apply it only prints the plan: what is reinstalled, rebuilt, copied or left behind, and why. With --apply, runtimes are installed again in the new root, managed venvs are rebuilt from a snapshot of their packages and checked with `pip check`, settings and the download cache are copied, and the shell profile and shims are pointed at the new root last. Nothing in the old root is deleted: it is moved to <root>.pre-enchi and the old path becomes a link to the new root, so scripts and editors that hard-code it keep working. A venv that cannot be reproduced (for example one holding a CUDA build of torch from another index) is left behind and reported, and then the old root is not moved. Progress is journaled in the new root, so an interrupted run resumes when you run it again. --rollback undoes it; --cleanup removes the backup once you are happy."
     )]
     Migrate {
+        #[arg(
+            long = "from",
+            value_name = "DIR",
+            help = "Old pyenv or pyenv-native folder (default: the one found on this machine)"
+        )]
+        from: Option<PathBuf>,
         #[arg(long = "to", value_name = "DIR", help = "New root (default: ~/.enchi)")]
         to: Option<PathBuf>,
         #[arg(long = "apply", help = "Do it; without this only the plan is shown")]

@@ -17,22 +17,13 @@ from . import __version__
 
 @dataclass(frozen=True)
 class BundleManifest:
-    """Describes a built release bundle.
-
-    Current bundles install through the bundled binary (`<executable> self-install`) and carry no
-    scripts. Bundles published before that change name `install_script`/`uninstall_script`
-    instead; both are optional so either generation can be installed. Bundles that also carry a
-    `pyenv`-named copy of the CLI (the legacy-compat archives) name it in `legacy_executable`.
-    """
+    """Describes a release bundle, which installs through `<executable> self-install`."""
 
     bundle_name: str
     bundle_version: str
     platform: str
     architecture: str
     executable: str
-    install_script: Optional[str] = None
-    uninstall_script: Optional[str] = None
-    legacy_executable: Optional[str] = None
 
 
 def sha256_file(path: Path) -> str:
@@ -101,9 +92,6 @@ def read_manifest_from_bundle(bundle_path: Path) -> BundleManifest:
         platform=payload["platform"],
         architecture=payload["architecture"],
         executable=payload["executable"],
-        install_script=payload.get("install_script"),
-        uninstall_script=payload.get("uninstall_script"),
-        legacy_executable=payload.get("legacy_executable"),
     )
 
 

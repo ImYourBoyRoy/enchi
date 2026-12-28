@@ -188,7 +188,7 @@ pub fn build_platform_intelligence(ctx: &AppContext) -> PlatformIntelligence {
         arch,
         os_pretty_name,
         shell,
-        pyenv_root: ctx.root.display().to_string(),
+        enchi_root: ctx.root.display().to_string(),
         install_strategy,
         source_build_required,
         ready_to_install,

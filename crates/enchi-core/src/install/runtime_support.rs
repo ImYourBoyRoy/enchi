@@ -1,13 +1,12 @@
 // ./crates/enchi-core/src/install/runtime_support.rs
 //! Shared subprocess, alias, and pip-bootstrap helpers for runtime installation flows.
 
-use crate::process::PyenvCommandExt;
+use crate::process::EnchiCommandExt;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use crate::context::AppContext;
-use crate::error::PyenvError;
+use crate::error::EnchiError;
 use crate::preflight::{
     add_posix_shm, android_source_build_env, compiler_api_level, is_termux_environment,
     macos_source_build_env, resolve_termux_prefix,
@@ -17,51 +16,15 @@ use super::archive::run_python;
 use super::report::{format_command_output_suffix, io_error};
 use super::types::InstallPlan;
 
-pub(super) fn run_python_build_install(
-    ctx: &AppContext,
-    python_build: &Path,
-    version: &str,
-    prefix: &Path,
-) -> Result<(), PyenvError> {
-    let cache_dir = ctx.cache_dir().join("python-build");
-    fs::create_dir_all(&cache_dir).map_err(io_error)?;
-
-    let output = Command::new(python_build)
-        .headless()
-        .arg(version)
-        .arg(prefix)
-        .current_dir(&ctx.dir)
-        .env("PYENV_ROOT", &ctx.root)
-        .env("ENCHI_ROOT", &ctx.root)
-        .env("PYTHON_BUILD_CACHE_PATH", cache_dir)
-        .output()
-        .map_err(|error| {
-            PyenvError::Io(format!(
-                "enchi: failed to execute {}: {error}",
-                python_build.display()
-            ))
-        })?;
-
-    if output.status.success() {
-        return Ok(());
-    }
-
-    Err(PyenvError::Io(format!(
-        "enchi: python-build failed for `{version}` with exit code {}{}",
-        output.status.code().unwrap_or(1),
-        format_command_output_suffix(&output.stdout, &output.stderr)
-    )))
-}
-
 pub(super) fn build_cpython_source_install(
     plan: &InstallPlan,
     source_dir: &Path,
     build_dir: &Path,
     on_progress: Option<&mut dyn FnMut(&str)>,
-) -> Result<(), PyenvError> {
+) -> Result<(), EnchiError> {
     let configure_script = source_dir.join("configure");
     if !configure_script.is_file() {
-        return Err(PyenvError::Io(format!(
+        return Err(EnchiError::Io(format!(
             "enchi: extracted source tree is missing {}",
             configure_script.display()
         )));
@@ -147,16 +110,16 @@ pub(super) fn build_cpython_source_install(
     )
 }
 
-fn run_checked_process(mut command: Command, description: String) -> Result<(), PyenvError> {
+fn run_checked_process(mut command: Command, description: String) -> Result<(), EnchiError> {
     let output = command
         .output()
-        .map_err(|error| PyenvError::Io(format!("enchi: failed to {description}: {error}")))?;
+        .map_err(|error| EnchiError::Io(format!("enchi: failed to {description}: {error}")))?;
 
     if output.status.success() {
         return Ok(());
     }
 
-    Err(PyenvError::Io(format!(
+    Err(EnchiError::Io(format!(
         "enchi: failed to {description} with exit code {}{}",
         output.status.code().unwrap_or(1),
         format_command_output_suffix(&output.stdout, &output.stderr)
@@ -193,7 +156,7 @@ fn apply_source_build_env(command: &mut Command) {
 pub(super) fn ensure_unix_runtime_aliases(
     prefix: &Path,
     runtime_version: &str,
-) -> Result<(), PyenvError> {
+) -> Result<(), EnchiError> {
     let bin_dir = prefix.join("bin");
     if !bin_dir.is_dir() {
         return Ok(());
@@ -229,7 +192,7 @@ pub(super) fn ensure_unix_runtime_aliases(
 }
 
 #[cfg(windows)]
-pub(super) fn ensure_windows_runtime_aliases(prefix: &Path) -> Result<(), PyenvError> {
+pub(super) fn ensure_windows_runtime_aliases(prefix: &Path) -> Result<(), EnchiError> {
     let python = prefix.join("python.exe");
     if python.is_file() {
         ensure_path_alias(&python, &prefix.join("python3.exe"))?;
@@ -250,7 +213,7 @@ fn first_existing_file(paths: &[PathBuf]) -> Option<PathBuf> {
     paths.iter().find(|path| path.is_file()).cloned()
 }
 
-fn ensure_path_alias(source: &Path, destination: &Path) -> Result<(), PyenvError> {
+fn ensure_path_alias(source: &Path, destination: &Path) -> Result<(), EnchiError> {
     if source == destination || destination.exists() {
         return Ok(());
     }
@@ -267,7 +230,7 @@ fn ensure_path_alias(source: &Path, destination: &Path) -> Result<(), PyenvError
             PathBuf::from(
                 source
                     .file_name()
-                    .ok_or_else(|| PyenvError::Io("enchi: invalid alias source".to_string()))?,
+                    .ok_or_else(|| EnchiError::Io("enchi: invalid alias source".to_string()))?,
             )
         } else {
             source.to_path_buf()
@@ -277,7 +240,7 @@ fn ensure_path_alias(source: &Path, destination: &Path) -> Result<(), PyenvError
             Ok(_) => Ok(()),
             Err(error) => {
                 fs::copy(source, destination).map_err(|copy_error| {
-                    PyenvError::Io(format!(
+                    EnchiError::Io(format!(
                         "enchi: failed to create alias {} -> {}: {error}; copy fallback also failed: {copy_error}",
                         destination.display(),
                         source.display()
@@ -295,7 +258,7 @@ fn ensure_path_alias(source: &Path, destination: &Path) -> Result<(), PyenvError
     }
 }
 
-pub(super) fn ensure_pip_available(python_executable: &Path) -> Result<bool, PyenvError> {
+pub(super) fn ensure_pip_available(python_executable: &Path) -> Result<bool, EnchiError> {
     if run_python(python_executable, &["-m", "pip", "--version"]).is_ok() {
         return Ok(true);
     }

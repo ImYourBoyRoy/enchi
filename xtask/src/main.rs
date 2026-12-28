@@ -9,10 +9,9 @@
 //! * `checksums`     SHA256SUMS for a release directory
 //! * `installer`     native installers: deb, rpm, Termux deb, Windows NSIS setup
 //! * `package`       the Homebrew formula from release bundles
-//! * `python`        test, build, and publish the pip/pipx install package (`--legacy` selects
-//!   the final `pyenv-native` wrapper)
+//! * `python`        test, build, and publish the pip/pipx install package
 //! * `release`       preflight, tag, and push to trigger the GitHub release workflow
-//! * `sync-known-versions`  refresh the offline CPython name seed from an upstream pyenv clone
+//! * `sync-known-versions`  add newly published versions to the offline seed
 //! * `policy`        repository policy checks (shell EOL, GUI patterns, i18n catalogs)
 //! * `check`         the local and pre-push quality gate
 //! * `doctor`        check this machine can build the project (Rust, Android tooling)
@@ -72,7 +71,7 @@ enum Command {
     Python(python::PythonCommand),
     /// Preflight, tag, and push a release (the GitHub workflow publishes it).
     Release(release::ReleaseArgs),
-    /// Refresh the offline known-versions seed from an upstream pyenv clone.
+    /// Add newly published versions to the offline known-versions seed.
     SyncKnownVersions(known_versions::SyncArgs),
     /// Run repository policy checks: shell line endings, GUI patterns, i18n catalogs.
     Policy(policy::PolicyArgs),

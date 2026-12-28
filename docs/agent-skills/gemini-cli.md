@@ -10,13 +10,13 @@ From a local clone:
 
 ```bash
 git clone https://github.com/imyourboyroy/enchi.git
-gemini skills install /path/to/pyenv-native/skills/
+gemini skills install /path/to/enchi/skills/
 ```
 
 Workspace-only (project `.gemini/skills/`):
 
 ```bash
-gemini skills install /path/to/pyenv-native/skills/ --scope workspace
+gemini skills install /path/to/enchi/skills/ --scope workspace
 ```
 
 Or use the installer:

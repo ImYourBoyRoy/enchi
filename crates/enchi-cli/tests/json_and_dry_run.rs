@@ -25,7 +25,7 @@ fn enchi(root: &Path, args: &[&str]) -> (i32, String, String) {
         .args(args)
         .env("ENCHI_ROOT", root)
         .env_remove("PYENV_ROOT")
-        .env_remove("PYENV_VERSION")
+        .env_remove("ENCHI_VERSION")
         .output()
         .expect("run enchi");
     (

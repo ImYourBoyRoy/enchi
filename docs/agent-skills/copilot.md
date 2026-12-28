@@ -28,7 +28,7 @@ Install the Enchi agent skills into this project's .github/skills from https://g
 
 Summarize key rules in `.github/copilot-instructions.md`:
 
-- Prefer enchi-mcp or pyenv before global pip
+- Prefer enchi-mcp or enchi before global pip
 - Run `enchi doctor` when PATH/shims fail
 - Windows: PowerShell 7+, shell init via `enchi init`
 

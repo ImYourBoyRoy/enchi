@@ -10,8 +10,8 @@ mod tests;
 mod types;
 
 pub use self::commands::{
-    RebuildMode, VenvPackages, carry_runtime_packages, cmd_venv_create, cmd_venv_delete,
-    cmd_venv_info, cmd_venv_list, cmd_venv_rename, cmd_venv_upgrade,
+    RebuildMode, VenvPackages, carry_packages_into, carry_runtime_packages, cmd_venv_create,
+    cmd_venv_delete, cmd_venv_info, cmd_venv_list, cmd_venv_rename, cmd_venv_upgrade,
     cmd_venv_upgrade_noninteractive, cmd_venv_use, inspect_venv_packages, plan_venv_create,
     plan_venv_delete, plan_venv_rename, plan_venv_upgrade, rebuild_venv_in_root,
 };

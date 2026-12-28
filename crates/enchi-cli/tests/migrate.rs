@@ -83,7 +83,7 @@ impl Sandbox {
                 .env("SHELL", "/bin/bash")
                 .env("PYENV_ROOT", self.old_root())
                 .env_remove("ENCHI_ROOT")
-                .env_remove("PYENV_VERSION")
+                .env_remove("ENCHI_VERSION")
                 .output();
             match result {
                 Err(error)
@@ -169,9 +169,9 @@ fn a_root_that_cannot_move_is_refused_with_the_reason() {
     let output = sb.run(&["migrate"]);
     assert!(!output.status.success());
     assert!(
-        text(&output.stdout).contains("does not exist"),
+        text(&output.stderr).contains("nothing to migrate"),
         "{}",
-        text(&output.stdout)
+        text(&output.stderr)
     );
 
     sb.seed_old_root();
@@ -200,8 +200,8 @@ fn apply_then_rollback_then_apply_then_cleanup() {
     assert!(out.contains("migration complete"), "{out}");
     assert!(sb.new_root().join("bin/enchi").is_file());
     assert!(
-        sb.new_root().join("bin/pyenv").is_file(),
-        "the pyenv alias is kept for existing scripts"
+        !sb.new_root().join("bin/pyenv").exists(),
+        "no pyenv command comes along"
     );
     assert_eq!(
         fs::read_to_string(sb.new_root().join("config.toml")).unwrap(),
@@ -294,4 +294,27 @@ fn no_compat_link_leaves_the_old_root_where_it_is() {
         "--no-cache leaves the old downloads behind (the installer still makes an empty cache folder)"
     );
     assert!(sb.bashrc().contains("enchi init"));
+}
+
+#[test]
+fn another_pyenv_is_offered_for_import_and_left_alone() {
+    let sb = Sandbox::new();
+    let root = sb.old_root();
+    for path in ["libexec/pyenv", "versions/miniconda3-latest/bin/python"] {
+        let target = root.join(path);
+        fs::create_dir_all(target.parent().unwrap()).unwrap();
+        fs::write(target, "").unwrap();
+    }
+
+    let json: serde_json::Value =
+        serde_json::from_str(&ok(&sb.run(&["migrate", "--json"]))).expect("JSON plan");
+    assert_eq!(json["kind"], "import");
+    assert_eq!(json["from"], root.display().to_string());
+    assert_eq!(json["to"], sb.new_root().display().to_string());
+    let out = ok(&sb.run(&["migrate"]));
+    assert!(out.contains("Import "), "{out}");
+    assert!(out.contains("pyenv and its folder are only read"), "{out}");
+    assert!(!sb.new_root().join("versions").exists());
+    assert!(!is_link(&root));
+    assert!(!root.join("bin").exists());
 }

@@ -36,7 +36,7 @@ pub struct PlatformIntelligence {
     pub arch: String,
     pub os_pretty_name: String,
     pub shell: Option<String>,
-    pub pyenv_root: String,
+    pub enchi_root: String,
     pub install_strategy: String,
     pub source_build_required: bool,
     pub ready_to_install: bool,

@@ -2,11 +2,11 @@
 
 ## Purpose
 
-This document explains how Enchi is structured, what it is trying to preserve from upstream `pyenv`, and where it intentionally diverges in order to provide a better native experience.
+This document explains how Enchi is structured, what it keeps from the `pyenv` model, and where it intentionally diverges in order to provide a better native experience.
 
 The short version:
 
-> Enchi uses upstream `pyenv` as a behavioral guide, not as a runtime code dependency.
+> Enchi takes `pyenv` as inspiration. It does not call, install or depend on it.
 
 ---
 
@@ -36,9 +36,9 @@ Enchi aims for behavioral compatibility where it makes sense, but it does not tr
 
 ## Compatibility model
 
-### Upstream `pyenv` is the reference
+### `pyenv` is the model
 
-Upstream `pyenv` remains the most important compatibility reference for:
+`pyenv` is the model users already know, so Enchi follows it for:
 
 - command semantics,
 - version-selection rules,
@@ -92,7 +92,6 @@ crates/
   enchi-mcp/      stdio MCP server and agent-facing guide/config helpers
 xtask/            `cargo xtask`: bundles, packaging (homebrew), native installers, python package, release, policy checks, version sync, quality gate, and contributor helpers (`doctor`, `gui`, `new-locale`, `install-hooks`)
 python-package/   PyPI `enchi` install package (`enchi-bootstrap`) for native release bundles
-python-package-legacy/  the final PyPI `pyenv-native` release: depends on `enchi` and forwards to it
 packaging/        package-manager metadata and generators
 scripts/          publish, packaging, validation, and smoke-test helpers
 ```
@@ -204,7 +203,7 @@ CPython revisions are not compiled into the binary. `enchi install --list`, `enc
 
 Provider-backed listings include alpha, beta, and release-candidate names with an explicit human-readable channel label. Stable prefix resolution remains conservative: `3.16` never falls forward to `3.16.0a1`, while an exact request for `3.16.0a1` resolves to its recorded archive. The resolver accepts both compact CPython spellings (`3.16.0a1`) and NuGet’s hyphenated spelling (`3.16.0-a1`) when the provider uses the latter.
 
-`crates/enchi-core/data/known_versions.txt` is the compiled base seed: non-CPython family names plus a fallback when no publisher cache exists yet. Each publisher refresh merges newly discovered names into `ENCHI_ROOT/cache/metadata/known_versions.txt`. That runtime file keeps the seed and every version seen since install. The shipped seed file is not rewritten. `cargo xtask sync-known-versions` only refreshes the compiled seed from an upstream pyenv checkout.
+`crates/enchi-core/data/known_versions.txt` is the compiled base seed: CPython and PyPy names as a fallback when no publisher cache exists yet. Each publisher refresh merges newly discovered names into `ENCHI_ROOT/cache/metadata/known_versions.txt`. That runtime file keeps the seed and every version seen since install. The shipped seed file is not rewritten. `cargo xtask sync-known-versions --from <file>` adds the names in Enchi's own runtime cache to the compiled seed.
 
 Windows CPython builds still come from the NuGet package index, and PyPy still comes from `https://downloads.python.org/pypy/versions.json`. Those indexes are cached the same way, and their version names are merged into the runtime known-versions file. Versions python.org publishes that NuGet does not carry stay visible through the live CPython index.
 
@@ -235,7 +234,7 @@ This is why `install --list` defaults to provider-backed installable versions in
 
 ### Fallback compatibility path
 
-- **Linux/macOS optional fallback**: upstream `python-build` via explicit config or discovered path. Native CPython/PyPy archives are publisher-checksummed (live metadata first; local `.digest` sidecars only if the publisher cannot be reached). NuGet SHA-512 is taken from `api.nuget.org`; a download-URL sidecar is used only when the nupkg host is nuget.org and the catalog cannot be reached. python-build CPython installs prefetch and verify the official source tarball in `PYTHON_BUILD_CACHE_PATH` and fail closed on mismatch or missing digest. Non-CPython python-build definitions warn if no tarball is present.
+- **Publisher checksums**: CPython source tarballs and PyPy archives are checked against publisher metadata fetched at install time (local `.digest` sidecars only if the publisher cannot be reached). NuGet SHA-512 is taken from `api.nuget.org`; a download-URL sidecar is used only when the nupkg host is nuget.org and the catalog cannot be reached.
 
 This gives the project a native path for the most important cases while keeping a broader compatibility escape hatch on POSIX systems.
 
@@ -297,7 +296,7 @@ Default layout:
 
 Key decisions:
 
-- Windows registry integration defaults to **disabled**. When `windows.registry_mode=pep514`, installs write HKCU PEP-514 keys under company `PyenvNative` and uninstall removes them. Official `PythonCore` keys are never overwritten.
+- Windows registry integration defaults to **disabled**. When `windows.registry_mode=pep514`, installs write HKCU PEP-514 keys under company `Enchi` and uninstall removes them. Official `PythonCore` keys are never overwritten.
 - install/cache locations are configurable,
 - receipts are written for installed runtimes,
 - package metadata and downloads are cached,
@@ -372,14 +371,14 @@ Plugins can be discovered from:
 
 - `ENCHI_ROOT/plugins/*/bin`,
 - adjacent compatible plugin layouts,
-- `PATH` entries containing `pyenv-<command>` executables.
+- `PATH` entries containing `enchi-<command>` executables.
 
 ### Hooks
 
 Hooks are resolved from:
 
-- `PYENV_HOOK_PATH`,
-- local pyenv hook roots,
+- `ENCHI_HOOK_PATH`,
+- the root's `enchi.d` hook folders,
 - plugin hook roots,
 - common POSIX system hook roots.
 
@@ -405,7 +404,6 @@ The project is designed to distribute through native assets first.
 - Windows portable ZIP bundle (`enchi-windows-<arch>.zip`)
 - Linux portable `.tar.gz` bundle (`enchi-linux-<arch>.tar.gz`)
 - macOS portable `.tar.gz` bundle (`enchi-macos-<arch>.tar.gz`)
-- the same bundles under their legacy `pyenv-native-<platform>-<arch>` names, each with an extra `pyenv` copy of the CLI (already-installed pyenv-native binaries download exactly those names to update; `cargo xtask bundle --legacy-compat`, on by default)
 - SHA-256 checksum files (bundles, standalone GUI binaries, and the bootstrap scripts)
 - bundle manifest metadata
 - generated Homebrew formula (uploaded as a release extra; no public Homebrew tap yet)
@@ -423,7 +421,7 @@ These provide zero-clone web installation paths for end users.
 
 ### Python install package
 
-The `enchi` PyPI package (console script `enchi-bootstrap`) exists for users who already have Python installed and want a `pip` / `pipx`-friendly install path. The old `pyenv-native` distribution is now a thin wrapper (`python-package-legacy/`) that pins `enchi==<same version>` and forwards to `enchi-bootstrap`.
+The `enchi` PyPI package (console script `enchi-bootstrap`) exists for users who already have Python installed and want a `pip` / `pipx`-friendly install path.
 
 Important principle:
 
@@ -539,6 +537,6 @@ That means:
 
 ## Native installers (`xtask/src/installer/`)
 
-`cargo xtask installer deb|rpm|termux|nsis|pkg|dmg` turns a release bundle into a native package without recompiling. `payload.rs` holds the shared system-package file list (binaries, desktop entry and icons, docs, the `profile.d` snippet, `share/enchi/install-source`, and the `pyenv` / `pyenv-mcp` compatibility symlinks; the packages are named `enchi` and replace `pyenv-native` through `Replaces`/`Provides`/`Conflicts` (deb) and `Obsoletes`/`Provides` (rpm)); `deb.rs` writes Debian `ar` archives by hand (deterministic, `./`-prefixed tar entries, `md5sums`, `conffiles`, a `libc6` floor read from the ELF); `rpm_pkg.rs` uses the pure-Rust `rpm` crate; `nsis.rs` renders a `.nsi` script and runs `makensis`; `macos.rs` stages `/usr/local` plus `Enchi.app` (Info.plist, an `.icns` packed from the repository PNGs, ad-hoc `codesign`) and drives `pkgbuild`/`productbuild`/`hdiutil`, so `pkg` and `dmg` run on the macOS runners (the composite action `.github/actions/macos-installer` builds and then installs, upgrades, and uninstalls the package on the runner). The macOS floor lives in `.cargo/config.toml` (`MACOSX_DEPLOYMENT_TARGET`) and a test keeps it equal to the installer's.
+`cargo xtask installer deb|rpm|termux|nsis|pkg|dmg` turns a release bundle into a native package without recompiling. `payload.rs` holds the shared system-package file list (binaries, desktop entry and icons, docs, the `profile.d` snippet, `share/enchi/install-source`, and no `pyenv` names; the packages are named `enchi` and replace `pyenv-native` through `Replaces`/`Provides`/`Conflicts` (deb) and `Obsoletes`/`Provides` (rpm)); `deb.rs` writes Debian `ar` archives by hand (deterministic, `./`-prefixed tar entries, `md5sums`, `conffiles`, a `libc6` floor read from the ELF); `rpm_pkg.rs` uses the pure-Rust `rpm` crate; `nsis.rs` renders a `.nsi` script and runs `makensis`; `macos.rs` stages `/usr/local` plus `Enchi.app` (Info.plist, an `.icns` packed from the repository PNGs, ad-hoc `codesign`) and drives `pkgbuild`/`productbuild`/`hdiutil`, so `pkg` and `dmg` run on the macOS runners (the composite action `.github/actions/macos-installer` builds and then installs, upgrades, and uninstalls the package on the runner). The macOS floor lives in `.cargo/config.toml` (`MACOSX_DEPLOYMENT_TARGET`) and a test keeps it equal to the installer's.
 
 The runtime side is `crates/enchi-core/src/installer/source.rs` (reads the install-source marker so `self-update` defers to the package manager), `system_pkg.rs` (`sudo enchi self-uninstall --system`: replays the `pkgutil --files` receipt for a `.pkg` install, limited to paths the package owns, then `pkgutil --forget`) and `arp.rs` (Windows Apps & features entry, written by `self-install` and removed by `self-uninstall`). `cargo xtask checksums` writes the release-wide `SHA256SUMS`.

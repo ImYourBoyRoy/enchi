@@ -112,8 +112,8 @@ pub fn run(args: &DoctorArgs) -> Result<()> {
         android_ready = false;
     }
 
-    match first_line("enchi", &["--version"]).or_else(|| first_line("pyenv", &["--version"])) {
-        Some(version) => say(Level::Info, format!("enchi/pyenv on PATH: {version}")),
+    match first_line("enchi", &["--version"]) {
+        Some(version) => say(Level::Info, format!("enchi on PATH: {version}")),
         None => say(
             Level::Info,
             "enchi is not on PATH. That is expected before you install it.",

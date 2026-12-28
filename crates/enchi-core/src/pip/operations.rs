@@ -12,7 +12,7 @@ use serde::de::DeserializeOwned;
 
 use crate::command::CommandReport;
 use crate::context::AppContext;
-use crate::process::PyenvCommandExt;
+use crate::process::EnchiCommandExt;
 use crate::runtime::find_command_in_prefix;
 use crate::shim::rehash_after_change;
 use crate::venv::{resolve_installed_runtime_version, resolve_managed_venv};

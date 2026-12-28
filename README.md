@@ -5,11 +5,11 @@
 ![PyPI](https://img.shields.io/badge/PyPI-pip%20%2F%20pipx-3775A9?style=for-the-badge&logo=pypi&logoColor=white)
 ![License](https://img.shields.io/badge/license-MIT-15803D?style=for-the-badge)
 
-**Python Runtime & Environment Manager**: a native Rust tool, compatible with `pyenv` workflows. Ships **`enchi`** (CLI), **`enchi-mcp`** (agents), and **`enchi gui`**.
+**Python Runtime & Environment Manager**: a native Rust tool, inspired by `pyenv`. Ships **`enchi`** (CLI), **`enchi-mcp`** (agents), and **`enchi gui`**.
 
 Windows, Linux, and macOS are supported. Android is supported through Termux on 64-bit ARM, where Python is compiled on the phone; `scripts/smoke-termux.sh` tests it.
 
-> **Enchi is the new name of pyenv-native.** Existing installs update in place with `pyenv self-update`, keep `pyenv` as an alias, and keep their `~/.pyenv` root. Moving that root to `~/.enchi` is optional: `enchi migrate` shows a plan first. See [docs/MIGRATING.md](./docs/MIGRATING.md).
+> **Coming from pyenv-native or pyenv?** `enchi migrate` brings your setup across and shows a plan first. Enchi 1.0 has no `pyenv` command; see [docs/MIGRATING.md](./docs/MIGRATING.md) before updating.
 
 ![Enchi GUI](docs/screenshots/animated_gui.webp)
 
@@ -17,7 +17,7 @@ Windows, Linux, and macOS are supported. Android is supported through Termux on 
 
 ## Install
 
-Pick the block for the machine you are on. Coding agents: run that block, then `enchi doctor`. Do not guess a classic bash-pyenv install.
+Pick the block for the machine you are on. Coding agents: run that block, then `enchi doctor`. Do not guess a bash-pyenv style install.
 
 ### Windows (PowerShell 7+)
 
@@ -35,7 +35,7 @@ eval "$("$HOME/.enchi/bin/enchi" init - bash)"   # use zsh or fish if that is yo
 enchi doctor
 ```
 
-A fresh install lives in `~/.enchi`. Upgrading an existing pyenv-native install keeps its root (usually `~/.pyenv`), so use `$HOME/.pyenv/bin` in the two lines above.
+A fresh install lives in `~/.enchi`. Updating a pyenv-native install keeps its folder (usually `~/.pyenv`) until you run `enchi migrate`, so use `$HOME/.pyenv/bin` in the two lines above in that case.
 
 Open a **new terminal** after install so shims are on PATH. On Linux and macOS, Enchi lists any system packages Python needs to compile and offers to install them. On Termux (64-bit ARM), Python is compiled on the phone, so run `enchi doctor --fix` first: it installs the Termux packages the build needs.
 
@@ -56,7 +56,7 @@ sudo apt install ./enchi_<version>_amd64.deb      # or: sudo dnf install ./enchi
 sudo installer -pkg enchi-macos-arm64.pkg -target /   # macOS (or double-click it)
 ```
 
-Every asset has a `.sha256` file, the release carries a combined `SHA256SUMS` and a CycloneDX SBOM, and assets have GitHub build-provenance attestations (`gh attestation verify <file> --repo imyourboyroy/enchi`; releases before 0.9.0 were signed under the old name, so use `--repo imyourboyroy/pyenv-native` for those). Package installs put `enchi` and `enchi-mcp` in the system prefix (`/usr/local` on macOS, plus `Enchi.app` in Applications) with `pyenv` / `pyenv-mcp` as compatibility links; Python versions and shims live per user in `~/.enchi` (an existing `~/.pyenv` keeps being used), which the package adds to `PATH` through `/etc/profile.d`. The `.deb` and `.rpm` are named `enchi` and replace the old `pyenv-native` package. Details, upgrades from script installs, and the package-managed update rules: [docs/INSTRUCTIONS.md](./docs/INSTRUCTIONS.md#native-installers).
+Every asset has a `.sha256` file, the release carries a combined `SHA256SUMS` and a CycloneDX SBOM, and assets have GitHub build-provenance attestations (`gh attestation verify <file> --repo imyourboyroy/enchi`; releases before 0.9.0 were signed under the old name, so use `--repo imyourboyroy/pyenv-native` for those). Package installs put `enchi` and `enchi-mcp` in the system prefix (`/usr/local` on macOS, plus `Enchi.app` in Applications); Python versions and shims live per user in `~/.enchi` (a pyenv-native `~/.pyenv` keeps being used until you migrate it), which the package adds to `PATH` through `/etc/profile.d`. The `.deb` and `.rpm` are named `enchi` and replace the old `pyenv-native` package. Details, upgrades from script installs, and the package-managed update rules: [docs/INSTRUCTIONS.md](./docs/INSTRUCTIONS.md#native-installers).
 
 ### pipx (any OS with Python)
 
@@ -65,7 +65,7 @@ pipx install enchi
 enchi-bootstrap install --github-repo imyourboyroy/enchi
 ```
 
-(`enchi-bootstrap` is the console script, so it never shadows the real `enchi`. `imyourboyroy/enchi` is the repository that publishes releases. It was called `pyenv-native` until 0.9.0; the old URLs redirect.)
+(`enchi-bootstrap` is the console script, so it never shadows the real `enchi`. `imyourboyroy/enchi` is the repository that publishes releases.)
 
 A Homebrew formula is generated on each release (`enchi.rb` asset), but there is no public Homebrew tap yet. Do not run `brew install enchi`.
 
@@ -88,7 +88,7 @@ enchi gui                   # optional desktop UI
 
 `enchi --help` shows the dozen commands you need most and fits a small screen. `enchi --help --full` lists every command, and `enchi help <command>` explains one. Familiar names work too: `enchi list`, `enchi search`, `enchi remove`, `enchi run`.
 
-Managed venvs live under `<root>/venvs/<runtime>/<name>`, where the root is `ENCHI_ROOT` (the classic `PYENV_ROOT` is still honoured), an existing install's root, or `~/.enchi`. Version selection is **shell → local `.python-version` → parents → global → system**.
+Managed venvs live under `<root>/venvs/<runtime>/<name>`, where the root is `ENCHI_ROOT` or `~/.enchi` (a pyenv-native install stays in `~/.pyenv` until migrated). Version selection is **shell → local `.python-version` → parents → global → system**.
 
 CPython alpha, beta, and release-candidate builds are discovered dynamically, labeled by channel, and installable by their exact version (for example, `enchi install 3.16.0a1`). Stable prefixes do not silently select prereleases.
 
@@ -162,7 +162,7 @@ More views and feature notes: [docs/GUI.md](./docs/GUI.md)
 
 ## Languages
 
-The GUI, CLI, doctor, and installer follow the OS language, or a choice in Settings / the sidebar switcher (`ui.language`, or `PYENV_LANG`).
+The GUI, CLI, doctor, and installer follow the OS language, or a choice in Settings / the sidebar switcher (`ui.language`, or `ENCHI_LANG`).
 
 **English** · **简体中文** · **Español** · **日本語** · **한국어** · **Português (Brasil)** · **Français** · **Deutsch** · **Русский** · **فارسی** · **العربية** · **हिन्दी** · **Italiano** · **Türkçe**
 
@@ -179,15 +179,15 @@ The GUI, CLI, doctor, and installer follow the OS language, or a choice in Setti
 | [MCP](./docs/MCP.md) | Agent tools and recommended order |
 | [GUI](./docs/GUI.md) | Desktop companion |
 | [I18N](./docs/I18N.md) | GUI/CLI/doctor languages, locale tags, fonts |
-| [MIGRATING](./docs/MIGRATING.md) | Coming from pyenv-native: what changed and what did not |
+| [MIGRATING](./docs/MIGRATING.md) | Coming from pyenv-native or pyenv |
 
 ---
 
 ## Issues
 
-[Open an issue](https://github.com/imyourboyroy/enchi/issues) with OS, architecture, shell, `enchi doctor` output, and logs from `<root>/logs/` (`~/.enchi/logs/`, or `~/.pyenv/logs/` on an install that predates the rename). Run `enchi preflight` before source installs on macOS, Linux, or Android.
+[Open an issue](https://github.com/imyourboyroy/enchi/issues) with OS, architecture, shell, `enchi doctor` output, and logs from `<root>/logs/` (`~/.enchi/logs/` by default). Run `enchi preflight` before source installs on macOS, Linux, or Android.
 
-Enchi (formerly pyenv-native) is an independent reimplementation inspired by `pyenv`. It is not affiliated with or endorsed by the official pyenv project.
+Enchi is an independent project inspired by `pyenv`. It is not affiliated with or endorsed by the official pyenv project.
 
 Created by: **Roy Dawson IV** | [GitHub](https://github.com/imyourboyroy) | [PyPI](https://pypi.org/user/ImYourBoyRoy/) | License: **MIT**
 

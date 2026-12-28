@@ -219,13 +219,10 @@ pub fn known_profile_paths(home: &Path) -> Vec<(ShellKind, PathBuf)> {
     paths
 }
 
-/// Whether `content` already initialises this tool, through our block (current or legacy markers)
-/// or any other snippet that runs `enchi init` or the classic `pyenv init`.
-pub fn has_pyenv_init(content: &str) -> bool {
-    content.contains(BEGIN_MARKER)
-        || content.contains(LEGACY_BEGIN_MARKER)
-        || content.contains("enchi init -")
-        || content.contains("pyenv init")
+/// Whether `content` already initialises Enchi, through our block or a hand-written `enchi init`.
+/// A `pyenv init` line sets up pyenv, not Enchi, so it does not count.
+pub fn has_enchi_init(content: &str) -> bool {
+    content.contains(BEGIN_MARKER) || content.contains("enchi init -")
 }
 
 /// Whether `content` carries a block fenced with the pre-Enchi markers.
@@ -337,7 +334,7 @@ fn upsert_block_clean(existing: &str, block: &str) -> (String, ProfileUpdate) {
     }
 
     // `enchi init -` is an invocation; plain `enchi init` also appears in our own marker text.
-    if existing.contains("pyenv init") || existing.contains("enchi init -") {
+    if existing.contains("enchi init -") {
         return (existing.to_string(), ProfileUpdate::AlreadyConfigured);
     }
 
@@ -395,7 +392,7 @@ fn remove_legacy_gui_block(content: &str) -> (String, bool) {
                 let trimmed = next.trim();
                 if trimmed.contains("pyenv init")
                     || trimmed.contains("enchi init -")
-                    || trimmed.starts_with("if ($__pyenv_init)")
+                    || trimmed.starts_with("if ($__enchi_init)")
                 {
                     lines.next();
                 } else {
@@ -593,8 +590,13 @@ mod tests {
     }
 
     #[test]
-    fn upsert_respects_foreign_init_snippets() {
+    fn upsert_adds_the_block_beside_a_pyenv_line_but_not_a_second_enchi_one() {
         let existing = "eval \"$(pyenv init - bash)\"\n";
+        let (updated, outcome) = upsert_block(existing, &block(ShellKind::Bash));
+        assert_eq!(outcome, ProfileUpdate::Appended);
+        assert!(updated.starts_with(existing));
+
+        let existing = "eval \"$(enchi init - bash)\"\n";
         let (updated, outcome) = upsert_block(existing, &block(ShellKind::Bash));
         assert_eq!(outcome, ProfileUpdate::AlreadyConfigured);
         assert_eq!(updated, existing);
@@ -660,7 +662,7 @@ mod tests {
         assert!(!restored.contains("pyenv"));
         assert!(restored.contains("export A=1"));
 
-        let pwsh = "$x = 1\n\n# pyenv-native shell initialization\n$__pyenv_init = (pyenv init - pwsh) -join \"`n\"\nif ($__pyenv_init) { Invoke-Expression $__pyenv_init }\n";
+        let pwsh = "$x = 1\n\n# pyenv-native shell initialization\n$__enchi_init = (pyenv init - pwsh) -join \"`n\"\nif ($__enchi_init) { Invoke-Expression $__enchi_init }\n";
         let (restored, removed) = remove_block(pwsh);
         assert!(removed);
         assert!(!restored.contains("pyenv"));
@@ -676,7 +678,7 @@ mod tests {
 
         let outcome = apply_profile_block(ShellKind::Bash, &path, exe, bin).expect("apply");
         assert_eq!(outcome, ProfileUpdate::Created);
-        assert!(has_pyenv_init(&fs::read_to_string(&path).unwrap()));
+        assert!(has_enchi_init(&fs::read_to_string(&path).unwrap()));
         assert_eq!(
             apply_profile_block(ShellKind::Bash, &path, exe, bin).unwrap(),
             ProfileUpdate::Unchanged
@@ -709,9 +711,9 @@ mod tests {
     #[test]
     fn expands_percent_variables() {
         // SAFETY: tests in this module do not read this variable concurrently.
-        unsafe { std::env::set_var("PYENV_TEST_EXPAND", "C:\\Users\\Roy") };
+        unsafe { std::env::set_var("ENCHI_TEST_EXPAND", "C:\\Users\\Roy") };
         assert_eq!(
-            expand_percent_vars("%PYENV_TEST_EXPAND%\\Documents"),
+            expand_percent_vars("%ENCHI_TEST_EXPAND%\\Documents"),
             "C:\\Users\\Roy\\Documents"
         );
         assert_eq!(
@@ -751,7 +753,7 @@ mod tests {
     #[test]
     fn an_unmarked_enchi_init_counts_as_already_configured() {
         let existing = "eval \"$(enchi init - bash)\"\n";
-        assert!(has_pyenv_init(existing));
+        assert!(has_enchi_init(existing));
         let (updated, outcome) = upsert_block(existing, &block(ShellKind::Bash));
         assert_eq!(outcome, ProfileUpdate::AlreadyConfigured);
         assert_eq!(updated, existing);

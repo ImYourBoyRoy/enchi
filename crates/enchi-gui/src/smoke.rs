@@ -1,7 +1,7 @@
 // ./crates/enchi-gui/src/smoke.rs
 //! UI diagnostics: a log sink for webview faults and an opt-in smoke tour.
 //!
-//! `PYENV_GUI_SMOKE=1 enchi-gui` opens every page in turn inside the real
+//! `ENCHI_GUI_SMOKE=1 enchi-gui` opens every page in turn inside the real
 //! webview, reports what rendered, then exits. Faults the page reports
 //! (CSP violations, script errors) land on stderr as `[ui:<kind>] ...`.
 
@@ -52,7 +52,7 @@ const TOUR: &str = r#"
 "#;
 
 pub fn start(app: &tauri::App) {
-    if std::env::var_os("PYENV_GUI_SMOKE").is_none() {
+    if std::env::var_os("ENCHI_GUI_SMOKE").is_none() {
         return;
     }
     let Some(window) = app.get_webview_window("main") else {

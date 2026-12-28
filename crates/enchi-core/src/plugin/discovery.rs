@@ -1,5 +1,5 @@
 // ./crates/enchi-core/src/plugin/discovery.rs
-//! Plugin binary and hook root discovery for pyenv-compatible extension points.
+//! Plugin binary and hook root discovery for `enchi-<name>` commands and `enchi.d` hooks.
 
 use std::collections::HashSet;
 use std::env;
@@ -8,15 +8,15 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use crate::context::AppContext;
-use crate::error::PyenvError;
+use crate::error::EnchiError;
 use crate::runtime::{candidate_file_names, search_path_entries};
 
 pub(super) fn discover_hook_scripts(
     ctx: &AppContext,
     hook: &str,
-) -> Result<Vec<PathBuf>, PyenvError> {
+) -> Result<Vec<PathBuf>, EnchiError> {
     if hook.trim().is_empty() {
-        return Err(PyenvError::Io("Usage: enchi hooks <command>".to_string()));
+        return Err(EnchiError::Io("Usage: enchi hooks <command>".to_string()));
     }
 
     let mut scripts = Vec::new();
@@ -64,10 +64,10 @@ pub fn discover_plugin_commands(ctx: &AppContext) -> Vec<String> {
             else {
                 continue;
             };
-            let Some(command) = stem.strip_prefix("pyenv-") else {
+            let Some(command) = stem.strip_prefix("enchi-") else {
                 continue;
             };
-            if !command.trim().is_empty() {
+            if !command.trim().is_empty() && !is_own_program(command) {
                 commands.insert(command.to_string());
             }
         }
@@ -78,8 +78,19 @@ pub fn discover_plugin_commands(ctx: &AppContext) -> Vec<String> {
     values
 }
 
+/// `enchi-mcp`, `enchi-gui` and the launchers next to them are Enchi itself, not plugins.
+fn is_own_program(command: &str) -> bool {
+    let name = command.split('.').next().unwrap_or(command);
+    ["cli", "gui", "init", "mcp"]
+        .iter()
+        .any(|own| name.eq_ignore_ascii_case(own))
+}
+
 pub fn find_plugin_command(ctx: &AppContext, command: &str) -> Option<PathBuf> {
-    let plugin_name = format!("pyenv-{command}");
+    if is_own_program(command) {
+        return None;
+    }
+    let plugin_name = format!("enchi-{command}");
     for bin_dir in plugin_search_dirs(ctx) {
         if let Some(path) = search_path_entries(
             std::slice::from_ref(&bin_dir),
@@ -103,7 +114,7 @@ pub fn find_plugin_command(ctx: &AppContext, command: &str) -> Option<PathBuf> {
 fn plugin_search_dirs(ctx: &AppContext) -> Vec<PathBuf> {
     let mut roots = Vec::new();
 
-    if let Some(extra) = env::var_os("PYENV_PLUGIN_PATH") {
+    if let Some(extra) = env::var_os("ENCHI_PLUGIN_PATH") {
         roots.extend(env::split_paths(&extra));
     }
 
@@ -117,7 +128,7 @@ fn plugin_search_dirs(ctx: &AppContext) -> Vec<PathBuf> {
 }
 
 fn hook_search_roots(ctx: &AppContext) -> Vec<PathBuf> {
-    hook_search_roots_with_extra(ctx, env::var_os("PYENV_HOOK_PATH"))
+    hook_search_roots_with_extra(ctx, env::var_os("ENCHI_HOOK_PATH"))
 }
 
 pub(super) fn hook_search_roots_with_extra(
@@ -147,13 +158,13 @@ fn default_plugin_bin_dirs(ctx: &AppContext) -> Vec<PathBuf> {
 }
 
 fn default_hook_roots(ctx: &AppContext) -> Vec<PathBuf> {
-    let mut roots = vec![ctx.root.join("pyenv.d")];
+    let mut roots = vec![ctx.root.join("enchi.d")];
     roots.extend(collect_plugin_hook_roots_under(&ctx.root.join("plugins")));
     roots.extend(sibling_hook_roots_for_bin_dirs(&plugin_search_dirs(ctx)));
     roots.extend(system_hook_roots());
 
     for ancestor in exe_ancestor_roots(ctx) {
-        roots.push(ancestor.join("pyenv.d"));
+        roots.push(ancestor.join("enchi.d"));
         roots.extend(collect_plugin_hook_roots_under(&ancestor.join("plugins")));
     }
 
@@ -198,7 +209,7 @@ fn collect_plugin_hook_roots_under(plugins_dir: &Path) -> Vec<PathBuf> {
         .into_iter()
         .flatten()
         .filter_map(|entry| entry.ok())
-        .map(|entry| entry.path().join("etc").join("pyenv.d"))
+        .map(|entry| entry.path().join("etc").join("enchi.d"))
         .filter(|path| path.is_dir())
         .collect()
 }
@@ -208,7 +219,7 @@ fn sibling_hook_roots_for_bin_dirs(bin_dirs: &[PathBuf]) -> Vec<PathBuf> {
         .iter()
         .filter_map(|bin_dir| {
             let plugin_root = bin_dir.parent()?;
-            let hook_root = plugin_root.join("etc").join("pyenv.d");
+            let hook_root = plugin_root.join("etc").join("enchi.d");
             hook_root.is_dir().then_some(hook_root)
         })
         .collect()
@@ -264,10 +275,10 @@ pub(super) fn system_hook_roots() -> Vec<PathBuf> {
     }
 
     vec![
-        PathBuf::from("/usr/etc/pyenv.d"),
-        PathBuf::from("/usr/local/etc/pyenv.d"),
-        PathBuf::from("/etc/pyenv.d"),
-        PathBuf::from("/usr/lib/pyenv/hooks"),
+        PathBuf::from("/usr/etc/enchi.d"),
+        PathBuf::from("/usr/local/etc/enchi.d"),
+        PathBuf::from("/etc/enchi.d"),
+        PathBuf::from("/usr/lib/enchi/hooks"),
     ]
 }
 
@@ -281,6 +292,6 @@ fn is_supported_hook_script(path: &Path) -> bool {
     )
 }
 
-fn io_error(error: std::io::Error) -> PyenvError {
-    PyenvError::Io(format!("enchi: {error}"))
+fn io_error(error: std::io::Error) -> EnchiError {
+    EnchiError::Io(format!("enchi: {error}"))
 }

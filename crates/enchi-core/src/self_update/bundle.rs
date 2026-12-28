@@ -21,17 +21,12 @@ use crate::http::{blocking_client_builder, build_blocking_client};
 use crate::installer::{CLI_BINARY, executable_file_name};
 
 /// Environment override for the directory that holds release assets (mirrors, local testing).
-/// Must be `https://`, or `http://` on a loopback host. `ENCHI_RELEASE_BASE_URL` wins; the
-/// pyenv-native name is still honoured.
+/// Must be `https://`, or `http://` on a loopback host.
 fn base_url_override() -> Option<String> {
-    [
-        brand::RELEASE_BASE_URL_ENV,
-        brand::LEGACY_RELEASE_BASE_URL_ENV,
-    ]
-    .iter()
-    .filter_map(|name| env::var(name).ok())
-    .map(|value| value.trim().trim_end_matches('/').to_string())
-    .find(|value| !value.is_empty())
+    env::var(brand::RELEASE_BASE_URL_ENV)
+        .ok()
+        .map(|value| value.trim().trim_end_matches('/').to_string())
+        .filter(|value| !value.is_empty())
 }
 
 const STAGING_PREFIX: &str = "enchi-self-update-";

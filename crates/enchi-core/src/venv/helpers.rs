@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use serde::Serialize;
 
 use crate::command::CommandReport;
-use crate::error::PyenvError;
+use crate::error::EnchiError;
 use crate::runtime::find_command_in_prefix;
 
 use super::types::ManagedVenvInfo;
@@ -67,8 +67,8 @@ pub(super) fn confirm_action(prompt: &str) -> bool {
     }
 }
 
-pub(super) fn io_error(error: std::io::Error) -> PyenvError {
-    PyenvError::Io(format!("enchi: {error}"))
+pub(super) fn io_error(error: std::io::Error) -> EnchiError {
+    EnchiError::Io(format!("enchi: {error}"))
 }
 
 pub(super) fn json_success<T: Serialize>(value: &T) -> CommandReport {

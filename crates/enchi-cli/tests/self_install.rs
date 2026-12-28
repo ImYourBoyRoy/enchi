@@ -53,7 +53,7 @@ impl Sandbox {
                 .env("HOME", &self.home)
                 .env("SHELL", "/bin/bash")
                 .env("PYENV_ROOT", &self.root)
-                .env_remove("PYENV_VERSION")
+                .env_remove("ENCHI_VERSION")
                 .output();
             match result {
                 Err(error)
@@ -355,26 +355,20 @@ impl Sandbox {
         )
         .unwrap();
     }
-
-    fn copy_into_bundle(&self, name: &str) {
-        fs::copy(env!("CARGO_BIN_EXE_enchi"), self.bundle.join(name)).expect("copy into bundle");
-    }
 }
 
-fn run_legacy_updater(sandbox: &Sandbox, bundle_binary: &str) -> Output {
+fn run_updater(sandbox: &Sandbox, bundle_binary: &str) -> Output {
     let args = legacy_updater_args(&sandbox.root);
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
     sandbox.run(&sandbox.bundle.join(bundle_binary), &args)
 }
 
 #[test]
-fn the_pyenv_native_updater_upgrades_in_place_and_keeps_everything() {
+fn the_updater_upgrades_a_pyenv_native_install_in_place_and_retires_the_pyenv_command() {
     let sandbox = Sandbox::new();
     sandbox.seed_legacy_install();
-    // The legacy release archive holds the CLI under both names, as the bridge release ships it.
-    sandbox.copy_into_bundle("pyenv");
 
-    let output = run_legacy_updater(&sandbox, "pyenv");
+    let output = run_updater(&sandbox, "enchi");
     assert!(output.status.success(), "{}", text(&output));
 
     let bin = sandbox.root.join("bin");
@@ -382,11 +376,7 @@ fn the_pyenv_native_updater_upgrades_in_place_and_keeps_everything() {
         bin.join("enchi").is_file(),
         "enchi installed beside the old binary"
     );
-    assert_eq!(
-        fs::read(bin.join("pyenv")).unwrap(),
-        fs::read(bin.join("enchi")).unwrap(),
-        "the pyenv alias is refreshed to the new binary"
-    );
+    assert!(!bin.join("pyenv").exists(), "the old command is removed");
     assert!(
         sandbox.root.join("versions").join("3.12.0").is_dir(),
         "installed Python versions are never touched"
@@ -402,11 +392,6 @@ fn the_pyenv_native_updater_upgrades_in_place_and_keeps_everything() {
     );
     assert!(!profile.contains("pyenv-native init"), "{profile}");
 
-    // Both command names work afterwards.
-    for name in ["enchi", "pyenv"] {
-        let version = sandbox.run(&bin.join(name), &["--version"]);
-        assert!(version.status.success(), "{name}: {}", text(&version));
-    }
     // And the root is still the old one, not a new ~/.enchi.
     let root = sandbox.run(&bin.join("enchi"), &["root"]);
     assert_eq!(
@@ -417,35 +402,25 @@ fn the_pyenv_native_updater_upgrades_in_place_and_keeps_everything() {
 }
 
 #[test]
-fn a_bundle_that_only_has_the_pyenv_binary_still_installs_enchi() {
-    let sandbox = Sandbox::new();
-    sandbox.seed_legacy_install();
-    fs::remove_file(sandbox.bundle.join("enchi")).unwrap();
-    sandbox.copy_into_bundle("pyenv");
-
-    let output = run_legacy_updater(&sandbox, "pyenv");
-    assert!(output.status.success(), "{}", text(&output));
-    assert!(sandbox.root.join("bin").join("enchi").is_file());
-}
-
-#[test]
-fn fresh_installs_do_not_claim_the_pyenv_name_unless_asked() {
+fn a_fresh_install_adds_no_pyenv_command_and_refuses_pyenvs_own_folder() {
     let sandbox = Sandbox::new();
     assert!(sandbox.install(&[]).status.success());
     assert!(!sandbox.root.join("bin").join("pyenv").exists());
 
     let sandbox = Sandbox::new();
+    fs::create_dir_all(sandbox.root.join("libexec")).unwrap();
+    let output = sandbox.install(&["--force"]);
+    assert!(!output.status.success(), "{}", text(&output));
     assert!(
-        sandbox
-            .install(&["--legacy-aliases", "always"])
-            .status
-            .success()
+        text(&output).contains("belongs to pyenv"),
+        "{}",
+        text(&output)
     );
-    assert!(sandbox.root.join("bin").join("pyenv").is_file());
+    assert!(!sandbox.root.join("bin").exists(), "nothing was installed");
 }
 
 #[test]
-fn the_root_comes_from_enchi_root_then_pyenv_root_then_the_home_directory() {
+fn the_root_comes_from_enchi_root_then_an_old_install_then_the_default() {
     let sandbox = Sandbox::new();
     let root_of = |env: &[(&str, &Path)]| -> String {
         let mut command = Command::new(env!("CARGO_BIN_EXE_enchi"));
@@ -470,10 +445,22 @@ fn the_root_comes_from_enchi_root_then_pyenv_root_then_the_home_directory() {
         root_of(&[("ENCHI_ROOT", &a), ("PYENV_ROOT", &b)]),
         a.to_string_lossy()
     );
+    // PYENV_ROOT counts only when it points at a folder Enchi already manages.
+    assert_eq!(
+        root_of(&[("PYENV_ROOT", &b)]),
+        sandbox.home.join(".enchi").to_string_lossy()
+    );
+    fs::create_dir_all(b.join("bin")).unwrap();
+    fs::write(b.join("bin").join("enchi"), "").unwrap();
     assert_eq!(root_of(&[("PYENV_ROOT", &b)]), b.to_string_lossy());
 
     // Nothing set: a fresh home gets ~/.enchi; an existing ~/.pyenv is kept.
     assert_eq!(root_of(&[]), sandbox.home.join(".enchi").to_string_lossy());
-    fs::create_dir_all(sandbox.home.join(".pyenv")).unwrap();
+    // Another pyenv's folder is not taken over.
+    fs::create_dir_all(sandbox.home.join(".pyenv").join("libexec")).unwrap();
+    assert_eq!(root_of(&[]), sandbox.home.join(".enchi").to_string_lossy());
+    // A pyenv-native install keeps working where it is.
+    fs::create_dir_all(sandbox.home.join(".pyenv").join("bin")).unwrap();
+    fs::write(sandbox.home.join(".pyenv").join("bin").join("enchi"), "").unwrap();
     assert_eq!(root_of(&[]), sandbox.home.join(".pyenv").to_string_lossy());
 }

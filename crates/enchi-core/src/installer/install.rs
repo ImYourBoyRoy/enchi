@@ -14,10 +14,10 @@ use std::process::{Command, Stdio};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use crate::process::{PyenvCommandExt, command_on_path};
+use crate::process::{EnchiCommandExt, command_on_path};
 
 use super::binaries::{
-    BinaryInstall, install_binary, sweep_replaced_binaries, windows_wrapper_files,
+    BinaryInstall, install_binary, retire_binary, sweep_replaced_binaries, windows_wrapper_files,
 };
 use super::layout::{CLI_BINARY, GUI_BINARY, InstallLayout, MCP_BINARY, executable_file_name};
 use super::profile::{self, ProfileUpdate, ShellKind};
@@ -67,31 +67,10 @@ pub struct SelfInstallOptions {
     pub wait_for_pid: Option<u32>,
     /// Start the installed GUI once the install succeeds.
     pub relaunch_gui: bool,
-    /// Whether to keep `pyenv`, `pyenv-mcp` and `pyenv-gui` as copies next to the Enchi binaries.
-    pub legacy_aliases: LegacyAliases,
     /// Describe what would be installed and change nothing.
     pub dry_run: bool,
-}
-
-/// Policy for the pre-Enchi command names.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum LegacyAliases {
-    /// Keep them when upgrading a pyenv-native install or when they are already there; do not
-    /// create them on a fresh install (that could shadow a real pyenv).
-    Auto,
-    Always,
-    Never,
-}
-
-impl LegacyAliases {
-    pub fn parse(value: &str) -> Option<Self> {
-        match value.trim().to_ascii_lowercase().as_str() {
-            "auto" | "" => Some(Self::Auto),
-            "always" | "yes" | "true" => Some(Self::Always),
-            "never" | "no" | "false" => Some(Self::Never),
-            _ => None,
-        }
-    }
+    /// After installing, offer to migrate a previous pyenv-native or pyenv setup.
+    pub offer_migration: bool,
 }
 
 impl SelfInstallOptions {
@@ -112,8 +91,8 @@ impl SelfInstallOptions {
             install_powershell7: PowerShell7Mode::Auto,
             wait_for_pid: None,
             relaunch_gui: false,
-            legacy_aliases: LegacyAliases::Auto,
             dry_run: false,
+            offer_migration: true,
         }
     }
 }
@@ -163,12 +142,9 @@ fn install_with_reporter(
     let layout = InstallLayout::new(normalize_root(&options.install_root)?);
     let installed_exe = layout.cli_exe();
 
-    let was_legacy_install = layout.is_legacy_install();
-    let had_legacy_alias = layout.legacy_cli_exe().is_file();
-
     assert_root_state(options, &layout)?;
     assert_root_access(&layout)?;
-    warn_about_other_pyenv(reporter, &layout);
+    warn_about_other_enchi(reporter, &layout);
 
     let log_path = options.log_path.clone().unwrap_or_else(|| {
         layout
@@ -178,13 +154,7 @@ fn install_with_reporter(
 
     print_summary(reporter, options, &sources, &layout, &log_path);
     if options.dry_run {
-        preview_install(
-            reporter,
-            options,
-            &sources,
-            &layout,
-            was_legacy_install || had_legacy_alias,
-        );
+        preview_install(reporter, options, &sources, &layout);
         return Ok(SelfInstallOutcome {
             layout,
             log_path,
@@ -215,17 +185,8 @@ fn install_with_reporter(
 
     copy_share_assets(reporter, &sources, &layout);
     install_binaries(reporter, &sources, &layout)?;
-    let keep_aliases = match options.legacy_aliases {
-        LegacyAliases::Always => true,
-        LegacyAliases::Never => false,
-        LegacyAliases::Auto => was_legacy_install || had_legacy_alias,
-    };
-    if keep_aliases {
-        install_legacy_aliases(reporter, &layout);
-    }
-
     if cfg!(windows) {
-        write_windows_wrappers(reporter, &layout, sources.mcp.is_some(), keep_aliases)?;
+        write_windows_wrappers(reporter, &layout, sources.mcp.is_some())?;
     }
 
     #[cfg(target_os = "linux")]
@@ -258,6 +219,9 @@ fn install_with_reporter(
     }
 
     run_sanity_checks(reporter, &layout, &sources)?;
+    // Only after profiles and shims point at `enchi`, and it has been seen to run.
+    remove_native_aliases(reporter, &layout);
+    rename_hook_folder(reporter, &layout);
 
     match super::arp::register(&layout, env!("CARGO_PKG_VERSION")) {
         Ok(true) => reporter.info("Registered Enchi in Apps & features."),
@@ -272,6 +236,7 @@ fn install_with_reporter(
         crate::preflight::offer_build_packages();
     }
     finish(reporter, options, &layout, &log_path, &profiles_changed);
+    offer_migration(reporter, options, &layout);
 
     if options.relaunch_gui && layout.gui_exe().is_file() {
         relaunch_gui(reporter, &layout);
@@ -290,7 +255,6 @@ fn preview_install(
     options: &SelfInstallOptions,
     sources: &Sources,
     layout: &InstallLayout,
-    upgrading_legacy: bool,
 ) {
     let missing: Vec<String> = layout
         .managed_dirs()
@@ -313,14 +277,10 @@ fn preview_install(
     }
     reporter.plain(&format!("Would install: {}", binaries.join(", ")));
 
-    let keep_aliases = match options.legacy_aliases {
-        LegacyAliases::Always => true,
-        LegacyAliases::Never => false,
-        LegacyAliases::Auto => upgrading_legacy,
-    };
-    if keep_aliases {
-        reporter
-            .plain("Would keep pyenv, pyenv-mcp and pyenv-gui as aliases for the Enchi binaries.");
+    if !native_alias_files(layout).is_empty() {
+        reporter.plain(
+            "Would remove the pyenv, pyenv-mcp and pyenv-gui commands pyenv-native installed.",
+        );
     }
 
     if options.update_shell_profile && options.shell.has_profile() {
@@ -398,22 +358,13 @@ fn resolve_sources(options: &SelfInstallOptions) -> Result<Sources, String> {
         candidate.is_file().then_some(candidate)
     };
 
-    // The pyenv-native updater runs `<bundle>/pyenv self-install`: that binary is Enchi under its
-    // old name, so when the bundle has no `enchi` next to it, install the running binary itself.
-    let running_as_legacy = crate::current_exe().ok().filter(|exe| {
-        exe.file_stem()
-            .and_then(|stem| stem.to_str())
-            .is_some_and(|stem| stem.eq_ignore_ascii_case(crate::brand::LEGACY_CLI))
-    });
-    let cli = pick(&options.source_cli, CLI_BINARY)
-        .or_else(|| options.source_cli.is_none().then_some(running_as_legacy).flatten())
-        .ok_or_else(|| {
-            format!(
-                "enchi: source binary `{}` was not found in {}. Pass --source-dir or --source-path.",
-                executable_file_name(CLI_BINARY),
-                source_dir.display()
-            )
-        })?;
+    let cli = pick(&options.source_cli, CLI_BINARY).ok_or_else(|| {
+        format!(
+            "enchi: source binary `{}` was not found in {}. Pass --source-dir or --source-path.",
+            executable_file_name(CLI_BINARY),
+            source_dir.display()
+        )
+    })?;
     Ok(Sources {
         cli,
         mcp: pick(&options.source_mcp, MCP_BINARY),
@@ -421,7 +372,37 @@ fn resolve_sources(options: &SelfInstallOptions) -> Result<Sources, String> {
     })
 }
 
+/// Releases before 1.0 read hooks from `pyenv.d`; keep a person's hooks running.
+fn rename_hook_folder(reporter: &mut Reporter<'_>, layout: &InstallLayout) {
+    let root = layout.root();
+    let (old, new) = (root.join("pyenv.d"), root.join("enchi.d"));
+    if !old.is_dir() || new.exists() || crate::pyenv::is_pyenv_checkout(root) {
+        return;
+    }
+    match fs::rename(&old, &new) {
+        Ok(()) => reporter.warn(&format!(
+            "Hooks are read from `enchi.d` now, so `{}` was renamed to `{}`. Plugin commands are called `enchi-<name>`.",
+            old.display(),
+            new.display()
+        )),
+        Err(error) => reporter.warn(&format!(
+            "Hooks are read from `enchi.d` now; rename `{}` yourself ({error}).",
+            old.display()
+        )),
+    }
+}
+
 fn assert_root_state(options: &SelfInstallOptions, layout: &InstallLayout) -> Result<(), String> {
+    // Another pyenv's folder is never installed into, whatever the flags say.
+    let root = layout.root();
+    if !crate::pyenv::is_enchi_root(root)
+        && (crate::pyenv::is_pyenv_checkout(root) || root.join("pyenv-win").is_dir())
+    {
+        return Err(format!(
+            "enchi: `{}` belongs to pyenv, so Enchi will not install into it. Install into ~/.enchi (the default), then run `enchi migrate` to bring your Pythons across.",
+            root.display()
+        ));
+    }
     if layout.cli_exe().exists() || !layout.root().is_dir() || options.force || options.yes {
         return Ok(());
     }
@@ -447,7 +428,7 @@ fn assert_root_access(layout: &InstallLayout) -> Result<(), String> {
             _ => break,
         }
     }
-    let probe = anchor.join(format!(".pyenv-native-write-test-{}", std::process::id()));
+    let probe = anchor.join(format!(".enchi-write-test-{}", std::process::id()));
     match fs::write(&probe, b"") {
         Ok(()) => {
             let _ = fs::remove_file(&probe);
@@ -472,13 +453,13 @@ fn find_on_path(name: &str) -> Option<PathBuf> {
         .find(|candidate| candidate.is_file())
 }
 
-fn warn_about_other_pyenv(reporter: &mut Reporter<'_>, layout: &InstallLayout) {
+fn warn_about_other_enchi(reporter: &mut Reporter<'_>, layout: &InstallLayout) {
     let Some(existing) = find_on_path(CLI_BINARY) else {
         return;
     };
     if !existing.starts_with(layout.bin_dir()) {
         reporter.warn(&format!(
-            "A different pyenv command is already discoverable at `{}`. Restart your shell after install and verify PATH ordering.",
+            "A different enchi command is already discoverable at `{}`. Restart your shell after install and verify PATH ordering.",
             existing.display()
         ));
     }
@@ -689,30 +670,120 @@ fn install_binaries(
     Ok(())
 }
 
-/// Copy the Enchi binaries to their pre-Enchi names so scripts, MCP client configs, desktop
-/// shortcuts and existing shims that still say `pyenv` keep working.
-fn install_legacy_aliases(reporter: &mut Reporter<'_>, layout: &InstallLayout) {
-    for (current, legacy) in layout.alias_pairs() {
-        if !current.is_file() {
-            continue;
+/// The `pyenv`, `pyenv-mcp` and `pyenv-gui` files pyenv-native put in this root's `bin`. A symlink
+/// is left alone: in a pyenv checkout `bin/pyenv` is that project's own.
+fn native_alias_files(layout: &InstallLayout) -> Vec<PathBuf> {
+    let mut names: Vec<String> = crate::pyenv::NATIVE_ALIASES
+        .iter()
+        .map(|name| executable_file_name(name))
+        .collect();
+    if cfg!(windows) {
+        for name in crate::pyenv::NATIVE_ALIASES {
+            names.push(format!("{name}.cmd"));
+            names.push(format!("{name}.ps1"));
         }
-        let name = |path: &Path| {
-            path.file_name()
-                .map(|n| n.to_string_lossy().into_owned())
-                .unwrap_or_default()
-        };
-        match install_binary(&current, &legacy) {
-            Ok(BinaryInstall::Installed) => reporter.info(&format!(
-                "Kept `{}` as an alias for `{}`.",
-                name(&legacy),
-                name(&current)
-            )),
-            Ok(BinaryInstall::AlreadyInPlace) => {}
-            Err(error) => reporter.warn(&format!(
-                "Could not keep `{}` as an alias: {error}",
-                name(&legacy)
-            )),
+        names.push("pyenv-init.cmd".to_string());
+    }
+    names
+        .into_iter()
+        .map(|name| layout.bin_dir().join(name))
+        .filter(|path| fs::symlink_metadata(path).is_ok_and(|meta| meta.is_file()))
+        .collect()
+}
+
+fn remove_native_aliases(reporter: &mut Reporter<'_>, layout: &InstallLayout) {
+    let mut removed = Vec::new();
+    for path in native_alias_files(layout) {
+        let name = path
+            .file_name()
+            .map(|name| name.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        match retire_binary(&path) {
+            Ok(()) => removed.push(name),
+            Err(error) => reporter.warn(&format!("Could not remove `{name}`: {error}")),
         }
+    }
+    if !removed.is_empty() {
+        reporter.warn(&format!(
+            "Removed the old pyenv-native commands ({}). Use `enchi` from now on. MCP client settings that start `pyenv-mcp` must be changed: `enchi-mcp print-config` shows the new entry.",
+            removed.join(", ")
+        ));
+    }
+}
+
+/// Offer to bring a previous setup across: a pyenv-native root (moved) or a pyenv install
+/// (imported). Asks only at a terminal and never does it on its own.
+fn offer_migration(
+    reporter: &mut Reporter<'_>,
+    options: &SelfInstallOptions,
+    layout: &InstallLayout,
+) {
+    if !options.offer_migration {
+        return;
+    }
+    let root = layout.root();
+    let moving = root
+        .file_name()
+        .is_some_and(|name| name == crate::pyenv::DEFAULT_ROOT_DIR);
+    let found = if moving {
+        None
+    } else {
+        crate::pyenv::detect(
+            root,
+            profile::home_dir().as_deref(),
+            env::var_os(crate::pyenv::ROOT_ENV),
+        )
+    };
+    let question = match &found {
+        Some(found) => {
+            reporter.plain("");
+            reporter.info(&format!(
+                "pyenv found at {} with {} Python version(s) and {} virtual environment(s).",
+                found.root.display(),
+                found.runtimes.len(),
+                found.venvs.len()
+            ));
+            "Install the same Pythons and environments in Enchi? pyenv itself is not changed."
+        }
+        None if moving => {
+            reporter.plain("");
+            reporter.info(&format!(
+                "This install still lives in {}, from before the rename.",
+                root.display()
+            ));
+            "Move it to ~/.enchi now? Pythons are reinstalled and environments rebuilt."
+        }
+        None => return,
+    };
+    // `--yes` confirms the install, not this: it is offered again as a command to run.
+    if options.yes || options.force || !io::stdin().is_terminal() {
+        reporter
+            .info("Run `enchi migrate` to see the plan. Nothing changes until you add --apply.");
+        return;
+    }
+    let exe = layout.cli_exe();
+    let run = |args: &[&str]| {
+        Command::new(&exe)
+            .env("ENCHI_ROOT", root)
+            .args(args)
+            .status()
+            .is_ok_and(|status| status.success())
+    };
+    if !run(&["migrate"]) {
+        return;
+    }
+    print!("{question} [y/N] ");
+    let _ = io::stdout().flush();
+    let mut answer = String::new();
+    if io::stdin().read_line(&mut answer).is_err()
+        || !matches!(answer.trim().to_ascii_lowercase().as_str(), "y" | "yes")
+    {
+        reporter.info("Skipped. `enchi migrate` shows the plan again whenever you want it.");
+        return;
+    }
+    if !run(&["migrate", "--apply"]) {
+        reporter
+            .warn("The migration did not finish. Run `enchi migrate --apply` again to continue.");
     }
 }
 
@@ -752,9 +823,8 @@ fn write_windows_wrappers(
     reporter: &mut Reporter<'_>,
     layout: &InstallLayout,
     include_mcp: bool,
-    legacy: bool,
 ) -> Result<(), String> {
-    for (name, contents) in windows_wrapper_files(include_mcp, legacy) {
+    for (name, contents) in windows_wrapper_files(include_mcp) {
         let path = layout.bin_dir().join(name);
         fs::write(&path, contents)
             .map_err(|error| format!("enchi: cannot write {}: {error}", path.display()))?;
@@ -821,7 +891,7 @@ fn configure_shells(
                 ));
             }
             Ok(ProfileUpdate::AlreadyConfigured) => reporter.info(&format!(
-                "Shell profile {} already initialises Enchi (or pyenv); left unchanged.",
+                "Shell profile {} already initialises Enchi; left unchanged.",
                 path.display()
             )),
             Ok(_) => {
@@ -840,7 +910,6 @@ fn configure_shells(
 fn run_checked(exe: &Path, root: &Path, args: &[&str]) -> Result<String, String> {
     let output = Command::new(exe)
         .headless()
-        .env("PYENV_ROOT", root)
         .env("ENCHI_ROOT", root)
         .args(args)
         .stdin(Stdio::null())
@@ -962,7 +1031,7 @@ fn finish(
 
     if options.shell == ShellKind::Cmd {
         reporter.plain(&format!(
-            "CMD note: run '{}\\pyenv-init.cmd' in each interactive CMD session, or wire it into your preferred startup flow.",
+            "CMD note: run '{}\\enchi-init.cmd' in each interactive CMD session, or wire it into your preferred startup flow.",
             layout.bin_dir().display()
         ));
     }

@@ -11,7 +11,7 @@
 mod desktop_integration;
 mod smoke;
 
-use enchi_core::PyenvCommandExt;
+use enchi_core::EnchiCommandExt;
 
 fn get_context_with_dir(workspace_dir: Option<String>) -> Result<enchi_core::AppContext, String> {
     let mut ctx = enchi_core::AppContext::from_system().map_err(|e| e.to_string())?;
@@ -230,7 +230,7 @@ async fn run_bulk_package_updates(
     .await
 }
 
-/// Whether to offer moving a classic `~/.pyenv` root, and what an earlier attempt left behind.
+/// Whether to offer migrating from pyenv-native or pyenv, and what an earlier attempt left behind.
 #[tauri::command]
 async fn get_migration_status(workspace_dir: Option<String>) -> Result<String, String> {
     run_blocking(move || {
@@ -1092,7 +1092,7 @@ fn get_shell_statuses_sync(workspace_dir: Option<String>) -> Result<Vec<ShellSta
     let pwsh_profile = enchi_core::powershell_profile_path(&home, true);
     let pwsh_configured = pwsh_profile.is_file() && {
         let content = std::fs::read_to_string(&pwsh_profile).unwrap_or_default();
-        enchi_core::has_pyenv_init(&content)
+        enchi_core::has_enchi_init(&content)
     };
     statuses.push(ShellStatus {
         name: "PowerShell 7 (pwsh)".to_string(),
@@ -1108,7 +1108,7 @@ fn get_shell_statuses_sync(workspace_dir: Option<String>) -> Result<Vec<ShellSta
         let win_ps_profile = enchi_core::powershell_profile_path(&home, false);
         let win_ps_configured = win_ps_profile.is_file() && {
             let content = std::fs::read_to_string(&win_ps_profile).unwrap_or_default();
-            enchi_core::has_pyenv_init(&content)
+            enchi_core::has_enchi_init(&content)
         };
         statuses.push(ShellStatus {
             name: "Windows PowerShell 5.1".to_string(),
@@ -1124,7 +1124,7 @@ fn get_shell_statuses_sync(workspace_dir: Option<String>) -> Result<Vec<ShellSta
     let zsh_profile = home.join(".zshrc");
     let zsh_configured = zsh_profile.is_file() && {
         let content = std::fs::read_to_string(&zsh_profile).unwrap_or_default();
-        enchi_core::has_pyenv_init(&content)
+        enchi_core::has_enchi_init(&content)
     };
     statuses.push(ShellStatus {
         name: "Zsh".to_string(),
@@ -1143,7 +1143,7 @@ fn get_shell_statuses_sync(workspace_dir: Option<String>) -> Result<Vec<ShellSta
     let bash_profile = home.join(".bashrc");
     let bash_configured = bash_profile.is_file() && {
         let content = std::fs::read_to_string(&bash_profile).unwrap_or_default();
-        enchi_core::has_pyenv_init(&content)
+        enchi_core::has_enchi_init(&content)
     };
     statuses.push(ShellStatus {
         name: "Bash".to_string(),
@@ -1162,7 +1162,7 @@ fn get_shell_statuses_sync(workspace_dir: Option<String>) -> Result<Vec<ShellSta
     let fish_profile = home.join(".config").join("fish").join("config.fish");
     let fish_configured = fish_profile.is_file() && {
         let content = std::fs::read_to_string(&fish_profile).unwrap_or_default();
-        enchi_core::has_pyenv_init(&content)
+        enchi_core::has_enchi_init(&content)
     };
     statuses.push(ShellStatus {
         name: "Fish".to_string(),
@@ -1213,7 +1213,7 @@ fn configure_shell_impl(shell_name: &str, profile_path: &str) -> Result<(), Stri
 
 #[derive(serde::Serialize)]
 struct InstallStatus {
-    /// Managed binaries exist under PYENV_ROOT/bin (or a portable sibling layout).
+    /// Managed binaries exist under ENCHI_ROOT/bin (or a portable sibling layout).
     is_installed: bool,
     root: Option<String>,
     is_portable: bool,
@@ -1248,12 +1248,11 @@ fn path_has_entry(path_env: &str, target: &std::path::Path) -> bool {
 
 fn managed_binaries_present(root: &std::path::Path) -> bool {
     let bin = root.join("bin");
-    [enchi_core::brand::CLI, enchi_core::brand::LEGACY_CLI]
-        .iter()
-        .any(|name| bin.join(enchi_core::brand::exe_name(name)).is_file())
+    bin.join(enchi_core::brand::exe_name(enchi_core::brand::CLI))
+        .is_file()
 }
 
-/// Whether `name` (this tool's command, current or pre-Enchi) resolves on the launch PATH.
+/// Whether `name` resolves on the launch PATH.
 fn command_on_launch_path(name: &str) -> bool {
     let program = if cfg!(windows) { "where.exe" } else { "which" };
     let mut command = std::process::Command::new(program);
@@ -1289,11 +1288,7 @@ fn any_shell_profile_configured(home: &std::path::Path) -> bool {
             && std::fs::read_to_string(&path)
                 .map(|content| {
                     let lower = content.to_ascii_lowercase();
-                    lower.contains("enchi init")
-                        || lower.contains("pyenv init")
-                        || lower.contains("pyenv-native")
-                        || lower.contains("enchi_root")
-                        || (lower.contains("pyenv_root") && lower.contains("shims"))
+                    lower.contains("enchi init") || lower.contains("enchi_root")
                 })
                 .unwrap_or(false)
     })
@@ -1342,7 +1337,7 @@ fn finalize_managed_install(ctx: &enchi_core::AppContext) -> Result<String, Stri
         }
         let already = profile.is_file()
             && std::fs::read_to_string(&profile)
-                .map(|c| enchi_core::has_pyenv_init(&c))
+                .map(|c| enchi_core::has_enchi_init(&c))
                 .unwrap_or(false);
         if already {
             continue;
@@ -1385,14 +1380,13 @@ fn check_install_status_sync() -> InstallStatus {
     }
     .to_string();
 
-    let cli_on_path = command_on_launch_path(enchi_core::brand::CLI)
-        || command_on_launch_path(enchi_core::brand::LEGACY_CLI);
+    let cli_on_path = command_on_launch_path(enchi_core::brand::CLI);
 
     let exe_path = std::env::current_exe().unwrap_or_default();
     let parent = exe_path.parent().unwrap_or(std::path::Path::new("."));
-    let is_portable = [enchi_core::brand::CLI, enchi_core::brand::LEGACY_CLI]
-        .iter()
-        .any(|name| parent.join(enchi_core::brand::exe_name(name)).exists());
+    let is_portable = parent
+        .join(enchi_core::brand::exe_name(enchi_core::brand::CLI))
+        .exists();
 
     let ctx = enchi_core::AppContext::from_system();
     let home = get_home_dir().ok();
@@ -1445,7 +1439,7 @@ fn check_install_status_sync() -> InstallStatus {
 }
 
 #[tauri::command]
-async fn install_local_pyenv() -> Result<String, String> {
+async fn install_local_enchi() -> Result<String, String> {
     let result = tokio::task::spawn_blocking(|| {
         let ctx = enchi_core::AppContext::from_system().map_err(|e| e.to_string())?;
 
@@ -1463,6 +1457,8 @@ async fn install_local_pyenv() -> Result<String, String> {
         let mut options = enchi_core::SelfInstallOptions::new(ctx.root.clone());
         options.source_dir = Some(source_dir);
         options.yes = true;
+        // The dashboard offers migration itself.
+        options.offer_migration = false;
         // A desktop app should not install other software behind the user's back.
         options.install_powershell7 = enchi_core::PowerShell7Mode::Never;
 
@@ -1678,11 +1674,6 @@ fn get_cache_stats_sync(workspace_dir: Option<String>) -> Result<CacheStatsGui, 
             "Python downloads / packages",
             cache_root.join("packages"),
         ),
-        cache_entry(
-            "python-build",
-            "python-build cache",
-            cache_root.join("python-build"),
-        ),
         cache_entry("metadata", "Metadata cache", cache_root.join("metadata")),
     ];
 
@@ -1724,7 +1715,6 @@ fn purge_cache_sync(workspace_dir: Option<String>, target: String) -> Result<Str
     let cache_root = ctx.cache_dir();
     let allowed = [
         ("packages", cache_root.join("packages")),
-        ("python-build", cache_root.join("python-build")),
         ("metadata", cache_root.join("metadata")),
         ("all", cache_root.clone()),
     ];
@@ -1854,7 +1844,7 @@ fn main() {
             open_url,
             open_app_execution_aliases,
             check_install_status,
-            install_local_pyenv,
+            install_local_enchi,
             get_pip_packages,
             get_outdated_packages,
             check_pip_conflicts,

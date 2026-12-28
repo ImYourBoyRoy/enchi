@@ -38,7 +38,7 @@ cli-version-file-read-about = .python-version फ़ाइल की साम�
 cli-self-install-about = रिलीज़ बंडल से Enchi इंस्टॉल या रिपेयर करें
 cli-self-uninstall-about = सिस्टम से Enchi अनइंस्टॉल करें
 cli-agent-skills-about = कोडिंग असिस्टेंट के लिए Enchi स्किल इंस्टॉल करें
-cli-migrate-about = pyenv रूट को ~/.enchi में ले जाएँ (पहले योजना दिखाता है)
+cli-migrate-about = pyenv-native या pyenv इंस्टॉल को लाएँ (पहले योजना दिखाता है)
 cli-help-about = किसी कमांड की सहायता दिखाएँ
 cli-commands-about = सभी उपलब्ध enchi कमांड सूचीबद्ध करें
 cli-hooks-about = दिए गए कमांड के निष्पादन योग्य हुक सूचीबद्ध करें
@@ -93,6 +93,6 @@ cli-help-concepts =
       संस्करण: `enchi install` से इंस्टॉल किए गए Python एनवायरनमेंट, `$(enchi root)/versions` में।
       प्रबंधित एनवायरनमेंट: `$(enchi root)/venvs/<runtime>/<name>` में नामित वर्चुअल एनवायरनमेंट। `enchi venv create` और `enchi venv use` को प्राथमिकता दें।
       खोज: `enchi install --list 3.13` या `enchi available 3.13`।
-      चयन: PYENV_VERSION, फिर `.python-version`, फिर वैश्विक संस्करण फ़ाइल।
+      चयन: ENCHI_VERSION, फिर `.python-version`, फिर वैश्विक संस्करण फ़ाइल।
     
     विस्तृत सहायता के लिए `enchi help <command>` चलाएँ। दस्तावेज़: https://github.com/imyourboyroy/enchi

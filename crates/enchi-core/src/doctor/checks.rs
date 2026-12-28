@@ -4,9 +4,9 @@
 use std::env;
 use std::path::{Path, PathBuf};
 
-use crate::context::{AppContext, is_pyenv_win_root};
+use crate::context::AppContext;
 use crate::executable::find_system_python_command;
-use crate::install::resolve_python_build_path;
+use crate::migrate::Machine;
 use crate::runtime::search_path_entries;
 use crate::version::{SelectedVersions, resolve_selected_versions};
 
@@ -122,6 +122,7 @@ pub(super) fn collect_checks_for_platform(
     checks.extend(migrate_checks(
         ctx,
         crate::migrate::default_new_root().as_deref(),
+        &Machine::current(),
     ));
 
     if platform == "windows" {
@@ -386,11 +387,15 @@ fn plugin_path_search_check(ctx: &AppContext) -> DoctorCheck {
 /// Offer `enchi migrate` for a root that is not at the default location, and warn about a
 /// migration that was started and not finished. Never more than informational for the offer:
 /// moving a root is optional and is never pushed.
-pub(super) fn migrate_checks(ctx: &AppContext, new_root: Option<&Path>) -> Vec<DoctorCheck> {
+pub(super) fn migrate_checks(
+    ctx: &AppContext,
+    new_root: Option<&Path>,
+    machine: &Machine,
+) -> Vec<DoctorCheck> {
     let Some(to) = new_root else {
         return Vec::new();
     };
-    let status = crate::migrate::migration_status(ctx, to);
+    let status = crate::migrate::migration_status_on(ctx, to, machine);
     if let Some(record) = status.record.as_ref().filter(|record| record.unfinished()) {
         return vec![DoctorCheck {
             name: "migrate-unfinished".to_string(),
@@ -405,14 +410,27 @@ pub(super) fn migrate_checks(ctx: &AppContext, new_root: Option<&Path>) -> Vec<D
         }];
     }
     if status.offer {
-        return vec![DoctorCheck {
-            name: "migrate-available".to_string(),
-            status: DoctorStatus::Info,
-            detail: crate::i18n::lookup_with_args(
+        // A pyenv-native folder should be moved; another project's pyenv is only worth a mention.
+        let (name, level, message) = match status.kind {
+            crate::migrate::MigrationKind::Move => (
+                "migrate-available",
+                DoctorStatus::Warn,
                 "doctor-migrate-available",
+            ),
+            crate::migrate::MigrationKind::Import => (
+                "import-available",
+                DoctorStatus::Info,
+                "doctor-import-available",
+            ),
+        };
+        return vec![DoctorCheck {
+            name: name.to_string(),
+            status: level,
+            detail: crate::i18n::lookup_with_args(
+                message,
                 &std::collections::HashMap::from([
-                    ("path".to_string(), ctx.root.display().to_string()),
-                    ("to".to_string(), to.display().to_string()),
+                    ("path".to_string(), status.from.display().to_string()),
+                    ("to".to_string(), status.to.display().to_string()),
                 ]),
             ),
         }];
@@ -478,11 +496,10 @@ fn functional_shim_check(ctx: &AppContext, selected: &SelectedVersions) -> Docto
         };
     }
 
-    use crate::process::PyenvCommandExt;
+    use crate::process::EnchiCommandExt;
     let output = std::process::Command::new(&python_shim)
         .headless()
         .arg("--version")
-        .env("PYENV_ROOT", &ctx.root)
         .env("ENCHI_ROOT", &ctx.root)
         .output();
 
@@ -526,16 +543,6 @@ fn functional_shim_check(ctx: &AppContext, selected: &SelectedVersions) -> Docto
 
 fn pyenv_win_conflict_checks(ctx: &AppContext) -> Vec<DoctorCheck> {
     let mut checks = Vec::new();
-
-    if let Ok(env_root) = env::var("PYENV_ROOT")
-        && is_pyenv_win_root(Path::new(&env_root))
-    {
-        checks.push(DoctorCheck {
-            name: "pyenv-win-root-conflict".to_string(),
-            status: DoctorStatus::Warn,
-            detail: i18n_args("doctor-pyenv-win-root", &[("path", env_root)]),
-        });
-    }
 
     let exe_dir = ctx.bin_dir();
     let shims_dir = ctx.shims_dir();
@@ -641,27 +648,6 @@ fn windows_powershell_7_check(ctx: &AppContext) -> DoctorCheck {
     }
 }
 
-fn non_windows_python_build_check(ctx: &AppContext) -> DoctorCheck {
-    match resolve_python_build_path(ctx) {
-        Ok(path) => DoctorCheck {
-            name: "python-build-backend".to_string(),
-            status: DoctorStatus::Ok,
-            detail: i18n_args(
-                "doctor-python-build-ok",
-                &[("path", path.display().to_string())],
-            ),
-        },
-        Err(error) => DoctorCheck {
-            name: "python-build-backend".to_string(),
-            status: DoctorStatus::Info,
-            detail: i18n_args(
-                "doctor-python-build-optional",
-                &[("error", error.to_string())],
-            ),
-        },
-    }
-}
-
 fn non_windows_source_build_checks(ctx: &AppContext, platform: &str) -> Vec<DoctorCheck> {
     let mut checks = Vec::new();
 
@@ -726,7 +712,6 @@ fn non_windows_source_build_checks(ctx: &AppContext, platform: &str) -> Vec<Doct
         },
     });
 
-    checks.push(non_windows_python_build_check(ctx));
     checks
 }
 

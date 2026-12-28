@@ -148,7 +148,7 @@ fn with_notes(ctx: &AppContext, global: bool, mut report: CommandReport) -> Comm
     }
     if let Some(active) = &ctx.env_version {
         report.stdout.push(format!(
-            "Note: this shell is pinned to {active} by PYENV_VERSION; run `enchi shell --unset` to release it."
+            "Note: this shell is pinned to {active} by ENCHI_VERSION; run `enchi shell --unset` to release it."
         ));
     } else if global && let Some(file) = find_local_version_file(&ctx.dir) {
         report.stdout.push(format!(

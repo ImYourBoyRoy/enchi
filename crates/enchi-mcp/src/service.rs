@@ -176,7 +176,7 @@ impl EnchiMcpServer {
     #[tool(
         name = "migrate_plan",
         annotations(read_only_hint = true, open_world_hint = false),
-        description = "Plan moving a classic ~/.pyenv root to ~/.enchi: what moves, what is rebuilt, what cannot be reproduced, disk needed and blockers. Read-only; it never applies. Applying is a user-approved `enchi migrate --apply` (or the GUI), so show the plan and ask."
+        description = "Plan a migration: moving a pyenv-native ~/.pyenv folder to ~/.enchi, or importing the versions and virtual environments of another pyenv, which is only read. Shows what moves or is rebuilt, what cannot be reproduced, disk needed and blockers. Read-only; it never applies. Applying is a user-approved `enchi migrate --apply` (or the GUI), so show the plan and ask."
     )]
     pub async fn migrate_plan(
         &self,

@@ -98,7 +98,6 @@ jobs:
         shell: bash
         run: |
           PYTHONPATH=./python-package/src python -m unittest discover -s ./python-package/tests -p "test_*.py"
-          PYTHONPATH=./python-package/src:./python-package-legacy/src python -m unittest discover -s ./python-package-legacy/tests -p "test_*.py"
 
       - name: Build CLI for bash shell smoke test
         shell: bash
@@ -112,24 +111,18 @@ jobs:
         shell: bash
         run: cargo xtask bundle --output-root ./dist
 
-      - name: Check the legacy bridge archive (pyenv-native-linux-x64)
+      - name: Check the release archive
         shell: bash
         run: |
           set -euo pipefail
-          # Already-installed pyenv-native binaries download exactly this asset name and run
-          # `<bundle>/pyenv self-install` from it, so it must carry a working `pyenv`.
-          test -f ./dist/pyenv-native-linux-x64.tar.gz.sha256
-          (cd ./dist && sha256sum -c pyenv-native-linux-x64.tar.gz.sha256)
-          legacy="$(mktemp -d)"
-          tar -xzf ./dist/pyenv-native-linux-x64.tar.gz -C "$legacy"
-          "$legacy/pyenv" --version
-          "$legacy/enchi" --version
-          cmp "$legacy/pyenv" "$legacy/enchi"
-          grep -q '"legacy_executable": "pyenv"' "$legacy/bundle-manifest.json"
           current="$(mktemp -d)"
           tar -xzf ./dist/enchi-linux-x64.tar.gz -C "$current"
-          test ! -e "$current/pyenv"
           test -x "$current/enchi" && test -x "$current/enchi-mcp"
+          test ! -e "$current/pyenv"
+          if ls ./dist | grep -q '^pyenv'; then
+            echo "error: a release file still uses the old name" >&2
+            exit 1
+          fi
 
       - name: Build Debian and RPM packages
         shell: bash
@@ -143,10 +136,8 @@ jobs:
           set -euo pipefail
           sudo dpkg -i ./dist/enchi_*_amd64.deb
           enchi --version
-          # The compatibility links keep `pyenv` and `pyenv-mcp` resolving.
-          test -L /usr/bin/pyenv
-          test -L /usr/bin/pyenv-mcp
-          pyenv --version
+          test ! -e /usr/bin/pyenv
+          test ! -e /usr/bin/pyenv-mcp
           if out="$(enchi self-update --check 2>&1)"; then
             echo "self-update should refuse on a package-managed install" >&2
             exit 1
@@ -155,7 +146,6 @@ jobs:
           echo "$out" | grep -q "managed by a package manager"
           sudo dpkg -r enchi
           test ! -e /usr/bin/enchi
-          test ! -L /usr/bin/pyenv
 
       - name: Inspect the .rpm
         shell: bash
@@ -163,7 +153,7 @@ jobs:
           sudo apt-get install -y --no-install-recommends rpm
           rpm -qpi ./dist/enchi-*.x86_64.rpm
           rpm -qpl ./dist/enchi-*.x86_64.rpm | grep -q '^/usr/bin/enchi$'
-          rpm -qpl ./dist/enchi-*.x86_64.rpm | grep -q '^/usr/bin/pyenv$'
+          if rpm -qpl ./dist/enchi-*.x86_64.rpm | grep -q '^/usr/bin/pyenv'; then exit 1; fi
           rpm -qp --obsoletes ./dist/enchi-*.x86_64.rpm | grep -q '^pyenv-native'
           rpm -qp --provides ./dist/enchi-*.x86_64.rpm | grep -q '^pyenv-native'
 
@@ -229,16 +219,14 @@ jobs:
           apt-get update -qq
           apt-get install -y --no-install-recommends /packages/enchi_*_amd64.deb
           enchi --version
-          pyenv --version
+          test ! -e /usr/bin/pyenv
           enchi-mcp guide >/dev/null
-          pyenv-mcp guide >/dev/null
           out="$(enchi self-update --check 2>&1 || true)"
           echo "$out"
           echo "$out" | grep -q "managed by a package manager"
           sh -c '. /etc/profile.d/enchi.sh; echo "$PATH"' | grep -q /.enchi/shims
           apt-get remove -y enchi
           test ! -e /usr/bin/enchi
-          test ! -L /usr/bin/pyenv
           EOS
           else
             cat > "$check" <<'EOS'
@@ -248,13 +236,12 @@ jobs:
             dnf install -y --nogpgcheck /packages/enchi-*.x86_64.rpm
           fi
           enchi --version
-          pyenv --version
+          test ! -e /usr/bin/pyenv
           out="$(enchi self-update --check 2>&1 || true)"
           echo "$out"
           echo "$out" | grep -q "managed by a package manager"
           rpm -e enchi
           test ! -e /usr/bin/enchi
-          test ! -L /usr/bin/pyenv
           EOS
           fi
           docker run --rm -v "$PWD/packages:/packages:ro" -v "$check:/check.sh:ro" "${{ matrix.image }}" sh -e /check.sh
@@ -353,11 +340,9 @@ jobs:
           }
 
 
-      - name: Build Python install package smoke test (enchi and the legacy wrapper)
+      - name: Build Python install package smoke test
         shell: pwsh
-        run: |
-          cargo xtask python build --python python
-          cargo xtask python build --python python --legacy
+        run: cargo xtask python build --python python
 
   windows-arm64-smoke:
     runs-on: windows-latest
@@ -506,7 +491,6 @@ jobs:
         shell: bash
         run: |
           PYTHONPATH=./python-package/src python -m unittest discover -s ./python-package/tests -p "test_*.py"
-          PYTHONPATH=./python-package/src:./python-package-legacy/src python -m unittest discover -s ./python-package-legacy/tests -p "test_*.py"
 
       - name: Build macOS arm64 release bundle smoke test
         shell: bash
@@ -553,7 +537,6 @@ jobs:
         shell: bash
         run: |
           PYTHONPATH=./python-package/src python -m unittest discover -s ./python-package/tests -p "test_*.py"
-          PYTHONPATH=./python-package/src:./python-package-legacy/src python -m unittest discover -s ./python-package-legacy/tests -p "test_*.py"
 
       - name: Build macOS x64 release bundle smoke test
         shell: bash

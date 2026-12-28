@@ -7,8 +7,10 @@ use super::engine::Backend;
 use crate::config::load_config;
 use crate::context::AppContext;
 use crate::install::{install_runtime_plan_with_progress, resolve_install_plan};
-use crate::installer::{LegacyAliases, SelfInstallOptions, run_self_install};
-use crate::venv::{RebuildMode, VenvPackages, inspect_venv_packages, rebuild_venv_in_root};
+use crate::installer::{SelfInstallOptions, run_self_install};
+use crate::venv::{
+    RebuildMode, VenvPackages, carry_packages_into, inspect_venv_packages, rebuild_venv_in_root,
+};
 
 pub struct SystemBackend {
     template: AppContext,
@@ -54,8 +56,7 @@ impl SystemBackend {
         options.add_to_user_path = profile;
         options.force = true;
         options.yes = true;
-        // Someone with a pyenv-native install has scripts that say `pyenv`; keep that working.
-        options.legacy_aliases = LegacyAliases::Always;
+        options.offer_migration = false;
         options
     }
 }
@@ -107,6 +108,28 @@ impl Backend for SystemBackend {
         let message = format!("{} packages restored with {how}", rebuilt.packages);
         progress(&format!("  {message}"));
         Ok(message)
+    }
+
+    fn carry_packages(
+        &mut self,
+        python: &Path,
+        to: &Path,
+        name: &str,
+        progress: &mut dyn FnMut(&str),
+    ) -> Result<(), String> {
+        let ctx = self.context_for(to);
+        let carried = carry_packages_into(&ctx, python, name)?;
+        if carried.packages > 0 {
+            progress(&format!("  {} added packages copied", carried.packages));
+        }
+        Ok(())
+    }
+
+    fn rehash(&mut self, to: &Path, _progress: &mut dyn FnMut(&str)) -> Result<(), String> {
+        let ctx = self.context_for(to);
+        crate::shim::rehash_shims(&ctx)
+            .map(|_| ())
+            .map_err(|error| error.to_string())
     }
 
     fn rewire(&mut self, root: &Path, progress: &mut dyn FnMut(&str)) -> Result<(), String> {

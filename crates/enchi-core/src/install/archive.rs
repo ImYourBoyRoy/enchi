@@ -14,9 +14,9 @@ use tar::Archive;
 use zip::ZipArchive;
 
 use crate::context::AppContext;
-use crate::error::PyenvError;
+use crate::error::EnchiError;
 use crate::http::build_blocking_client;
-use crate::process::PyenvCommandExt;
+use crate::process::EnchiCommandExt;
 
 use super::checksum::{read_digest_sidecar, verify_package_digest};
 use super::report::{io_error, pip_wrapper_names, sanitize_for_fs};
@@ -26,7 +26,7 @@ pub(super) fn download_package(
     ctx: &AppContext,
     plan: &InstallPlan,
     mut on_progress: Option<&mut dyn FnMut(String)>,
-) -> Result<(), PyenvError> {
+) -> Result<(), EnchiError> {
     if plan.cache_path.is_file() {
         match verify_package_digest(ctx, plan, &plan.cache_path) {
             Ok(()) => {
@@ -52,7 +52,7 @@ pub(super) fn download_package(
     let parent = plan
         .cache_path
         .parent()
-        .ok_or_else(|| PyenvError::Io("enchi: invalid cache path".to_string()))?;
+        .ok_or_else(|| EnchiError::Io("enchi: invalid cache path".to_string()))?;
     fs::create_dir_all(parent).map_err(io_error)?;
 
     let extension = plan
@@ -70,21 +70,21 @@ pub(super) fn download_package(
     }
 
     let client = build_blocking_client()
-        .map_err(|error| PyenvError::Io(format!("enchi: failed to build HTTP client: {error}")))?;
+        .map_err(|error| EnchiError::Io(format!("enchi: failed to build HTTP client: {error}")))?;
 
     if let Some(callback) = on_progress.as_mut() {
         callback(format!("starting download from {}", plan.download_url));
     }
 
     let response = client.get(&plan.download_url).send().map_err(|error| {
-        PyenvError::Io(format!(
+        EnchiError::Io(format!(
             "enchi: failed to download {}: {error}",
             plan.download_url
         ))
     })?;
 
     let mut response = response.error_for_status().map_err(|error| {
-        PyenvError::Io(format!(
+        EnchiError::Io(format!(
             "enchi: failed to download {}: {error}",
             plan.download_url
         ))
@@ -98,7 +98,7 @@ pub(super) fn download_package(
 
     loop {
         let bytes_read = response.read(&mut buffer).map_err(|error| {
-            PyenvError::Io(format!(
+            EnchiError::Io(format!(
                 "enchi: failed to download {}: {error}",
                 plan.download_url
             ))
@@ -141,7 +141,7 @@ pub(super) fn download_package(
     Ok(())
 }
 
-pub(super) fn extract_archive(plan: &InstallPlan, destination: &Path) -> Result<(), PyenvError> {
+pub(super) fn extract_archive(plan: &InstallPlan, destination: &Path) -> Result<(), EnchiError> {
     if is_zip_extension(plan.cache_path.as_path()) && plan.provider != "windows-cpython-nuget" {
         extract_root_archive(&plan.cache_path, destination)
     } else if is_tar_archive_extension(plan.cache_path.as_path()) {
@@ -154,12 +154,12 @@ pub(super) fn extract_archive(plan: &InstallPlan, destination: &Path) -> Result<
 pub(super) fn extract_tools_archive(
     archive_path: &Path,
     destination: &Path,
-) -> Result<(), PyenvError> {
+) -> Result<(), EnchiError> {
     prepare_clean_directory(destination)?;
 
     let file = fs::File::open(archive_path).map_err(io_error)?;
     let mut archive = ZipArchive::new(file).map_err(|error| {
-        PyenvError::Io(format!(
+        EnchiError::Io(format!(
             "enchi: failed to open {}: {error}",
             archive_path.display()
         ))
@@ -167,7 +167,7 @@ pub(super) fn extract_tools_archive(
 
     for index in 0..archive.len() {
         let mut entry = archive.by_index(index).map_err(|error| {
-            PyenvError::Io(format!("enchi: failed to read archive entry: {error}"))
+            EnchiError::Io(format!("enchi: failed to read archive entry: {error}"))
         })?;
         let Some(path) = entry.enclosed_name().map(|value| value.to_path_buf()) else {
             continue;
@@ -191,7 +191,7 @@ pub(super) fn extract_tools_archive(
 
         let mut output = fs::File::create(&output_path).map_err(io_error)?;
         std::io::copy(&mut entry, &mut output).map_err(|error| {
-            PyenvError::Io(format!(
+            EnchiError::Io(format!(
                 "enchi: failed to extract {}: {error}",
                 output_path.display()
             ))
@@ -205,12 +205,12 @@ pub(super) fn extract_tools_archive(
 pub(super) fn extract_root_archive(
     archive_path: &Path,
     destination: &Path,
-) -> Result<(), PyenvError> {
+) -> Result<(), EnchiError> {
     prepare_clean_directory(destination)?;
 
     let file = fs::File::open(archive_path).map_err(io_error)?;
     let mut archive = ZipArchive::new(file).map_err(|error| {
-        PyenvError::Io(format!(
+        EnchiError::Io(format!(
             "enchi: failed to open {}: {error}",
             archive_path.display()
         ))
@@ -218,7 +218,7 @@ pub(super) fn extract_root_archive(
 
     for index in 0..archive.len() {
         let mut entry = archive.by_index(index).map_err(|error| {
-            PyenvError::Io(format!("enchi: failed to read archive entry: {error}"))
+            EnchiError::Io(format!("enchi: failed to read archive entry: {error}"))
         })?;
         let Some(path) = entry.enclosed_name().map(|value| value.to_path_buf()) else {
             continue;
@@ -243,7 +243,7 @@ pub(super) fn extract_root_archive(
 
         let mut output = fs::File::create(&output_path).map_err(io_error)?;
         std::io::copy(&mut entry, &mut output).map_err(|error| {
-            PyenvError::Io(format!(
+            EnchiError::Io(format!(
                 "enchi: failed to extract {}: {error}",
                 output_path.display()
             ))
@@ -257,7 +257,7 @@ pub(super) fn extract_root_archive(
 pub(super) fn extract_tar_root_archive(
     archive_path: &Path,
     destination: &Path,
-) -> Result<(), PyenvError> {
+) -> Result<(), EnchiError> {
     prepare_clean_directory(destination)?;
 
     let file = fs::File::open(archive_path).map_err(io_error)?;
@@ -283,7 +283,7 @@ pub(super) fn extract_tar_root_archive(
             archive_path,
         )?;
     } else {
-        return Err(PyenvError::Io(format!(
+        return Err(EnchiError::Io(format!(
             "enchi: unsupported archive format: {}",
             archive_path.display()
         )));
@@ -292,7 +292,7 @@ pub(super) fn extract_tar_root_archive(
     flatten_single_top_level_directory(destination)
 }
 
-fn prepare_clean_directory(destination: &Path) -> Result<(), PyenvError> {
+fn prepare_clean_directory(destination: &Path) -> Result<(), EnchiError> {
     if destination.exists() {
         fs::remove_dir_all(destination).map_err(io_error)?;
     }
@@ -303,21 +303,21 @@ fn unpack_tar_entries<R: Read>(
     mut archive: Archive<R>,
     destination: &Path,
     archive_path: &Path,
-) -> Result<(), PyenvError> {
+) -> Result<(), EnchiError> {
     for entry in archive.entries().map_err(|error| {
-        PyenvError::Io(format!(
+        EnchiError::Io(format!(
             "enchi: failed to read {}: {error}",
             archive_path.display()
         ))
     })? {
         let mut entry = entry.map_err(|error| {
-            PyenvError::Io(format!(
+            EnchiError::Io(format!(
                 "enchi: failed to read archive entry in {}: {error}",
                 archive_path.display()
             ))
         })?;
         entry.unpack_in(destination).map_err(|error| {
-            PyenvError::Io(format!(
+            EnchiError::Io(format!(
                 "enchi: refused to extract unsafe path from {}: {error}",
                 archive_path.display()
             ))
@@ -326,7 +326,7 @@ fn unpack_tar_entries<R: Read>(
     Ok(())
 }
 
-fn flatten_single_top_level_directory(destination: &Path) -> Result<(), PyenvError> {
+fn flatten_single_top_level_directory(destination: &Path) -> Result<(), EnchiError> {
     let mut entries = fs::read_dir(destination)
         .map_err(io_error)?
         .filter_map(|entry| entry.ok())
@@ -350,7 +350,7 @@ fn flatten_single_top_level_directory(destination: &Path) -> Result<(), PyenvErr
     fs::remove_dir_all(&root).map_err(io_error)
 }
 
-fn move_path(source: &Path, destination: &Path) -> Result<(), PyenvError> {
+fn move_path(source: &Path, destination: &Path) -> Result<(), EnchiError> {
     match fs::rename(source, destination) {
         Ok(_) => Ok(()),
         Err(_) => {
@@ -390,7 +390,7 @@ fn is_tar_archive_extension(path: &Path) -> bool {
         || lower.ends_with(".tbz2")
 }
 
-pub(super) fn move_directory(source: &Path, destination: &Path) -> Result<(), PyenvError> {
+pub(super) fn move_directory(source: &Path, destination: &Path) -> Result<(), EnchiError> {
     match fs::rename(source, destination) {
         Ok(_) => Ok(()),
         Err(_) => {
@@ -400,7 +400,7 @@ pub(super) fn move_directory(source: &Path, destination: &Path) -> Result<(), Py
     }
 }
 
-fn copy_dir_recursive(source: &Path, destination: &Path) -> Result<(), PyenvError> {
+fn copy_dir_recursive(source: &Path, destination: &Path) -> Result<(), EnchiError> {
     fs::create_dir_all(destination).map_err(io_error)?;
     for entry in fs::read_dir(source).map_err(io_error)? {
         let entry = entry.map_err(io_error)?;
@@ -418,17 +418,17 @@ fn copy_dir_recursive(source: &Path, destination: &Path) -> Result<(), PyenvErro
     Ok(())
 }
 
-pub(super) fn validate_python(python_executable: &Path) -> Result<(), PyenvError> {
+pub(super) fn validate_python(python_executable: &Path) -> Result<(), EnchiError> {
     run_python(python_executable, &["-V"])
 }
 
-pub(super) fn run_python(python_executable: &Path, args: &[&str]) -> Result<(), PyenvError> {
+pub(super) fn run_python(python_executable: &Path, args: &[&str]) -> Result<(), EnchiError> {
     let output = Command::new(python_executable)
         .headless()
         .args(args)
         .output()
         .map_err(|error| {
-            PyenvError::Io(format!(
+            EnchiError::Io(format!(
                 "enchi: failed to run {}: {error}",
                 python_executable.display()
             ))
@@ -446,7 +446,7 @@ pub(super) fn run_python(python_executable: &Path, args: &[&str]) -> Result<(), 
         } else {
             format!("exit status {}", output.status)
         };
-        Err(PyenvError::Io(format!(
+        Err(EnchiError::Io(format!(
             "enchi: command `{}` failed: {detail}",
             render_command(python_executable, args)
         )))
@@ -459,7 +459,7 @@ fn render_command(executable: &Path, args: &[&str]) -> String {
     parts.join(" ")
 }
 
-pub(super) fn write_install_receipt(plan: &InstallPlan) -> Result<PathBuf, PyenvError> {
+pub(super) fn write_install_receipt(plan: &InstallPlan) -> Result<PathBuf, EnchiError> {
     let digest = read_digest_sidecar(&plan.cache_path);
     let receipt = InstallReceipt {
         requested_version: plan.requested_version.clone(),
@@ -486,12 +486,12 @@ pub(super) fn write_install_receipt(plan: &InstallPlan) -> Result<PathBuf, Pyenv
 
     let receipt_path = plan.install_dir.join(INSTALL_RECEIPT_FILE);
     let contents = serde_json::to_string_pretty(&receipt)
-        .map_err(|error| PyenvError::Io(format!("enchi: failed to serialize receipt: {error}")))?;
+        .map_err(|error| EnchiError::Io(format!("enchi: failed to serialize receipt: {error}")))?;
     fs::write(&receipt_path, contents).map_err(io_error)?;
     Ok(receipt_path)
 }
 
-pub(super) fn ensure_pip_wrappers(plan: &InstallPlan) -> Result<(), PyenvError> {
+pub(super) fn ensure_pip_wrappers(plan: &InstallPlan) -> Result<(), EnchiError> {
     let scripts_dir = plan.install_dir.join("Scripts");
     fs::create_dir_all(&scripts_dir).map_err(io_error)?;
 

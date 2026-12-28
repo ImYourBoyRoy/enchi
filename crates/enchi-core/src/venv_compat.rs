@@ -5,7 +5,7 @@
 
 use crate::command::CommandReport;
 use crate::context::AppContext;
-use crate::error::PyenvError;
+use crate::error::EnchiError;
 use crate::venv::{
     ManagedVenvInfo, cmd_venv_create, cmd_venv_delete, cmd_venv_list, resolve_managed_venv,
 };
@@ -48,7 +48,7 @@ pub fn cmd_virtualenv_prefix(ctx: &AppContext, spec: Option<&str>) -> CommandRep
 fn resolve_target_managed_venv(
     ctx: &AppContext,
     spec: Option<&str>,
-) -> Result<ManagedVenvInfo, PyenvError> {
+) -> Result<ManagedVenvInfo, EnchiError> {
     if let Some(spec) = spec.map(str::trim).filter(|value| !value.is_empty()) {
         return resolve_managed_venv(ctx, spec);
     }
@@ -56,7 +56,7 @@ fn resolve_target_managed_venv(
     current_managed_venv(ctx)
 }
 
-fn current_base_runtime(ctx: &AppContext) -> Result<String, PyenvError> {
+fn current_base_runtime(ctx: &AppContext) -> Result<String, EnchiError> {
     let info = current_selection(ctx)?;
     match info {
         CurrentSelection::ManagedVenv(env) => Ok(env.base_version),
@@ -64,19 +64,19 @@ fn current_base_runtime(ctx: &AppContext) -> Result<String, PyenvError> {
     }
 }
 
-fn current_managed_venv(ctx: &AppContext) -> Result<ManagedVenvInfo, PyenvError> {
+fn current_managed_venv(ctx: &AppContext) -> Result<ManagedVenvInfo, EnchiError> {
     match current_selection(ctx)? {
         CurrentSelection::ManagedVenv(env) => Ok(env),
-        CurrentSelection::Runtime(version) => Err(PyenvError::Io(format!(
+        CurrentSelection::Runtime(version) => Err(EnchiError::Io(format!(
             "enchi: the current selection `{version}` is a runtime, not a managed venv; pass a venv name/spec or use `enchi venv use <name>` first"
         ))),
     }
 }
 
-fn current_selection(ctx: &AppContext) -> Result<CurrentSelection, PyenvError> {
+fn current_selection(ctx: &AppContext) -> Result<CurrentSelection, EnchiError> {
     let selected = resolve_selected_versions(ctx, false);
     if !selected.missing.is_empty() {
-        return Err(PyenvError::Io(format!(
+        return Err(EnchiError::Io(format!(
             "enchi: the current selection is missing: {}",
             selected
                 .missing
@@ -88,14 +88,14 @@ fn current_selection(ctx: &AppContext) -> Result<CurrentSelection, PyenvError> {
     }
 
     let Some(active) = selected.versions.first() else {
-        return Err(PyenvError::Io(
+        return Err(EnchiError::Io(
             "enchi: no current runtime is selected; set one with `enchi global <version>` or pass an explicit runtime"
                 .to_string(),
         ));
     };
 
     if active.eq_ignore_ascii_case("system") {
-        return Err(PyenvError::Io(
+        return Err(EnchiError::Io(
             "enchi: the current selection is `system`; pass an installed runtime explicitly, such as `enchi virtualenv 3.13 app`"
                 .to_string(),
         ));

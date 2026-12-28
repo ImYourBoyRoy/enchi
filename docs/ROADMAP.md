@@ -61,6 +61,8 @@ tour (`PYENV_GUI_SMOKE=1`) clean.
 
 ## Phase 1 — Rename to Enchi and bridge release
 
+> **Superseded in 1.0.0.** Enchi no longer publishes `pyenv-native` files or creates a `pyenv` command; see [MIGRATING.md](./MIGRATING.md). The text below records the earlier bridge releases.
+
 Mechanical, high-risk-if-sloppy. Done first so every later feature is written under the final name.
 See [Rename and migration](#rename-and-migration) below.
 
@@ -227,6 +229,8 @@ mid-run failure resumes cleanly; rollback restores the original state.
 ---
 
 ## Rename and migration
+
+> **Superseded in 1.0.0.** Enchi no longer publishes `pyenv-native` files or creates a `pyenv` command; see [MIGRATING.md](./MIGRATING.md). The text below records the earlier bridge releases.
 
 How existing users receive Enchi, based on how the updater works today
 (`crates/enchi-core/src/self_update`):

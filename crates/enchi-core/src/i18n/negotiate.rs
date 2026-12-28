@@ -1,5 +1,5 @@
 // ./crates/enchi-core/src/i18n/negotiate.rs
-//! Resolve PYENV_LANG, config ui.language, and OS UI languages onto a supported tag.
+//! Resolve ENCHI_LANG, config ui.language, and OS UI languages onto a supported tag.
 
 use std::env;
 use std::sync::{Mutex, OnceLock};
@@ -35,10 +35,10 @@ pub fn set_lang_tag(tag: &str) {
     }
 }
 
-/// OS (and PYENV_LANG) negotiation. Safe to call more than once.
+/// OS (and ENCHI_LANG) negotiation. Safe to call more than once.
 pub fn init() {
-    if env::var_os("PYENV_LANG").is_some() {
-        let requested = env::var("PYENV_LANG").unwrap_or_default();
+    if env::var_os("ENCHI_LANG").is_some() {
+        let requested = env::var("ENCHI_LANG").unwrap_or_default();
         set_requested(&requested);
         return;
     }
@@ -49,9 +49,9 @@ pub fn init() {
     }
 }
 
-/// Config wins over OS unless language is `auto`. PYENV_LANG still wins.
+/// Config wins over OS unless language is `auto`. ENCHI_LANG still wins.
 pub fn apply_config_language(configured: &str) {
-    if env::var_os("PYENV_LANG").is_some() {
+    if env::var_os("ENCHI_LANG").is_some() {
         return;
     }
     let trimmed = configured.trim();

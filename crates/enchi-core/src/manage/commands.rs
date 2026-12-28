@@ -6,7 +6,7 @@ use std::fs;
 
 use crate::command::CommandReport;
 use crate::context::AppContext;
-use crate::error::PyenvError;
+use crate::error::EnchiError;
 use crate::path_safety::{is_safe_relative_path, path_stays_under};
 use crate::plugin::run_hook_scripts;
 use crate::runtime::{collect_shim_names_from_prefix, inventory_roots_for_version};
@@ -28,7 +28,7 @@ pub fn cmd_prefix(ctx: &AppContext, versions: &[String]) -> CommandReport {
             let stderr = selected
                 .missing
                 .into_iter()
-                .map(|version| PyenvError::VersionNotInstalled(version, origin.clone()).to_string())
+                .map(|version| EnchiError::VersionNotInstalled(version, origin.clone()).to_string())
                 .collect();
             return CommandReport::failure(stderr, 1);
         }
@@ -279,10 +279,10 @@ pub fn cmd_uninstall(ctx: &AppContext, versions: &[String], force: bool) -> Comm
             ctx,
             "uninstall",
             &[
-                ("PYENV_VERSION_NAME", version.to_string()),
-                ("PYENV_VERSION", version.to_string()),
-                ("PYENV_PREFIX", version_dir.display().to_string()),
-                ("PYENV_HOOK_STAGE", "before".to_string()),
+                ("ENCHI_VERSION_NAME", version.to_string()),
+                ("ENCHI_VERSION", version.to_string()),
+                ("ENCHI_PREFIX", version_dir.display().to_string()),
+                ("ENCHI_HOOK_STAGE", "before".to_string()),
             ],
         ) {
             stderr.push(error.to_string());
@@ -321,10 +321,10 @@ pub fn cmd_uninstall(ctx: &AppContext, versions: &[String], force: bool) -> Comm
                     ctx,
                     "uninstall",
                     &[
-                        ("PYENV_VERSION_NAME", version.to_string()),
-                        ("PYENV_VERSION", version.to_string()),
-                        ("PYENV_PREFIX", version_dir.display().to_string()),
-                        ("PYENV_HOOK_STAGE", "after".to_string()),
+                        ("ENCHI_VERSION_NAME", version.to_string()),
+                        ("ENCHI_VERSION", version.to_string()),
+                        ("ENCHI_PREFIX", version_dir.display().to_string()),
+                        ("ENCHI_HOOK_STAGE", "after".to_string()),
                     ],
                 ) {
                     stderr.push(error.to_string());

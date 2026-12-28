@@ -42,15 +42,13 @@ pub(crate) fn write(payload: &Payload, manifest: &Manifest, output_root: &Path) 
         .description(
             "Enchi installs and switches between Python runtimes, manages virtual \
              environments, and ships an MCP server for coding agents. Python versions and \
-             shims live in ~/.enchi (existing ~/.pyenv installs are kept as they are); this \
+             shims live in ~/.enchi (pyenv-native's ~/.pyenv keeps working until `enchi migrate` moves it); this \
              package updates through the system package manager. Enchi is the new name of \
-             pyenv-native and replaces it; pyenv and pyenv-mcp remain as compatibility symlinks.",
+             pyenv-native and replaces it.",
         )
-        // Renamed from pyenv-native: obsolete and provide the old name so `dnf upgrade` swaps it,
-        // and keep the classic `pyenv` package out because this one owns /usr/bin/pyenv.
+        // Renamed from pyenv-native: obsolete and provide the old name so `dnf upgrade` swaps it.
         .obsoletes(Dependency::any(brand::LEGACY_PACKAGE))
-        .provides(Dependency::any(brand::LEGACY_PACKAGE))
-        .conflicts(Dependency::any(brand::LEGACY_CLI));
+        .provides(Dependency::any(brand::LEGACY_PACKAGE));
     // rpm's own dependency generator would add this from the ELF; without it an old distribution
     // would install the package and then fail at run time.
     if let Some(minor) = payload.glibc_floor() {
@@ -76,11 +74,6 @@ pub(crate) fn write(payload: &Payload, manifest: &Manifest, output_root: &Path) 
             .with_file_contents(file.data.clone(), options)
             .with_context(|| format!("cannot add {}", file.path))?;
     }
-    for link in &payload.links {
-        builder
-            .with_symlink(FileOptions::symlink(&link.path, &link.target))
-            .with_context(|| format!("cannot add the link {}", link.path))?;
-    }
     let package = builder.build().context("rpm build failed")?;
 
     fs::create_dir_all(output_root)?;
@@ -94,7 +87,7 @@ pub(crate) fn write(payload: &Payload, manifest: &Manifest, output_root: &Path) 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::installer::payload::{PayloadFile, PayloadLink};
+    use crate::installer::payload::PayloadFile;
 
     #[test]
     fn architectures_map() {
@@ -127,10 +120,6 @@ mod tests {
                     config: false,
                 },
             ],
-            links: vec![PayloadLink {
-                path: "/usr/bin/pyenv".into(),
-                target: "enchi".into(),
-            }],
         };
         let manifest = Manifest {
             version: "1.2.3".into(),
@@ -153,10 +142,7 @@ mod tests {
             .map(|path| path.to_string_lossy().into_owned())
             .collect();
         assert!(paths.contains(&"/usr/bin/enchi".to_string()), "{paths:?}");
-        assert!(
-            paths.contains(&"/usr/bin/pyenv".to_string()),
-            "the compatibility symlink is listed: {paths:?}"
-        );
+        assert!(!paths.contains(&"/usr/bin/pyenv".to_string()), "{paths:?}");
         assert!(paths.contains(&"/etc/profile.d/enchi.sh".to_string()));
 
         let names = |deps: Vec<Dependency>| -> Vec<String> {
@@ -164,6 +150,5 @@ mod tests {
         };
         assert!(names(package.metadata.get_obsoletes().unwrap()).contains(&"pyenv-native".into()));
         assert!(names(package.metadata.get_provides().unwrap()).contains(&"pyenv-native".into()));
-        assert!(names(package.metadata.get_conflicts().unwrap()).contains(&"pyenv".into()));
     }
 }

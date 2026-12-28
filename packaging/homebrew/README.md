@@ -5,7 +5,7 @@ This folder contains generator-backed Homebrew packaging assets for Enchi.
 ## Current scope
 
 - Homebrew support is **prepared**, not yet publicly published.
-- The generator consumes Linux/macOS release checksum files for the `enchi-<os>-<arch>.tar.gz` assets (the legacy `pyenv-native-*` copies are ignored) and emits a formula named `enchi` (class `Enchi`) that installs `enchi` and `enchi-mcp`.
+- The generator consumes Linux/macOS release checksum files for the `enchi-<os>-<arch>.tar.gz` assets and emits a formula named `enchi` (class `Enchi`) that installs `enchi` and `enchi-mcp`.
 - Public tap publishing can happen later without changing the release bundle format.
 
 ## Generate a formula locally

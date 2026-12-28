@@ -6,7 +6,7 @@ use std::path::PathBuf;
 
 use crate::catalog::latest_installed_version;
 use crate::context::AppContext;
-use crate::error::PyenvError;
+use crate::error::EnchiError;
 use crate::path_safety::{is_safe_relative_path, path_stays_under};
 use crate::venv_paths::managed_venv_dir_from_spec;
 
@@ -83,7 +83,7 @@ pub(super) fn ensure_versions_exist(
     versions: &[String],
     force: bool,
     origin: &str,
-) -> Result<(), PyenvError> {
+) -> Result<(), EnchiError> {
     for version in versions {
         let normalized = normalize_version_name(version);
         if force
@@ -95,7 +95,7 @@ pub(super) fn ensure_versions_exist(
             continue;
         }
 
-        return Err(PyenvError::VersionNotInstalled(
+        return Err(EnchiError::VersionNotInstalled(
             version.clone(),
             origin.to_string(),
         ));

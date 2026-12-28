@@ -5,7 +5,7 @@ description: Manages Python runtimes and project venvs via Enchi and enchi-mcp. 
 
 # Enchi
 
-Native Rust Python runtime & environment manager (pyenv-compatible; formerly pyenv-native). Human CLI: `enchi` (`pyenv` remains as an alias on upgraded installs). Agent surface: **`enchi-mcp`** MCP server (`pyenv-mcp` remains as an alias).
+Native Rust Python runtime & environment manager. Human CLI: `enchi`. Agent surface: **`enchi-mcp`** MCP server.
 
 ## When to use
 
@@ -20,7 +20,7 @@ Native Rust Python runtime & environment manager (pyenv-compatible; formerly pye
 
 ### 1. Orient
 
-- If the **MCP `enchi` server is connected** (older configs may call it `pyenv-native` and launch `pyenv-mcp`): call `get_toolkit_guide`, then follow its tool order.
+- If the **MCP `enchi` server is connected** (a config that launches `pyenv-mcp` is outdated: replace it with `enchi-mcp print-config`): call `get_toolkit_guide`, then follow its tool order.
 - If **MCP unavailable**: read repo `docs/MCP.md` and use CLI from `docs/INSTRUCTIONS.md`.
 - Quick JSON orientation (terminal): `enchi-mcp guide`
 
@@ -54,7 +54,7 @@ MCP:  doctor / doctor_fix
 CLI:  enchi doctor [--json] [--fix]
 ```
 
-### 6. Move a classic `~/.pyenv` root to `~/.enchi` (optional, never automatic)
+### 6. Migrate from pyenv-native or pyenv (optional, never automatic)
 
 ```
 MCP:  migrate_plan            (read-only: shows the plan, never applies it)

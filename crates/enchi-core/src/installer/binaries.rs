@@ -11,7 +11,6 @@ use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use crate::fs_util::remove_file_with_retry;
-#[cfg(not(unix))]
 use crate::fs_util::rename_with_retry;
 
 /// What `install_binary` did.
@@ -130,15 +129,27 @@ pub(crate) fn sweep_replaced_binaries(bin_dir: &Path) -> usize {
     removed
 }
 
-/// `.cmd`/`.ps1` launchers that let `cmd.exe` and PowerShell find the Windows executables.
-/// `legacy` adds the pre-Enchi names (`pyenv.cmd`, `pyenv-init.cmd`, ...) next to the new ones.
-pub(crate) fn windows_wrapper_files(include_mcp: bool, legacy: bool) -> Vec<(String, String)> {
-    let mut files = Vec::new();
-    let mut names = vec![crate::brand::CLI];
-    if legacy {
-        names.push(crate::brand::LEGACY_CLI);
+/// Delete an installed program. On Windows one that is running cannot be deleted but can be
+/// renamed; the next sweep removes it.
+pub(crate) fn retire_binary(path: &Path) -> io::Result<()> {
+    if remove_file_with_retry(path).is_ok() {
+        return Ok(());
     }
-    for base in &names {
+    let name = path
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    rename_with_retry(
+        path,
+        &sibling_with_name(path, format!("{name}.old-{}", unique_suffix())),
+    )
+}
+
+/// `.cmd`/`.ps1` launchers that let `cmd.exe` and PowerShell find the Windows executables.
+pub(crate) fn windows_wrapper_files(include_mcp: bool) -> Vec<(String, String)> {
+    let mut files = Vec::new();
+    {
+        let base = crate::brand::CLI;
         files.push((
             format!("{base}.cmd"),
             format!("@echo off\r\n\"%~dp0{base}.exe\" %*\r\n"),
@@ -155,20 +166,15 @@ pub(crate) fn windows_wrapper_files(include_mcp: bool, legacy: bool) -> Vec<(Str
         ));
     }
     if include_mcp {
-        let mut mcp = vec![crate::brand::MCP];
-        if legacy {
-            mcp.push(crate::brand::LEGACY_MCP);
-        }
-        for base in mcp {
-            files.push((
-                format!("{base}.cmd"),
-                format!("@echo off\r\n\"%~dp0{base}.exe\" %*\r\n"),
-            ));
-            files.push((
-                format!("{base}.ps1"),
-                format!("& \"$PSScriptRoot\\{base}.exe\" @args\r\nexit $LASTEXITCODE\r\n"),
-            ));
-        }
+        let base = crate::brand::MCP;
+        files.push((
+            format!("{base}.cmd"),
+            format!("@echo off\r\n\"%~dp0{base}.exe\" %*\r\n"),
+        ));
+        files.push((
+            format!("{base}.ps1"),
+            format!("& \"$PSScriptRoot\\{base}.exe\" @args\r\nexit $LASTEXITCODE\r\n"),
+        ));
     }
     files
 }
@@ -253,37 +259,17 @@ mod tests {
 
     #[test]
     fn windows_wrappers_use_crlf_and_optionally_include_mcp() {
-        let files = windows_wrapper_files(false, false);
+        let files = windows_wrapper_files(false);
         assert_eq!(files.len(), 3);
         assert!(files.iter().all(|(_, text)| text.ends_with("\r\n")));
-        assert_eq!(windows_wrapper_files(true, false).len(), 5);
-        let names: Vec<_> = windows_wrapper_files(true, false)
+        let names: Vec<_> = windows_wrapper_files(true)
             .into_iter()
-            .map(|(n, _)| n)
+            .map(|(name, _)| name)
             .collect();
+        assert_eq!(names.len(), 5);
         assert!(
             names.contains(&"enchi.cmd".to_string())
                 && names.contains(&"enchi-mcp.ps1".to_string())
         );
-    }
-
-    #[test]
-    fn legacy_windows_wrappers_keep_the_old_command_names() {
-        let names: Vec<_> = windows_wrapper_files(true, true)
-            .into_iter()
-            .map(|(n, _)| n)
-            .collect();
-        for expected in [
-            "pyenv.cmd",
-            "pyenv.ps1",
-            "pyenv-init.cmd",
-            "pyenv-mcp.cmd",
-            "enchi.cmd",
-        ] {
-            assert!(
-                names.contains(&expected.to_string()),
-                "{expected} in {names:?}"
-            );
-        }
     }
 }

@@ -170,7 +170,7 @@ mod cases {
     #[test]
     fn installed_version_names_are_sorted() {
         let (_temp, ctx) = test_context();
-        for version in ["3.10.8", "3.5.6", "3.10.6"] {
+        for version in ["3.10.8", "3.5.6", "3.10.6", ".building-source-3.10.6-1-2"] {
             fs::create_dir_all(ctx.versions_dir().join(version)).expect("version dir");
         }
 

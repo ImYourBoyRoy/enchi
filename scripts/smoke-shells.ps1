@@ -100,7 +100,7 @@ setlocal
 set "ENCHI_ROOT=$($cmdLayout.EnchiRoot)"
 cd /d "$($cmdLayout.WorkDir)"
 findstr /c:"doskey enchi=" "$($cmdLayout.Root)\init.cmd" >nul || findstr /c:"doskey pyenv=" "$($cmdLayout.Root)\init.cmd" >nul || exit /b 1
-set "PYENV_SHELL=cmd"
+set "ENCHI_SHELL=cmd"
 for /f "delims=" %%i in ('"$resolvedEnchiExe" sh-cmd shell 3.13.12') do %%i
 if errorlevel 1 exit /b 1
 for /f "delims=" %%i in ('"$resolvedEnchiExe" version-name') do set "RESULT=%%i"

@@ -735,7 +735,7 @@
             attributeFilter: ['class', 'aria-current'],
         });
         global.addEventListener('resize', schedule);
-        global.addEventListener('pyenv-i18n-changed', schedule);
+        global.addEventListener('enchi-i18n-changed', schedule);
         if (doc.fonts && doc.fonts.ready) doc.fonts.ready.then(schedule);
         schedule();
     }
@@ -743,7 +743,7 @@
     function init() {
         initRowStagger();
         initNavMarker();
-        global.addEventListener('pyenv-i18n-changed', refreshTray);
+        global.addEventListener('enchi-i18n-changed', refreshTray);
     }
 
     global.Motion = { toast, withBusy, setBusy, markDone, createProgressBar, tr };

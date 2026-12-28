@@ -69,8 +69,19 @@ pub fn kind_name(kind: ItemKind) -> &'static str {
     }
 }
 
+/// What happens to the source folder.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MigrationKind {
+    /// A pyenv-native root moves to Enchi's folder.
+    Move,
+    /// Another pyenv is read, and its runtimes and environments are made again in Enchi.
+    Import,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct MigrationPlan {
+    pub kind: MigrationKind,
     pub from: PathBuf,
     pub to: PathBuf,
     pub items: Vec<PlanItem>,
@@ -116,6 +127,7 @@ pub(super) fn plan(
     inspect_venv: &dyn Fn(&Path) -> Result<VenvPackages, String>,
 ) -> MigrationPlan {
     let mut plan = MigrationPlan {
+        kind: MigrationKind::Move,
         from: from.to_path_buf(),
         to: to.to_path_buf(),
         items: Vec::new(),
@@ -223,7 +235,12 @@ pub(super) fn plan(
             "settings move with you".to_string(),
         );
     }
-    for (dir, kind) in [("pyenv.d", ItemKind::Hooks), ("plugins", ItemKind::Plugins)] {
+    // Hooks are copied to `enchi.d`, whichever name they are under now.
+    for (dir, kind) in [
+        ("enchi.d", ItemKind::Hooks),
+        ("pyenv.d", ItemKind::Hooks),
+        ("plugins", ItemKind::Plugins),
+    ] {
         if from.join(dir).is_dir() {
             if classic {
                 add(
@@ -440,6 +457,7 @@ pub(super) fn plan(
         "config.toml",
         "version",
         "venvs",
+        "enchi.d",
         "pyenv.d",
         "plugins",
         "logs",
@@ -459,7 +477,9 @@ pub(super) fn plan(
         .flatten()
         .filter_map(|entry| entry.ok())
         .filter_map(|entry| entry.file_name().to_str().map(str::to_string))
-        .filter(|name| !known.contains(name) && !name.starts_with(".pyenv-"))
+        .filter(|name| {
+            !known.contains(name) && !name.starts_with(".pyenv-") && !name.starts_with(".enchi-")
+        })
         .collect();
     unknown.sort();
     if !classic && !unknown.is_empty() {
@@ -558,7 +578,7 @@ fn dir_is_empty(path: &Path) -> bool {
 
 /// A runtime Enchi installed or at least one that has an interpreter in it.
 fn looks_like_runtime(path: &Path) -> bool {
-    path.join(".pyenv-install.json").is_file()
+    crate::install::install_receipt(path).is_some()
         || [
             "bin/python",
             "bin/python3",
@@ -617,7 +637,7 @@ pub fn human_bytes(bytes: u64) -> String {
 }
 
 /// Free bytes on the filesystem holding `path`, where the platform tells us cheaply.
-fn free_bytes(path: &Path) -> Option<u64> {
+pub(super) fn free_bytes(path: &Path) -> Option<u64> {
     #[cfg(unix)]
     {
         let probe = nearest_existing(path);

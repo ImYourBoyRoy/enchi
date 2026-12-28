@@ -14,7 +14,7 @@ pub(super) fn shell_init_hint(ctx: &AppContext, platform: &str) -> String {
             Some("cmd") => {
                 "Add `for /f \"delims=\" %i in ('enchi init - cmd') do %i` to your shell startup or rerun the Windows installer".to_string()
             }
-            _ => "Add `$__pyenv_init = (enchi init - pwsh) -join \"`n\"; if ($__pyenv_init) { Invoke-Expression $__pyenv_init }` to your PowerShell profile or rerun the Windows installer".to_string(),
+            _ => "Add `$__enchi_init = (enchi init - pwsh) -join \"`n\"; if ($__enchi_init) { Invoke-Expression $__enchi_init }` to your PowerShell profile or rerun the Windows installer".to_string(),
         },
         _ => match ctx.env_shell.as_deref() {
             Some("zsh") => "Add `eval \"$(enchi init - zsh)\"` to ~/.zshrc".to_string(),
@@ -54,11 +54,7 @@ pub(super) fn user_shell_profiles_configured() -> bool {
             && std::fs::read_to_string(&path)
                 .map(|content| {
                     let lower = content.to_ascii_lowercase();
-                    lower.contains("enchi init")
-                        || lower.contains("pyenv init")
-                        || lower.contains("pyenv-native")
-                        || lower.contains("enchi_root")
-                        || (lower.contains("pyenv_root") && lower.contains("shims"))
+                    lower.contains("enchi init") || lower.contains("enchi_root")
                 })
                 .unwrap_or(false)
     })

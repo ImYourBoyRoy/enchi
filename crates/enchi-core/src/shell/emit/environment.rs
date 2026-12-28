@@ -6,38 +6,38 @@ use crate::shell::types::ShellKind;
 
 pub(crate) fn shell_emit_set_shell(shell: ShellKind) -> Vec<String> {
     match shell {
-        ShellKind::Pwsh => vec![format!("$Env:PYENV_SHELL=\"{}\"", shell.canonical_name())],
-        ShellKind::Cmd => vec![format!("set \"PYENV_SHELL={}\"", shell.canonical_name())],
-        ShellKind::Fish => vec![format!("set -gx PYENV_SHELL {}", shell.canonical_name())],
-        _ => vec![format!("export PYENV_SHELL={}", shell.canonical_name())],
+        ShellKind::Pwsh => vec![format!("$Env:ENCHI_SHELL=\"{}\"", shell.canonical_name())],
+        ShellKind::Cmd => vec![format!("set \"ENCHI_SHELL={}\"", shell.canonical_name())],
+        ShellKind::Fish => vec![format!("set -gx ENCHI_SHELL {}", shell.canonical_name())],
+        _ => vec![format!("export ENCHI_SHELL={}", shell.canonical_name())],
     }
 }
 
 pub(crate) fn shell_emit_show_current(shell: ShellKind) -> Vec<String> {
     match shell {
-        ShellKind::Pwsh => vec!["Write-Output $Env:PYENV_VERSION".to_string()],
-        ShellKind::Cmd => vec!["echo %PYENV_VERSION%".to_string()],
-        _ => vec!["echo \"$PYENV_VERSION\"".to_string()],
+        ShellKind::Pwsh => vec!["Write-Output $Env:ENCHI_VERSION".to_string()],
+        ShellKind::Cmd => vec!["echo %ENCHI_VERSION%".to_string()],
+        _ => vec!["echo \"$ENCHI_VERSION\"".to_string()],
     }
 }
 
 pub(crate) fn shell_emit_unset(shell: ShellKind) -> Vec<String> {
     match shell {
         ShellKind::Pwsh => vec![
-            "$Env:PYENV_VERSION_OLD = $Env:PYENV_VERSION".to_string(),
-            "Remove-Item Env:PYENV_VERSION -ErrorAction SilentlyContinue".to_string(),
+            "$Env:ENCHI_VERSION_OLD = $Env:ENCHI_VERSION".to_string(),
+            "Remove-Item Env:ENCHI_VERSION -ErrorAction SilentlyContinue".to_string(),
         ],
         ShellKind::Cmd => vec![
-            "set \"PYENV_VERSION_OLD=%PYENV_VERSION%\"".to_string(),
-            "set \"PYENV_VERSION=\"".to_string(),
+            "set \"ENCHI_VERSION_OLD=%ENCHI_VERSION%\"".to_string(),
+            "set \"ENCHI_VERSION=\"".to_string(),
         ],
         ShellKind::Fish => vec![
-            "set -gu PYENV_VERSION_OLD \"$PYENV_VERSION\"".to_string(),
-            "set -e PYENV_VERSION".to_string(),
+            "set -gu ENCHI_VERSION_OLD \"$ENCHI_VERSION\"".to_string(),
+            "set -e ENCHI_VERSION".to_string(),
         ],
         _ => vec![
-            "PYENV_VERSION_OLD=\"${PYENV_VERSION-}\"".to_string(),
-            "unset PYENV_VERSION".to_string(),
+            "ENCHI_VERSION_OLD=\"${ENCHI_VERSION-}\"".to_string(),
+            "unset ENCHI_VERSION".to_string(),
         ],
     }
 }
@@ -45,56 +45,56 @@ pub(crate) fn shell_emit_unset(shell: ShellKind) -> Vec<String> {
 pub(crate) fn shell_emit_revert(shell: ShellKind) -> Vec<String> {
     match shell {
         ShellKind::Pwsh => vec![
-            "if (Test-Path Env:PYENV_VERSION_OLD) {".to_string(),
-            "  $pyenvVersionOld = $Env:PYENV_VERSION_OLD".to_string(),
-            "  $Env:PYENV_VERSION_OLD = $Env:PYENV_VERSION".to_string(),
-            "  if ([string]::IsNullOrEmpty($pyenvVersionOld)) {".to_string(),
-            "    Remove-Item Env:PYENV_VERSION -ErrorAction SilentlyContinue".to_string(),
+            "if (Test-Path Env:ENCHI_VERSION_OLD) {".to_string(),
+            "  $enchiVersionOld = $Env:ENCHI_VERSION_OLD".to_string(),
+            "  $Env:ENCHI_VERSION_OLD = $Env:ENCHI_VERSION".to_string(),
+            "  if ([string]::IsNullOrEmpty($enchiVersionOld)) {".to_string(),
+            "    Remove-Item Env:ENCHI_VERSION -ErrorAction SilentlyContinue".to_string(),
             "  } else {".to_string(),
-            "    $Env:PYENV_VERSION = $pyenvVersionOld".to_string(),
+            "    $Env:ENCHI_VERSION = $enchiVersionOld".to_string(),
             "  }".to_string(),
             "} else {".to_string(),
-            "  Write-Error \"enchi: Env:PYENV_VERSION_OLD is not set\"".to_string(),
+            "  Write-Error \"enchi: Env:ENCHI_VERSION_OLD is not set\"".to_string(),
             "  return $false".to_string(),
             "}".to_string(),
         ],
         ShellKind::Cmd => vec![
-            "if not defined PYENV_VERSION_OLD echo enchi: PYENV_VERSION_OLD is not set & exit /b 1"
+            "if not defined ENCHI_VERSION_OLD echo enchi: ENCHI_VERSION_OLD is not set & exit /b 1"
                 .to_string(),
-            "set \"__PYENV_VERSION_SWAP=%PYENV_VERSION%\"".to_string(),
-            "set \"PYENV_VERSION=%PYENV_VERSION_OLD%\"".to_string(),
-            "set \"PYENV_VERSION_OLD=%__PYENV_VERSION_SWAP%\"".to_string(),
-            "set \"__PYENV_VERSION_SWAP=\"".to_string(),
+            "set \"__ENCHI_VERSION_SWAP=%ENCHI_VERSION%\"".to_string(),
+            "set \"ENCHI_VERSION=%ENCHI_VERSION_OLD%\"".to_string(),
+            "set \"ENCHI_VERSION_OLD=%__ENCHI_VERSION_SWAP%\"".to_string(),
+            "set \"__ENCHI_VERSION_SWAP=\"".to_string(),
         ],
         ShellKind::Fish => vec![
-            "if set -q PYENV_VERSION_OLD".to_string(),
-            "  if [ -n \"$PYENV_VERSION_OLD\" ]".to_string(),
-            "    set PYENV_VERSION_OLD_ \"$PYENV_VERSION\"".to_string(),
-            "    set -gx PYENV_VERSION \"$PYENV_VERSION_OLD\"".to_string(),
-            "    set -gu PYENV_VERSION_OLD \"$PYENV_VERSION_OLD_\"".to_string(),
-            "    set -e PYENV_VERSION_OLD_".to_string(),
+            "if set -q ENCHI_VERSION_OLD".to_string(),
+            "  if [ -n \"$ENCHI_VERSION_OLD\" ]".to_string(),
+            "    set ENCHI_VERSION_OLD_ \"$ENCHI_VERSION\"".to_string(),
+            "    set -gx ENCHI_VERSION \"$ENCHI_VERSION_OLD\"".to_string(),
+            "    set -gu ENCHI_VERSION_OLD \"$ENCHI_VERSION_OLD_\"".to_string(),
+            "    set -e ENCHI_VERSION_OLD_".to_string(),
             "  else".to_string(),
-            "    set -gu PYENV_VERSION_OLD \"$PYENV_VERSION\"".to_string(),
-            "    set -e PYENV_VERSION".to_string(),
+            "    set -gu ENCHI_VERSION_OLD \"$ENCHI_VERSION\"".to_string(),
+            "    set -e ENCHI_VERSION".to_string(),
             "  end".to_string(),
             "else".to_string(),
-            "  echo \"enchi: PYENV_VERSION_OLD is not set\" >&2".to_string(),
+            "  echo \"enchi: ENCHI_VERSION_OLD is not set\" >&2".to_string(),
             "  false".to_string(),
             "end".to_string(),
         ],
         _ => vec![
-            "if [ -n \"${PYENV_VERSION_OLD+x}\" ]; then".to_string(),
-            "  if [ -n \"$PYENV_VERSION_OLD\" ]; then".to_string(),
-            "    PYENV_VERSION_OLD_=\"$PYENV_VERSION\"".to_string(),
-            "    export PYENV_VERSION=\"$PYENV_VERSION_OLD\"".to_string(),
-            "    PYENV_VERSION_OLD=\"$PYENV_VERSION_OLD_\"".to_string(),
-            "    unset PYENV_VERSION_OLD_".to_string(),
+            "if [ -n \"${ENCHI_VERSION_OLD+x}\" ]; then".to_string(),
+            "  if [ -n \"$ENCHI_VERSION_OLD\" ]; then".to_string(),
+            "    ENCHI_VERSION_OLD_=\"$ENCHI_VERSION\"".to_string(),
+            "    export ENCHI_VERSION=\"$ENCHI_VERSION_OLD\"".to_string(),
+            "    ENCHI_VERSION_OLD=\"$ENCHI_VERSION_OLD_\"".to_string(),
+            "    unset ENCHI_VERSION_OLD_".to_string(),
             "  else".to_string(),
-            "    PYENV_VERSION_OLD=\"$PYENV_VERSION\"".to_string(),
-            "    unset PYENV_VERSION".to_string(),
+            "    ENCHI_VERSION_OLD=\"$ENCHI_VERSION\"".to_string(),
+            "    unset ENCHI_VERSION".to_string(),
             "  fi".to_string(),
             "else".to_string(),
-            "  echo \"enchi: PYENV_VERSION_OLD is not set\" >&2".to_string(),
+            "  echo \"enchi: ENCHI_VERSION_OLD is not set\" >&2".to_string(),
             "  false".to_string(),
             "fi".to_string(),
         ],
@@ -104,23 +104,23 @@ pub(crate) fn shell_emit_revert(shell: ShellKind) -> Vec<String> {
 pub(crate) fn shell_emit_set(shell: ShellKind, version_value: &str) -> Vec<String> {
     match shell {
         ShellKind::Pwsh => vec![
-            "$Env:PYENV_VERSION_OLD = $Env:PYENV_VERSION".to_string(),
+            "$Env:ENCHI_VERSION_OLD = $Env:ENCHI_VERSION".to_string(),
             format!(
-                "$Env:PYENV_VERSION = \"{}\"",
+                "$Env:ENCHI_VERSION = \"{}\"",
                 ps_double_quote(version_value)
             ),
         ],
         ShellKind::Cmd => vec![
-            "set \"PYENV_VERSION_OLD=%PYENV_VERSION%\"".to_string(),
-            format!("set \"PYENV_VERSION={version_value}\""),
+            "set \"ENCHI_VERSION_OLD=%ENCHI_VERSION%\"".to_string(),
+            format!("set \"ENCHI_VERSION={version_value}\""),
         ],
         ShellKind::Fish => vec![
-            "set -gu PYENV_VERSION_OLD \"$PYENV_VERSION\"".to_string(),
-            format!("set -gx PYENV_VERSION \"{version_value}\""),
+            "set -gu ENCHI_VERSION_OLD \"$ENCHI_VERSION\"".to_string(),
+            format!("set -gx ENCHI_VERSION \"{version_value}\""),
         ],
         _ => vec![
-            "PYENV_VERSION_OLD=\"${PYENV_VERSION-}\"".to_string(),
-            format!("export PYENV_VERSION=\"{version_value}\""),
+            "ENCHI_VERSION_OLD=\"${ENCHI_VERSION-}\"".to_string(),
+            format!("export ENCHI_VERSION=\"{version_value}\""),
         ],
     }
 }

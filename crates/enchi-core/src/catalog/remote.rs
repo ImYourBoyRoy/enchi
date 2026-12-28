@@ -17,7 +17,7 @@ use std::time::{Duration, SystemTime};
 use serde::{Deserialize, Serialize};
 
 use crate::context::AppContext;
-use crate::error::PyenvError;
+use crate::error::EnchiError;
 use crate::http::build_blocking_client;
 
 use super::entries::{known_version_names, parse_known_version_lines};
@@ -65,7 +65,7 @@ pub(crate) fn cpython_index_cache_path(ctx: &AppContext) -> PathBuf {
 pub(crate) fn write_cpython_index_cache(
     path: &Path,
     versions: &[String],
-) -> Result<(), PyenvError> {
+) -> Result<(), EnchiError> {
     let releases = versions
         .iter()
         .map(|version| CpythonReleaseArtifact {
@@ -80,18 +80,18 @@ pub(crate) fn write_cpython_index_cache(
 fn write_cpython_release_index_cache(
     path: &Path,
     releases: &[CpythonReleaseArtifact],
-) -> Result<(), PyenvError> {
+) -> Result<(), EnchiError> {
     if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent).map_err(|error| PyenvError::Io(format!("enchi: {error}")))?;
+        fs::create_dir_all(parent).map_err(|error| EnchiError::Io(format!("enchi: {error}")))?;
     }
     let payload = serde_json::to_string_pretty(&CpythonReleaseIndex {
         schema_version: CPYTHON_INDEX_SCHEMA_VERSION,
         releases: releases.to_vec(),
     })
     .map_err(|error| {
-        PyenvError::Io(format!("enchi: failed to serialize CPython index: {error}"))
+        EnchiError::Io(format!("enchi: failed to serialize CPython index: {error}"))
     })?;
-    fs::write(path, payload).map_err(|error| PyenvError::Io(format!("enchi: {error}")))
+    fs::write(path, payload).map_err(|error| EnchiError::Io(format!("enchi: {error}")))
 }
 
 pub(crate) fn known_versions_store_path(ctx: &AppContext) -> PathBuf {
@@ -256,9 +256,9 @@ fn fetch_and_cache(cache_path: &Path) -> Option<Vec<CpythonReleaseArtifact>> {
     Some(releases)
 }
 
-fn fetch_python_org_index() -> Result<Vec<CpythonReleaseArtifact>, PyenvError> {
+fn fetch_python_org_index() -> Result<Vec<CpythonReleaseArtifact>, EnchiError> {
     let client = build_blocking_client()
-        .map_err(|error| PyenvError::Io(format!("enchi: failed to build HTTP client: {error}")))?;
+        .map_err(|error| EnchiError::Io(format!("enchi: failed to build HTTP client: {error}")))?;
     let body = fetch_python_org_index_page(&client, PYTHON_ORG_FTP_INDEX)?;
     let release_dirs = parse_python_org_ftp_index(&body);
     let mut releases = Vec::new();
@@ -290,10 +290,10 @@ fn fetch_python_org_index() -> Result<Vec<CpythonReleaseArtifact>, PyenvError> {
 
 fn fetch_python_org_prerelease_artifacts(
     client: &reqwest::blocking::Client,
-) -> Result<Vec<CpythonReleaseArtifact>, PyenvError> {
+) -> Result<Vec<CpythonReleaseArtifact>, EnchiError> {
     let body = fetch_python_org_index_page(client, PYTHON_ORG_RELEASE_INDEX)?;
     let summaries = serde_json::from_str::<Vec<PythonReleaseSummary>>(&body).map_err(|error| {
-        PyenvError::Io(format!(
+        EnchiError::Io(format!(
             "enchi: failed to parse {PYTHON_ORG_RELEASE_INDEX}: {error}"
         ))
     })?;
@@ -320,15 +320,15 @@ fn fetch_python_org_prerelease_artifacts(
 fn fetch_python_org_index_page(
     client: &reqwest::blocking::Client,
     url: &str,
-) -> Result<String, PyenvError> {
+) -> Result<String, EnchiError> {
     client
         .get(url)
         .timeout(Duration::from_secs(20))
         .send()
         .and_then(|response| response.error_for_status())
-        .map_err(|error| PyenvError::Io(format!("enchi: failed to query {url}: {error}")))?
+        .map_err(|error| EnchiError::Io(format!("enchi: failed to query {url}: {error}")))?
         .text()
-        .map_err(|error| PyenvError::Io(format!("enchi: failed to read {url}: {error}")))
+        .map_err(|error| EnchiError::Io(format!("enchi: failed to read {url}: {error}")))
 }
 
 fn read_fresh_cache(path: &Path) -> Option<Vec<CpythonReleaseArtifact>> {
@@ -379,7 +379,7 @@ fn read_known_version_store(ctx: &AppContext) -> Vec<String> {
     parse_known_version_lines(&text)
 }
 
-fn write_known_version_store(path: &Path, names: &[String]) -> Result<(), PyenvError> {
+fn write_known_version_store(path: &Path, names: &[String]) -> Result<(), EnchiError> {
     let payload = if names.is_empty() {
         String::new()
     } else {
@@ -393,9 +393,9 @@ fn write_known_version_store(path: &Path, names: &[String]) -> Result<(), PyenvE
         return Ok(());
     }
     if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent).map_err(|error| PyenvError::Io(format!("enchi: {error}")))?;
+        fs::create_dir_all(parent).map_err(|error| EnchiError::Io(format!("enchi: {error}")))?;
     }
-    fs::write(path, payload).map_err(|error| PyenvError::Io(format!("enchi: {error}")))
+    fs::write(path, payload).map_err(|error| EnchiError::Io(format!("enchi: {error}")))
 }
 
 fn embedded_release_artifacts() -> Vec<CpythonReleaseArtifact> {

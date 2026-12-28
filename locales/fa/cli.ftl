@@ -38,7 +38,7 @@ cli-version-file-read-about = خواندن محتوای یک پروندهٔ .pyt
 cli-self-install-about = نصب یا تعمیر Enchi از بستهٔ انتشار
 cli-self-uninstall-about = حذف نصب Enchi از سیستم
 cli-agent-skills-about = نصب مهارت Enchi برای دستیارهای برنامه‌نویسی
-cli-migrate-about = انتقال ریشهٔ pyenv به ~/.enchi (ابتدا یک برنامه نشان می‌دهد)
+cli-migrate-about = انتقال نصب pyenv-native یا pyenv (ابتدا طرح را نشان می‌دهد)
 cli-help-about = نمایش راهنمای یک فرمان
 cli-commands-about = فهرست همهٔ دستورهای موجود enchi
 cli-hooks-about = فهرست قلاب‌های اجرایی برای فرمان داده‌شده
@@ -93,6 +93,6 @@ cli-help-concepts =
       نسخه‌ها: محیط‌های پایتون نصب‌شده با `enchi install`، در `$(enchi root)/versions`.
       محیط‌های مدیریت‌شده: محیط‌های مجازی نام‌دار در `$(enchi root)/venvs/<runtime>/<name>`. از `enchi venv create` و `enchi venv use` استفاده کنید.
       یافتن نسخه‌ها: `enchi install --list 3.13` یا `enchi available 3.13`.
-      انتخاب نسخه: PYENV_VERSION، سپس `.python-version`، سپس فایل نسخهٔ سراسری.
+      انتخاب نسخه: ENCHI_VERSION، سپس `.python-version`، سپس فایل نسخهٔ سراسری.
     
     برای راهنمای کامل `enchi help <command>` را اجرا کنید. مستندات: https://github.com/imyourboyroy/enchi

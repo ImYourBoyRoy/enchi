@@ -130,7 +130,7 @@ pub(super) fn build_tool_summaries() -> Vec<ToolSummary> {
         },
         ToolSummary {
             tool_name: "migrate_plan".to_string(),
-            use_when: "The active root is a classic ~/.pyenv and the user may want it moved to ~/.enchi, or doctor reported migrate-available / migrate-unfinished.".to_string(),
+            use_when: "The user has a pyenv-native folder to move to ~/.enchi or a pyenv to import from, or doctor reported migrate-available / import-available / migrate-unfinished.".to_string(),
             returns: "The migration plan: items to move, rebuild or leave behind, packages that cannot be reproduced, disk needed versus free, blockers, plus the exact command that applies it.".to_string(),
             side_effects: "Read-only. It never applies the migration: reinstalling runtimes and rewiring the shell profile is a user-approved `enchi migrate --apply` (or the GUI), with `--rollback` and `--cleanup` to undo or finish.".to_string(),
             arguments: vec![

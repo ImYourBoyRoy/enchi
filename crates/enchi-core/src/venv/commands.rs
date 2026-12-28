@@ -1,14 +1,14 @@
 // ./crates/enchi-core/src/venv/commands.rs
 //! Public managed-venv commands for list/info/create/delete/rename/use operations.
 
-use crate::process::PyenvCommandExt;
+use crate::process::EnchiCommandExt;
 use std::fs;
 use std::path::Path;
 use std::process::{Command, Output};
 
 use crate::command::CommandReport;
 use crate::context::AppContext;
-use crate::error::PyenvError;
+use crate::error::EnchiError;
 use crate::fs_util::{prune_empty_parents, remove_dir_all_with_retry, rename_with_retry};
 use crate::shim::rehash_after_change;
 use crate::venv_paths::{managed_venv_dir, managed_venv_spec, managed_venvs_root};
@@ -406,9 +406,9 @@ fn create_managed_venv(
     force: bool,
     set_local: bool,
     check_name_collisions: bool,
-) -> Result<(super::types::ManagedVenvInfo, bool, Vec<String>), PyenvError> {
+) -> Result<(super::types::ManagedVenvInfo, bool, Vec<String>), EnchiError> {
     if !is_safe_env_name(name) {
-        return Err(PyenvError::Io(format!(
+        return Err(EnchiError::Io(format!(
             "enchi: invalid managed venv name `{name}`; use letters, numbers, ., _, or -"
         )));
     }
@@ -419,7 +419,7 @@ fn create_managed_venv(
         if !collisions.is_empty() {
             let exact_spec = managed_venv_spec(&resolved_version, name);
             if !(force && collisions.iter().all(|item| item.spec == exact_spec)) {
-                return Err(PyenvError::Io(format_collision_error(name, &collisions)));
+                return Err(EnchiError::Io(format_collision_error(name, &collisions)));
             }
         }
     }
@@ -427,7 +427,7 @@ fn create_managed_venv(
     let base_prefix = installed_version_dir(ctx, &resolved_version);
     let interpreter_path =
         super::helpers::interpreter_for_prefix(&base_prefix).ok_or_else(|| {
-            PyenvError::Io(format!(
+            EnchiError::Io(format!(
                 "enchi: failed to locate a Python interpreter under {}",
                 base_prefix.display()
             ))
@@ -452,7 +452,7 @@ fn create_managed_venv(
     if venv_path.exists() {
         if !force {
             let spec = managed_venv_spec(&resolved_version, name);
-            return Err(PyenvError::Io(format!(
+            return Err(EnchiError::Io(format!(
                 "enchi: managed venv `{}` already exists; use --force to recreate it",
                 spec
             )));
@@ -474,14 +474,14 @@ fn create_managed_venv(
         .output()
         .map(|output| output.status)
         .map_err(|error| {
-            PyenvError::Io(format!(
+            EnchiError::Io(format!(
                 "enchi: failed to run '{}' -m venv {}: {error}",
                 interpreter_path.display(),
                 venv_path.display()
             ))
         })?;
     if !status.success() {
-        return Err(PyenvError::Io(format!(
+        return Err(EnchiError::Io(format!(
             "enchi: '{}' -m venv {} exited with status {:?}",
             interpreter_path.display(),
             venv_path.display(),
@@ -512,7 +512,7 @@ fn create_managed_venv(
     let local_written = if set_local {
         let report = cmd_local(ctx, std::slice::from_ref(&info.spec), false, true);
         if report.exit_code != 0 {
-            return Err(PyenvError::Io(report.stderr.join("\n")));
+            return Err(EnchiError::Io(report.stderr.join("\n")));
         }
         progress_steps.push(format!(
             "selection: wrote local .python-version for {}",
@@ -1071,13 +1071,22 @@ pub fn carry_runtime_packages(
     new: &str,
 ) -> Result<RuntimeCarry, String> {
     let old_prefix = installed_version_dir(ctx, old);
-    let new_prefix = installed_version_dir(ctx, new);
     let old_python = super::helpers::interpreter_for_prefix(&old_prefix)
         .ok_or_else(|| format!("{old} has no interpreter"))?;
+    carry_packages_into(ctx, &old_python, new)
+}
+
+/// [`carry_runtime_packages`] with the old interpreter given by path, for one outside this root.
+pub fn carry_packages_into(
+    ctx: &AppContext,
+    old_python: &Path,
+    new: &str,
+) -> Result<RuntimeCarry, String> {
+    let new_prefix = installed_version_dir(ctx, new);
     let new_python = super::helpers::interpreter_for_prefix(&new_prefix)
         .ok_or_else(|| format!("{new} has no interpreter"))?;
 
-    let snapshot = snapshot_packages(Some(&old_python))?;
+    let snapshot = snapshot_packages(Some(old_python))?;
     if snapshot.package_count == 0 {
         return Ok(RuntimeCarry {
             packages: 0,
@@ -1383,7 +1392,7 @@ fn allocate_replacement_backup_path(
     ctx: &AppContext,
     base_version: &str,
     name: &str,
-) -> Result<std::path::PathBuf, PyenvError> {
+) -> Result<std::path::PathBuf, EnchiError> {
     for suffix in 0..100u32 {
         let candidate = if suffix == 0 {
             format!("{name}-previous")
@@ -1398,7 +1407,7 @@ fn allocate_replacement_backup_path(
             return Ok(path);
         }
     }
-    Err(PyenvError::Io(format!(
+    Err(EnchiError::Io(format!(
         "enchi: could not allocate a rollback path for managed venv `{name}`"
     )))
 }

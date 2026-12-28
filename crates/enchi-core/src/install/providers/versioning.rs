@@ -4,7 +4,7 @@
 use crate::catalog::latest_version_from_names;
 use crate::config::RuntimeArch;
 use crate::context::AppContext;
-use crate::error::PyenvError;
+use crate::error::EnchiError;
 
 use super::super::fetch::load_or_fetch_nuget_package_versions;
 
@@ -13,21 +13,21 @@ pub(crate) fn resolve_provider_version(
     package_name: &str,
     requested: &str,
     free_threaded: bool,
-) -> Result<String, PyenvError> {
+) -> Result<String, EnchiError> {
     let versions = available_package_versions(ctx, package_name, free_threaded)?;
     if versions.iter().any(|version| version == requested) {
         return Ok(requested.to_string());
     }
 
     latest_version_from_names(requested, &versions)
-        .ok_or_else(|| PyenvError::UnknownVersion(requested.to_string()))
+        .ok_or_else(|| EnchiError::UnknownVersion(requested.to_string()))
 }
 
-pub(crate) fn ensure_supported_cpython_version(version: &str) -> Result<(), PyenvError> {
+pub(crate) fn ensure_supported_cpython_version(version: &str) -> Result<(), EnchiError> {
     if is_supported_cpython_version(version) {
         Ok(())
     } else {
-        Err(PyenvError::UnsupportedInstallTarget(version.to_string()))
+        Err(EnchiError::UnsupportedInstallTarget(version.to_string()))
     }
 }
 
@@ -78,7 +78,7 @@ pub(super) fn available_package_versions(
     ctx: &AppContext,
     package_name: &str,
     free_threaded: bool,
-) -> Result<Vec<String>, PyenvError> {
+) -> Result<Vec<String>, EnchiError> {
     let mut versions = load_or_fetch_nuget_package_versions(ctx, package_name)?;
     if free_threaded {
         versions = versions

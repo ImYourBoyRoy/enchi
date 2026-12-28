@@ -6,7 +6,7 @@ use std::fs;
 use std::sync::OnceLock;
 
 use crate::context::AppContext;
-use crate::error::PyenvError;
+use crate::error::EnchiError;
 
 use super::families::VersionFamily;
 use super::latest::compare_version_names;
@@ -28,20 +28,19 @@ pub(crate) fn parse_known_version_lines(text: &str) -> Vec<String> {
         .collect()
 }
 
-pub fn installed_version_names(ctx: &AppContext) -> Result<Vec<String>, PyenvError> {
+pub fn installed_version_names(ctx: &AppContext) -> Result<Vec<String>, EnchiError> {
     let versions_dir = ctx.versions_dir();
     if !versions_dir.exists() {
         return Ok(Vec::new());
     }
 
     let mut versions = fs::read_dir(&versions_dir)
-        .map_err(|error| PyenvError::Io(format!("enchi: {error}")))?
+        .map_err(|error| EnchiError::Io(format!("enchi: {error}")))?
         .filter_map(|entry| entry.ok())
         .filter_map(|entry| {
-            entry
-                .path()
-                .is_dir()
-                .then(|| entry.file_name().to_string_lossy().to_string())
+            let name = entry.file_name().to_string_lossy().to_string();
+            // A leading dot marks an install's own working folders, such as `.building-*`.
+            (!name.starts_with('.') && entry.path().is_dir()).then_some(name)
         })
         .collect::<Vec<_>>();
 

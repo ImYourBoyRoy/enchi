@@ -10,7 +10,7 @@ Local clone:
 
 ```bash
 git clone https://github.com/imyourboyroy/enchi.git
-agy plugin install /path/to/pyenv-native
+agy plugin install /path/to/enchi
 ```
 
 Or:
@@ -22,7 +22,7 @@ enchi agent-skills --agent antigravity
 ## Validate
 
 ```bash
-agy plugin validate /path/to/pyenv-native
+agy plugin validate /path/to/enchi
 agy plugin list
 ```
 

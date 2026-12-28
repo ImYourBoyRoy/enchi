@@ -11,6 +11,7 @@ use std::path::Path;
 use super::journal::{Journal, Phase, Status};
 use super::plan::{Action, ItemKind, MigrationPlan, PlanItem, PlanOptions, plan, venv_python};
 use crate::config::{load_config, resolve_versions_dir};
+use crate::install::install_receipt;
 use crate::venv::VenvPackages;
 
 /// The parts of a migration that touch the network or the user's shell.
@@ -34,6 +35,16 @@ pub trait Backend {
         name: &str,
         progress: &mut dyn FnMut(&str),
     ) -> Result<String, String>;
+    /// Install into runtime `name` under `to` the packages added to the interpreter `python`.
+    fn carry_packages(
+        &mut self,
+        python: &Path,
+        to: &Path,
+        name: &str,
+        progress: &mut dyn FnMut(&str),
+    ) -> Result<(), String>;
+    /// Regenerate the shims under `to`.
+    fn rehash(&mut self, to: &Path, progress: &mut dyn FnMut(&str)) -> Result<(), String>;
     /// Point the shell profile and shims at `root` (whose programs are in `root/bin`).
     fn rewire(&mut self, root: &Path, progress: &mut dyn FnMut(&str)) -> Result<(), String>;
 }
@@ -180,14 +191,19 @@ fn run_item(
     match item.kind {
         ItemKind::Binaries => backend.install_enchi(to, progress).map(|()| String::new()),
         ItemKind::Config | ItemKind::Hooks | ItemKind::Plugins | ItemKind::Cache => {
-            copy_entry(&from.join(&item.name), &to.join(&item.name))?;
+            let name = if item.kind == ItemKind::Hooks {
+                "enchi.d"
+            } else {
+                &item.name
+            };
+            copy_entry(&from.join(&item.name), &to.join(name))?;
             Ok(String::new())
         }
         ItemKind::Runtime => {
             // The settings were copied first, so the new root's own config says where runtimes go.
             let versions = resolve_versions_dir(to, &load_config(to).unwrap_or_default());
             let target = versions.join(&item.name);
-            if target.join(".pyenv-install.json").is_file() {
+            if install_receipt(&target).is_some() {
                 return Ok("already installed in the new root".to_string());
             }
             // A half-built runtime from a crashed attempt must not be mistaken for a finished one.
@@ -195,9 +211,16 @@ fn run_item(
                 fs::remove_dir_all(&target)
                     .map_err(|error| format!("cannot clear {}: {error}", target.display()))?;
             }
-            backend
-                .install_runtime(to, &item.name, progress)
-                .map(|()| String::new())
+            backend.install_runtime(to, &item.name, progress)?;
+            let old =
+                resolve_versions_dir(from, &load_config(from).unwrap_or_default()).join(&item.name);
+            let python = venv_python(&old).or_else(|| Some(old.join("python.exe")));
+            if let Some(python) = python.filter(|python| python.exists())
+                && let Err(error) = backend.carry_packages(&python, to, &item.name, progress)
+            {
+                return Ok(format!("its added packages were not copied: {error}"));
+            }
+            Ok(String::new())
         }
         ItemKind::Venv => {
             let (runtime, name) = item

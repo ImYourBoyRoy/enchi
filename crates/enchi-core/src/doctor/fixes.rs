@@ -3,10 +3,9 @@
 
 use std::collections::HashMap;
 use std::env;
-use std::path::Path;
 
-use crate::context::{AppContext, is_pyenv_win_root};
-use crate::error::PyenvError;
+use crate::context::AppContext;
+use crate::error::EnchiError;
 use crate::preflight::{BREW_PACKAGES, install_build_packages, missing_build_packages};
 use crate::runtime::search_path_entries;
 use crate::shim::rehash_shims;
@@ -78,8 +77,8 @@ pub fn doctor_fix_plan_with_options(ctx: &AppContext, options: DoctorOptions) ->
             automated: false,
             description: fix_text("doctor-fix-path-bin"),
             command_hint: Some(match platform {
-                "windows" => "Re-run the Windows installer or prepend PYENV_ROOT\\bin to your User PATH".to_string(),
-                _ => "Install pyenv with the web installer or add $PYENV_ROOT/bin in your shell profile before evaluating `enchi init`".to_string(),
+                "windows" => "Re-run the Windows installer or prepend ENCHI_ROOT\\bin to your User PATH".to_string(),
+                _ => "Install Enchi with the web installer or add $ENCHI_ROOT/bin in your shell profile before evaluating `enchi init`".to_string(),
             }),
         });
     }
@@ -87,19 +86,6 @@ pub fn doctor_fix_plan_with_options(ctx: &AppContext, options: DoctorOptions) ->
     fixes.extend(selection_manual_fixes(ctx));
 
     if platform == "windows" {
-        if let Ok(env_root) = env::var("PYENV_ROOT")
-            && is_pyenv_win_root(Path::new(&env_root))
-        {
-            fixes.push(DoctorFix {
-                key: "pyenv-win-root-manual".to_string(),
-                automated: false,
-                description: fix_text("doctor-fix-pyenv-win-root"),
-                command_hint: Some(
-                    "Delete PYENV_ROOT from your User environment variables".to_string(),
-                ),
-            });
-        }
-
         let alias_path = super::helpers::store_alias_path_env(ctx, options.desktop_session);
         if super::helpers::windows_store_alias_needs_fix_in(ctx, alias_path.as_deref()) {
             fixes.push(DoctorFix {
@@ -194,14 +180,14 @@ fn macos_toolchain_fixes() -> Vec<DoctorFix> {
     fixes
 }
 
-pub fn apply_doctor_fixes(ctx: &AppContext) -> Result<DoctorFixOutcome, PyenvError> {
+pub fn apply_doctor_fixes(ctx: &AppContext) -> Result<DoctorFixOutcome, EnchiError> {
     apply_doctor_fixes_with_options(ctx, DoctorOptions::default())
 }
 
 pub fn apply_doctor_fixes_with_options(
     ctx: &AppContext,
     options: DoctorOptions,
-) -> Result<DoctorFixOutcome, PyenvError> {
+) -> Result<DoctorFixOutcome, EnchiError> {
     let plan = doctor_fix_plan_with_options(ctx, options);
     let has_package_fix = plan.iter().any(|f| {
         matches!(
@@ -235,7 +221,7 @@ pub fn apply_doctor_fixes_with_options(
     ] {
         if !path.exists() {
             std::fs::create_dir_all(&path).map_err(|error| {
-                PyenvError::Io(format!(
+                EnchiError::Io(format!(
                     "enchi: failed to create {}: {error}",
                     path.display()
                 ))
@@ -277,7 +263,7 @@ pub fn apply_doctor_fixes_with_options(
         match install_build_packages() {
             Ok(message) => applied.push(message),
             Err(error) if required => {
-                return Err(PyenvError::Io(format!(
+                return Err(EnchiError::Io(format!(
                     "enchi: could not install the packages Python needs: {error}"
                 )));
             }
@@ -290,9 +276,9 @@ pub fn apply_doctor_fixes_with_options(
     Ok(DoctorFixOutcome { applied, manual })
 }
 
-pub fn install_powershell_7() -> Result<String, PyenvError> {
+pub fn install_powershell_7() -> Result<String, EnchiError> {
     if cfg!(not(windows)) {
-        return Err(PyenvError::Io(
+        return Err(EnchiError::Io(
             "enchi: winget PowerShell 7 install is only available on Windows".to_string(),
         ));
     }
@@ -309,7 +295,7 @@ pub fn install_powershell_7() -> Result<String, PyenvError> {
         ])
         .output()
         .map_err(|error| {
-            PyenvError::Io(format!(
+            EnchiError::Io(format!(
                 "enchi: winget is required to install PowerShell 7: {error}"
             ))
         })?;
@@ -317,7 +303,7 @@ pub fn install_powershell_7() -> Result<String, PyenvError> {
         Ok("Installed PowerShell 7 (pwsh) via winget (Microsoft.PowerShell). Restart the terminal to refresh PATH.".to_string())
     } else {
         let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
-        Err(PyenvError::Io(format!(
+        Err(EnchiError::Io(format!(
             "enchi: winget failed to install PowerShell 7 (exit {}): {stderr}",
             output.status
         )))

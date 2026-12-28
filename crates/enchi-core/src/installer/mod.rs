@@ -22,15 +22,10 @@ mod uninstall;
 mod user_path;
 
 pub use commands::{cmd_self_install, cmd_self_uninstall, cmd_self_uninstall_with};
-pub use install::{
-    LegacyAliases, PowerShell7Mode, SelfInstallOptions, SelfInstallOutcome, run_self_install,
-};
-pub use layout::{
-    CLI_BINARY, GUI_BINARY, InstallLayout, LEGACY_CLI_BINARY, LEGACY_GUI_BINARY, LEGACY_MCP_BINARY,
-    MCP_BINARY, executable_file_name,
-};
+pub use install::{PowerShell7Mode, SelfInstallOptions, SelfInstallOutcome, run_self_install};
+pub use layout::{CLI_BINARY, GUI_BINARY, InstallLayout, MCP_BINARY, executable_file_name};
 pub use profile::{
-    BEGIN_MARKER, END_MARKER, ProfileUpdate, ShellKind, apply_profile_block, has_pyenv_init,
+    BEGIN_MARKER, END_MARKER, ProfileUpdate, ShellKind, apply_profile_block, has_enchi_init,
     home_dir, known_profile_paths, powershell_profile_path, profile_path, remove_profile_block,
 };
 pub use report::LineSink;

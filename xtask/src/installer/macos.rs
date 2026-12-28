@@ -2,8 +2,7 @@
 //! macOS: a flat `.pkg` installer and a `.dmg` that carries it.
 //!
 //! The `.pkg` is a system install, like the Linux packages: `enchi` and `enchi-mcp` go to
-//! `/usr/local/bin` (already on every user's `PATH`, with `pyenv` and `pyenv-mcp` as compatibility
-//! symlinks) and the GUI is `/Applications/Enchi.app`. `share/enchi/install-source` says `pkg`, so
+//! `/usr/local/bin` (already on every user's `PATH`) and the GUI is `/Applications/Enchi.app`. `share/enchi/install-source` says `pkg`, so
 //! `enchi self-update` points at the new installer instead of rewriting files it does not own, and
 //! `sudo enchi self-uninstall --system` removes everything the receipt lists. Per-user data
 //! (`~/.enchi`, or an existing `~/.pyenv`) is never part of the package.
@@ -143,6 +142,34 @@ fn app_icon() -> Result<Vec<u8>> {
     ]))
 }
 
+/// Runs after installation, with the target volume as `$3`. Removes the `pyenv` commands that
+/// pyenv-native and Enchi 0.x packages installed, so upgrading leaves none behind. Another pyenv
+/// (Homebrew links its own into `/usr/local/bin`) is left alone.
+const POSTINSTALL: &str = r#"#!/bin/sh
+volume="${3:-/}"
+root="${volume%/}"
+old_receipt=false
+if pkgutil --volume "$volume" --pkg-info com.pyenv-native.pkg >/dev/null 2>&1; then
+  old_receipt=true
+fi
+for name in pyenv pyenv-mcp; do
+  path="$root/usr/local/bin/$name"
+  if [ -L "$path" ]; then
+    case "$(readlink "$path")" in
+      enchi | enchi-mcp) rm -f "$path" ;;
+    esac
+  elif [ -f "$path" ] && [ "$old_receipt" = true ]; then
+    rm -f "$path"
+  fi
+done
+if [ "$old_receipt" = true ]; then
+  rm -rf "$root/Applications/Pyenv Native.app" "$root/usr/local/share/pyenv-native" \
+    "$root/usr/local/share/doc/pyenv-native"
+  pkgutil --volume "$volume" --forget com.pyenv-native.pkg >/dev/null 2>&1 || true
+fi
+exit 0
+"#;
+
 /// Tell `pkgbuild` the app is not relocatable. Otherwise Installer "upgrades" any copy of the app
 /// it finds elsewhere on disk (a build folder, a Trash item) instead of `/Applications`.
 pub(crate) fn component_plist() -> String {
@@ -203,10 +230,10 @@ pub(crate) fn conclusion_html() -> String {
 <html><head><meta charset="utf-8"><style>body{font:13px -apple-system,sans-serif}code{font:12px ui-monospace,Menlo,monospace}</style></head>
 <body>
 <h2>Enchi is installed</h2>
-<p><code>enchi</code> and <code>enchi-mcp</code> are in <code>/usr/local/bin</code> (<code>pyenv</code> and <code>pyenv-mcp</code> remain as aliases), and the desktop app is in Applications.</p>
+<p><code>enchi</code> and <code>enchi-mcp</code> are in <code>/usr/local/bin</code>, and the desktop app is in Applications.</p>
 <p>Open a new Terminal window and add this line to your shell profile (<code>~/.zshrc</code>) to put your Python versions on <code>PATH</code>:</p>
 <p><code>eval "$(enchi init - zsh)"</code></p>
-<p>Python versions and virtual environments live in <code>~/.enchi</code>; an existing <code>~/.pyenv</code> from pyenv-native stays where it is and keeps working. To upgrade, install a newer package over this one. To remove the program files later, run <code>sudo enchi self-uninstall --system</code>.</p>
+<p>Python versions and virtual environments live in <code>~/.enchi</code>; an existing <code>~/.pyenv</code> from pyenv-native keeps working until you move it with <code>enchi migrate</code>. To upgrade, install a newer package over this one. To remove the program files later, run <code>sudo enchi self-uninstall --system</code>.</p>
 </body></html>
 "#
     .to_string()
@@ -265,17 +292,6 @@ fn set_mode(_path: &Path, _mode: u32) -> Result<()> {
     Ok(())
 }
 
-#[cfg(unix)]
-fn symlink(target: &str, link: &Path) -> Result<()> {
-    std::os::unix::fs::symlink(target, link)?;
-    Ok(())
-}
-
-#[cfg(not(unix))]
-fn symlink(_target: &str, _link: &Path) -> Result<()> {
-    bail!("symbolic links can only be staged on macOS")
-}
-
 /// Lay the payload out under `root` exactly as it will be installed under `/`.
 fn stage(payload: &Payload, root: &Path) -> Result<()> {
     for file in &payload.files {
@@ -283,11 +299,6 @@ fn stage(payload: &Payload, root: &Path) -> Result<()> {
         fs::create_dir_all(target.parent().context("payload path has no parent")?)?;
         fs::write(&target, &file.data)?;
         set_mode(&target, file.mode)?;
-    }
-    for link in &payload.links {
-        let path = root.join(link.path.trim_start_matches('/'));
-        fs::create_dir_all(path.parent().context("payload path has no parent")?)?;
-        symlink(&link.target, &path)?;
     }
     Ok(())
 }
@@ -345,6 +356,10 @@ pub(crate) fn write_pkg(bundle: &Bundle, output_root: &Path, signing: &Signing) 
 
     let component_plist_path = work.path().join("components.plist");
     fs::write(&component_plist_path, component_plist())?;
+    let scripts = work.path().join("scripts");
+    fs::create_dir_all(&scripts)?;
+    fs::write(scripts.join("postinstall"), POSTINSTALL)?;
+    set_mode(&scripts.join("postinstall"), 0o755)?;
     let component = work.path().join("component.pkg");
     run(Command::new("pkgbuild")
         .arg("--root")
@@ -358,6 +373,8 @@ pub(crate) fn write_pkg(bundle: &Bundle, output_root: &Path, signing: &Signing) 
         .args(["--install-location", "/"])
         .arg("--component-plist")
         .arg(&component_plist_path)
+        .arg("--scripts")
+        .arg(&scripts)
         .arg(&component))?;
 
     let resources = work.path().join("resources");
@@ -389,23 +406,6 @@ pub(crate) fn write_pkg(bundle: &Bundle, output_root: &Path, signing: &Signing) 
     product.arg(&output);
     run(&mut product)?;
     Ok(output)
-}
-
-/// Copy `enchi-macos-<arch>.pkg` to the legacy name `pyenv-native-macos-<arch>.pkg`, next to it.
-///
-/// A pyenv-native 0.7.x `.pkg` install cannot be updated by the binary (it defers to the installer)
-/// and tells the user to download `pyenv-native-macos-<arch>.pkg` from the latest release and open
-/// it. Those binaries are already shipped, so the only fix is to publish that exact name. The copy
-/// is byte for byte the Enchi package, so installing it upgrades the old package in place.
-pub(crate) fn write_legacy_pkg(pkg: &Path) -> Result<PathBuf> {
-    let stem = pkg
-        .file_stem()
-        .and_then(|stem| stem.to_str())
-        .with_context(|| format!("{} has no usable file name", pkg.display()))?;
-    let legacy = pkg.with_file_name(format!("{}.pkg", brand::legacy_bundle_name(stem)));
-    fs::copy(pkg, &legacy)
-        .with_context(|| format!("cannot copy {} to {}", pkg.display(), legacy.display()))?;
-    Ok(legacy)
 }
 
 /// Wrap a `.pkg` in `enchi-macos-<arch>.dmg` with a short read-me.
@@ -459,33 +459,50 @@ fn pkg_version(pkg: &Path) -> Result<String> {
 mod tests {
     use super::*;
 
-    #[test]
-    fn the_legacy_pkg_is_a_byte_identical_copy_under_the_old_name() {
-        let dir = tempfile::tempdir().unwrap();
-        for (arch, legacy) in [
-            ("x64", "pyenv-native-macos-x64.pkg"),
-            ("arm64", "pyenv-native-macos-arm64.pkg"),
-        ] {
-            let pkg = dir.path().join(format!("enchi-macos-{arch}.pkg"));
-            fs::write(&pkg, format!("package bytes for {arch}")).unwrap();
-            let copy = write_legacy_pkg(&pkg).unwrap();
-            assert_eq!(copy, dir.path().join(legacy));
-            assert_eq!(fs::read(&copy).unwrap(), fs::read(&pkg).unwrap());
-            assert!(pkg.exists(), "the Enchi package must stay in place");
-        }
+    /// Run the postinstall script against a fake volume, with a stand-in `pkgutil` that reports
+    /// the pyenv-native receipt or not.
+    #[cfg(unix)]
+    fn run_postinstall(volume: &Path, old_receipt: bool) {
+        let tools = tempfile::tempdir().unwrap();
+        let pkgutil = tools.path().join("pkgutil");
+        let status = i32::from(!old_receipt);
+        fs::write(&pkgutil, format!("#!/bin/sh\nexit {status}\n")).unwrap();
+        set_mode(&pkgutil, 0o755).unwrap();
+        let script = tools.path().join("postinstall");
+        fs::write(&script, POSTINSTALL).unwrap();
+        let path = format!(
+            "{}:{}",
+            tools.path().display(),
+            std::env::var("PATH").unwrap_or_default()
+        );
+        let status = Command::new("sh")
+            .arg(&script)
+            .args(["pkg", "/"])
+            .arg(volume)
+            .env("PATH", path)
+            .status()
+            .unwrap();
+        assert!(status.success());
     }
 
+    #[cfg(unix)]
     #[test]
-    fn the_legacy_pkg_name_is_what_0_7_binaries_tell_users_to_download() {
-        // 0.7.x prints `pyenv-native-macos-<arch>.pkg`; this is the contract that message relies on.
-        let dir = tempfile::tempdir().unwrap();
-        let pkg = dir.path().join("enchi-macos-arm64.pkg");
-        fs::write(&pkg, "x").unwrap();
-        let name = write_legacy_pkg(&pkg).unwrap();
-        assert_eq!(
-            name.file_name().unwrap().to_str().unwrap(),
-            "pyenv-native-macos-arm64.pkg"
-        );
+    fn postinstall_removes_only_our_old_pyenv_commands() {
+        let temp = tempfile::tempdir().unwrap();
+        let bin = temp.path().join("usr/local/bin");
+        fs::create_dir_all(&bin).unwrap();
+        std::os::unix::fs::symlink("enchi", bin.join("pyenv")).unwrap();
+        std::os::unix::fs::symlink("../Cellar/pyenv/bin/pyenv", bin.join("pyenv-mcp")).unwrap();
+        run_postinstall(temp.path(), false);
+        assert!(bin.join("pyenv").symlink_metadata().is_err());
+        assert!(bin.join("pyenv-mcp").symlink_metadata().is_ok());
+
+        // A plain file is only ours when the pyenv-native receipt says so.
+        fs::write(bin.join("pyenv"), "binary").unwrap();
+        run_postinstall(temp.path(), false);
+        assert!(bin.join("pyenv").is_file());
+        run_postinstall(temp.path(), true);
+        assert!(!bin.join("pyenv").exists());
     }
 
     #[test]
@@ -570,30 +587,6 @@ mod tests {
         assert!(xml.contains("<title>Enchi</title>"));
         assert!(!conclusion_html().contains("Pyenv Native"));
         assert!(!read_me("1.0.0").contains("Pyenv Native"));
-    }
-
-    // Symlinks can only be staged where the package is built (macOS); `stage` refuses elsewhere.
-    #[cfg(unix)]
-    #[test]
-    fn staging_creates_the_compatibility_symlinks() {
-        let temp = tempfile::tempdir().unwrap();
-        let payload = Payload {
-            files: vec![PayloadFile {
-                path: "/usr/local/bin/enchi".into(),
-                mode: 0o755,
-                data: b"bin".to_vec(),
-                config: false,
-            }],
-            links: vec![payload::PayloadLink {
-                path: "/usr/local/bin/pyenv".into(),
-                target: "enchi".into(),
-            }],
-        };
-        stage(&payload, temp.path()).unwrap();
-        assert_eq!(
-            fs::read_link(temp.path().join("usr/local/bin/pyenv")).unwrap(),
-            Path::new("enchi")
-        );
     }
 
     #[test]

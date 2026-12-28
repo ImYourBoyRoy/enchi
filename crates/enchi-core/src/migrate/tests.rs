@@ -11,8 +11,9 @@ use tempfile::TempDir;
 #[cfg(unix)]
 use super::engine::cleanup;
 use super::engine::{ApplyOptions, Backend, apply, rollback};
+use super::import::{apply_import, plan_import};
 use super::journal::{Journal, Phase, Status};
-use super::plan::{Action, ItemKind, PlanOptions, human_bytes, plan};
+use super::plan::{Action, ItemKind, MigrationKind, PlanOptions, human_bytes, plan};
 use crate::venv::VenvPackages;
 
 #[derive(Default)]
@@ -63,6 +64,22 @@ impl Backend for Fake {
         let dir = versions.join(name);
         fs::create_dir_all(dir.join("bin")).unwrap();
         fs::write(dir.join(".pyenv-install.json"), "{}").unwrap();
+        Ok(())
+    }
+
+    fn carry_packages(
+        &mut self,
+        _python: &Path,
+        _to: &Path,
+        name: &str,
+        _: &mut dyn FnMut(&str),
+    ) -> Result<(), String> {
+        self.calls.push(format!("carry_packages {name}"));
+        Ok(())
+    }
+
+    fn rehash(&mut self, _to: &Path, _: &mut dyn FnMut(&str)) -> Result<(), String> {
+        self.calls.push("rehash".into());
         Ok(())
     }
 
@@ -387,7 +404,9 @@ fn applying_moves_everything_in_order_and_rewires_last() {
         [
             "install_enchi",
             "install_runtime 3.14.10",
+            "carry_packages 3.14.10",
             "install_runtime 3.15.2",
+            "carry_packages 3.15.2",
             "rebuild_venv 3.15.2/envs/api",
             "rewire .enchi"
         ]
@@ -401,7 +420,7 @@ fn applying_moves_everything_in_order_and_rewires_last() {
         fs::read_to_string(sb.to.join("cache/packages/Python-3.15.2.tgz")).unwrap(),
         "tarball"
     );
-    assert!(sb.to.join("pyenv.d/install/hook.sh").is_file());
+    assert!(sb.to.join("enchi.d/install/hook.sh").is_file());
     assert!(sb.from.join("versions/3.15.2").is_dir());
     // The global version keeps what moved and drops what did not.
     assert_eq!(
@@ -454,6 +473,7 @@ fn a_failure_stops_before_the_shell_is_touched_and_a_rerun_resumes() {
         fixed.calls,
         [
             "install_runtime 3.15.2",
+            "carry_packages 3.15.2",
             "rebuild_venv 3.15.2/envs/api",
             "rewire .enchi"
         ]
@@ -596,4 +616,73 @@ fn sizes_read_like_people_say_them() {
     assert_eq!(human_bytes(512), "512 B");
     assert_eq!(human_bytes(1536), "1.5 KB");
     assert_eq!(human_bytes(3 * 1024 * 1024 * 1024), "3.0 GB");
+}
+
+#[test]
+fn another_pyenv_is_imported_without_being_changed_and_a_rerun_does_nothing_more() {
+    let home = tempfile::tempdir().unwrap();
+    let from = home.path().join(".pyenv");
+    let to = home.path().join(".enchi");
+    write(&from.join("libexec").join("pyenv"), "script");
+    write(
+        &from.join("version"),
+        "3.14.10\nminiconda3-latest\nsystem\n",
+    );
+    for runtime in ["3.14.10", "miniconda3-latest"] {
+        write(
+            &from
+                .join("versions")
+                .join(runtime)
+                .join("bin")
+                .join("python"),
+            "",
+        );
+    }
+    let env = from
+        .join("versions")
+        .join("3.14.10")
+        .join("envs")
+        .join("api");
+    write(&env.join("pyvenv.cfg"), "home = /x");
+    write(&env.join("bin").join("python"), "");
+    fs::create_dir_all(&to).unwrap();
+
+    let found = crate::pyenv::inspect(&from).expect("a pyenv to import");
+    let mut fake = Fake::default();
+    let migration = plan_import(&found, &to, &[], &fake);
+    assert_eq!(migration.kind, MigrationKind::Import);
+    assert_eq!(find(&migration, "3.14.10").action, Action::Reinstall);
+    assert_eq!(find(&migration, "miniconda3-latest").action, Action::Leave);
+    assert_eq!(find(&migration, "3.14.10/envs/api").action, Action::Rebuild);
+
+    let journal = apply_import(&found, &to, &[], &mut fake, &mut |_| {}).unwrap();
+    assert_eq!(journal.phase, Phase::Complete);
+    assert_eq!(
+        fake.calls,
+        [
+            "install_runtime 3.14.10",
+            "carry_packages 3.14.10",
+            "rebuild_venv 3.14.10/envs/api",
+            "rehash",
+        ]
+    );
+    assert_eq!(
+        fs::read_to_string(to.join("version")).unwrap(),
+        "3.14.10\nsystem\n"
+    );
+    assert!(env.join("pyvenv.cfg").is_file(), "the source is only read");
+    assert_eq!(
+        fs::read_to_string(from.join("version")).unwrap(),
+        "3.14.10\nminiconda3-latest\nsystem\n"
+    );
+
+    let mut again = Fake::default();
+    apply_import(&found, &to, &[], &mut again, &mut |_| {}).unwrap();
+    assert_eq!(again.calls, ["rehash"]);
+
+    let done = super::render_plan(&plan_import(&found, &to, &[], &again), false);
+    assert_eq!(
+        done.stdout.last().map(String::as_str),
+        Some("Nothing to import. pyenv and its folder are only read.")
+    );
 }

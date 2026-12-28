@@ -21,22 +21,12 @@ class PlatformTarget:
         return f"enchi-{self.operating_system}-{self.architecture}"
 
     @property
-    def legacy_bundle_stem(self) -> str:
-        """The name releases published before the rename (pyenv-native) used for the same bundle."""
-
-        return f"pyenv-native-{self.operating_system}-{self.architecture}"
-
-    @property
     def bundle_extension(self) -> str:
         return ".zip" if self.operating_system == "windows" else ".tar.gz"
 
     @property
     def bundle_file_name(self) -> str:
         return f"{self.bundle_stem}{self.bundle_extension}"
-
-    @property
-    def legacy_bundle_file_name(self) -> str:
-        return f"{self.legacy_bundle_stem}{self.bundle_extension}"
 
 
 def normalize_operating_system(value: str | None = None) -> str:

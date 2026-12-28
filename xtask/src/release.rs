@@ -141,7 +141,7 @@ pub fn run(args: &ReleaseArgs) -> Result<()> {
     if !args.skip_validation {
         step("running the quality gate");
         run_always("cargo", &["xtask", "check", "--quick"])?;
-        step("running the Python install-package tests (enchi and the legacy wrapper)");
+        step("running the Python install-package tests");
         let mut test = vec!["xtask", "python", "test"];
         test.extend(&python_flag);
         run_always("cargo", &test)?;
@@ -152,9 +152,6 @@ pub fn run(args: &ReleaseArgs) -> Result<()> {
         let mut build = vec!["xtask", "python", "build"];
         build.extend(&python_flag);
         run_always("cargo", &build)?;
-        let mut legacy = vec!["xtask", "python", "build", "--legacy"];
-        legacy.extend(&python_flag);
-        run_always("cargo", &legacy)?;
         step("the Windows setup is built by the release workflow");
     }
 

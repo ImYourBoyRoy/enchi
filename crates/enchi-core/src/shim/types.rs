@@ -6,7 +6,9 @@ use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
-pub(super) const SHIM_MANIFEST_FILE: &str = ".pyenv-shims.json";
+pub(super) const SHIM_MANIFEST_FILE: &str = ".enchi-shims.json";
+/// Written by releases before 1.0.
+pub(super) const PREVIOUS_SHIM_MANIFEST_FILE: &str = ".pyenv-shims.json";
 pub(super) const SHIM_LOCK_FILE: &str = ".enchi-shims.lock";
 pub(super) const LEGACY_SHIM_LOCK_FILE: &str = ".pyenv-shims.lock";
 pub(super) const SHIM_LOCK_WAIT: Duration = Duration::from_secs(10);

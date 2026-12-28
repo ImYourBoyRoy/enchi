@@ -4,23 +4,21 @@
 use std::collections::{BTreeMap, HashSet};
 
 use crate::catalog::{
-    VersionFamily, display_version_name, is_cpython_version, load_cpython_catalog_names,
-    matches_catalog_pattern,
+    display_version_name, is_cpython_version, load_cpython_catalog_names, matches_catalog_pattern,
 };
 use crate::command::CommandReport;
 use crate::context::AppContext;
-use crate::error::PyenvError;
+use crate::error::EnchiError;
 
 use super::super::fetch::{
     is_cpython_runtime_version, load_or_fetch_pypy_releases, pypy_provider_names,
 };
 use super::super::platform::{
     cpython_source_provider_name, family_filter_matches_provider, is_windows_platform,
-    pypy_provider_name, python_build_provider_name,
+    pypy_provider_name,
 };
 use super::super::report::render_json_report;
 use super::super::types::{InstallCommandOptions, ProviderCatalogEntry, ProviderCatalogGroup};
-use super::python_build::load_python_build_definitions;
 use super::versioning::{available_package_versions, nuget_package_name};
 
 pub(crate) fn cmd_provider_install_list(
@@ -77,7 +75,7 @@ pub(crate) fn provider_catalog_entries_for_platform(
     family_filter: Option<&str>,
     pattern_filter: Option<&str>,
     platform: &str,
-) -> Result<Vec<ProviderCatalogEntry>, PyenvError> {
+) -> Result<Vec<ProviderCatalogEntry>, EnchiError> {
     let family_filter = family_filter
         .map(str::trim)
         .filter(|value| !value.is_empty())
@@ -97,18 +95,6 @@ pub(crate) fn provider_catalog_entries_for_platform(
     let include_pypy = family_filter.as_ref().is_none_or(|filter| {
         family_filter_matches_provider(filter, "pypy", "PyPy", pypy_provider_name(platform))
     });
-    let python_build_provider = python_build_provider_name(platform);
-    let include_python_build = family_filter.as_ref().is_none_or(|filter| {
-        filter == &python_build_provider
-            || (!family_filter_matches_provider(filter, "cpython", "CPython", cpython_provider)
-                && !family_filter_matches_provider(
-                    filter,
-                    "pypy",
-                    "PyPy",
-                    pypy_provider_name(platform),
-                ))
-    });
-
     let entries = if is_windows_platform(platform) {
         let mut entries = Vec::new();
         if include_cpython {
@@ -125,17 +111,6 @@ pub(crate) fn provider_catalog_entries_for_platform(
         }
         if include_pypy {
             entries.extend(pypy_provider_entries(ctx, platform)?);
-        }
-        if include_python_build {
-            match python_build_provider_entries(ctx, platform) {
-                Ok(mut python_build_entries) => {
-                    python_build_entries
-                        .retain(|entry| !matches!(entry.family_slug.as_str(), "cpython" | "pypy"));
-                    entries.extend(python_build_entries);
-                }
-                Err(error) if entries.is_empty() => return Err(error),
-                Err(_) => {}
-            }
         }
         entries
     };
@@ -170,7 +145,7 @@ fn merge_known_cpython_gaps(
     platform: &str,
     mut entries: Vec<ProviderCatalogEntry>,
 ) -> Vec<ProviderCatalogEntry> {
-    let Some(provider) = cpython_gap_provider(platform) else {
+    let Some(provider) = cpython_source_provider_name(platform).map(str::to_string) else {
         return entries;
     };
     let existing: HashSet<String> = entries.iter().map(|entry| entry.version.clone()).collect();
@@ -190,40 +165,7 @@ fn merge_known_cpython_gaps(
     entries
 }
 
-fn cpython_gap_provider(platform: &str) -> Option<String> {
-    if let Some(provider) = cpython_source_provider_name(platform) {
-        return Some(provider.to_string());
-    }
-    if is_windows_platform(platform) {
-        return Some(python_build_provider_name(platform));
-    }
-    None
-}
-
-fn python_build_provider_entries(
-    ctx: &AppContext,
-    platform: &str,
-) -> Result<Vec<ProviderCatalogEntry>, PyenvError> {
-    let definitions = load_python_build_definitions(ctx)?;
-    let mut entries = definitions
-        .into_iter()
-        .map(|version| {
-            let family = VersionFamily::classify(&version);
-            ProviderCatalogEntry {
-                family: family.label(),
-                family_slug: family.slug(),
-                provider: python_build_provider_name(platform),
-                architecture: ctx.config.install.arch.effective().as_str().to_string(),
-                version,
-            }
-        })
-        .collect::<Vec<_>>();
-    entries.sort_by(|lhs, rhs| crate::catalog::compare_version_names(&lhs.version, &rhs.version));
-    entries.dedup_by(|lhs, rhs| lhs.version == rhs.version && lhs.provider == rhs.provider);
-    Ok(entries)
-}
-
-fn cpython_provider_entries(ctx: &AppContext) -> Result<Vec<ProviderCatalogEntry>, PyenvError> {
+fn cpython_provider_entries(ctx: &AppContext) -> Result<Vec<ProviderCatalogEntry>, EnchiError> {
     let arch = ctx.config.install.arch.effective();
     let mut versions = available_package_versions(ctx, nuget_package_name(arch, false), false)?
         .into_iter()
@@ -262,7 +204,7 @@ pub(crate) fn cpython_source_provider_versions(ctx: &AppContext) -> Vec<String> 
 pub(crate) fn cpython_source_provider_entries(
     ctx: &AppContext,
     platform: &str,
-) -> Result<Vec<ProviderCatalogEntry>, PyenvError> {
+) -> Result<Vec<ProviderCatalogEntry>, EnchiError> {
     let Some(provider) = cpython_source_provider_name(platform) else {
         return Ok(Vec::new());
     };
@@ -282,7 +224,7 @@ pub(crate) fn cpython_source_provider_entries(
 fn pypy_provider_entries(
     ctx: &AppContext,
     platform: &str,
-) -> Result<Vec<ProviderCatalogEntry>, PyenvError> {
+) -> Result<Vec<ProviderCatalogEntry>, EnchiError> {
     let arch = ctx.config.install.arch.effective();
     let provider = match pypy_provider_name(platform) {
         Some(provider) => provider,

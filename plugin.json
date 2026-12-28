@@ -1,6 +1,6 @@
 {
   "name": "enchi",
-  "description": "Agent skills for Enchi (formerly pyenv-native): native Python version management and enchi-mcp workflows.",
+  "description": "Agent skills for Enchi: native Python version management and enchi-mcp workflows.",
   "author": {
     "name": "Roy Dawson IV"
   },

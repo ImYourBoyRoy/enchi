@@ -15,7 +15,7 @@ The agent should run `enchi agent-skills --agent all` (install Enchi first if `e
 
 ## Quick install
 
-The skill is built into `pyenv`, so there is nothing to clone and no Rust toolchain is needed. It works the same on Windows, macOS, and Linux:
+The skill is built into `enchi`, so there is nothing to clone and no Rust toolchain is needed. It works the same on Windows, macOS, and Linux:
 
 ```bash
 enchi agent-skills --agent all

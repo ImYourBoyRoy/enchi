@@ -26,7 +26,7 @@ fn test_context() -> (TempDir, AppContext) {
     let ctx = AppContext {
         root,
         dir,
-        exe_path: std::path::PathBuf::from("pyenv"),
+        exe_path: std::path::PathBuf::from("enchi"),
         env_version: None,
         env_shell: Some("pwsh".to_string()),
         path_env: Some(OsString::from("C:\\Windows\\System32")),
@@ -96,8 +96,8 @@ fn sh_shell_sets_requested_version_for_pwsh() {
     assert_eq!(
         report.stdout,
         vec![
-            "$Env:PYENV_VERSION_OLD = $Env:PYENV_VERSION".to_string(),
-            "$Env:PYENV_VERSION = \"3.12\"".to_string()
+            "$Env:ENCHI_VERSION_OLD = $Env:ENCHI_VERSION".to_string(),
+            "$Env:ENCHI_VERSION = \"3.12\"".to_string()
         ]
     );
 }
@@ -107,11 +107,11 @@ fn sh_shell_unset_and_rehash_use_pwsh_syntax() {
     let (_temp, ctx) = test_context();
     let unset_report = cmd_sh_shell(&ctx, &[String::from("--unset")]);
     assert_eq!(unset_report.exit_code, 0);
-    assert!(unset_report.stdout[0].contains("PYENV_VERSION_OLD"));
+    assert!(unset_report.stdout[0].contains("ENCHI_VERSION_OLD"));
 
     let rehash_report = cmd_sh_rehash(&ctx);
     assert_eq!(rehash_report.exit_code, 0);
-    assert!(rehash_report.stdout[0].contains("& 'pyenv' rehash"));
+    assert!(rehash_report.stdout[0].contains("& 'enchi' rehash"));
 }
 
 #[test]
@@ -119,7 +119,7 @@ fn init_print_uses_cli_launcher_when_current_exe_is_gui() {
     let (_temp, mut ctx) = test_context();
     let bin = ctx.root.join("bin");
     fs::create_dir_all(&bin).expect("bin dir");
-    let cli = bin.join(if cfg!(windows) { "pyenv.exe" } else { "pyenv" });
+    let cli = bin.join(if cfg!(windows) { "enchi.exe" } else { "enchi" });
     let gui = bin.join(if cfg!(windows) {
         "enchi-gui.exe"
     } else {
@@ -147,7 +147,7 @@ fn sh_activate_emits_virtualenv_environment_updates() {
         report
             .stdout
             .iter()
-            .any(|line| line.contains("$Env:PYENV_VERSION = \"3.12.6/envs/demo\""))
+            .any(|line| line.contains("$Env:ENCHI_VERSION = \"3.12.6/envs/demo\""))
     );
     assert!(
         report
@@ -159,7 +159,7 @@ fn sh_activate_emits_virtualenv_environment_updates() {
         report
             .stdout
             .iter()
-            .any(|line| line.contains("$Env:_PYENV_VIRTUAL_PATH_OLD = $Env:PATH"))
+            .any(|line| line.contains("$Env:_ENCHI_VIRTUAL_PATH_OLD = $Env:PATH"))
     );
 }
 
@@ -172,13 +172,13 @@ fn sh_deactivate_emits_restore_commands() {
         report
             .stdout
             .iter()
-            .any(|line| line.contains("_PYENV_VIRTUAL_PATH_OLD"))
+            .any(|line| line.contains("_ENCHI_VIRTUAL_PATH_OLD"))
     );
     assert!(
         report
             .stdout
             .iter()
-            .any(|line| line.contains("PYENV_VERSION_OLD"))
+            .any(|line| line.contains("ENCHI_VERSION_OLD"))
     );
 }
 
@@ -193,20 +193,20 @@ fn init_print_for_pwsh_sets_path_env_and_function() {
         report
             .stdout
             .iter()
-            .any(|line| line.contains("$Env:PYENV_SHELL=\"pwsh\""))
+            .any(|line| line.contains("$Env:ENCHI_SHELL=\"pwsh\""))
     );
     assert!(report.stdout.iter().any(|line| line == "function enchi {"));
     assert!(
         report
             .stdout
             .iter()
-            .any(|line| line.contains("function Invoke-PyenvPassthrough"))
+            .any(|line| line.contains("function Invoke-EnchiPassthrough"))
     );
     assert!(
         report
             .stdout
             .iter()
-            .any(|line| line.contains("function Invoke-PyenvExpression"))
+            .any(|line| line.contains("function Invoke-EnchiExpression"))
     );
     assert!(
         report
@@ -218,16 +218,16 @@ fn init_print_for_pwsh_sets_path_env_and_function() {
         report
             .stdout
             .iter()
-            .any(|line| line.contains("Join-PyenvWindowsArguments"))
+            .any(|line| line.contains("Join-EnchiWindowsArguments"))
     );
     assert!(
         report
             .stdout
             .iter()
-            .any(|line| line.contains("$psi.Arguments = Join-PyenvWindowsArguments"))
+            .any(|line| line.contains("$psi.Arguments = Join-EnchiWindowsArguments"))
     );
     assert!(report.stdout.iter().any(|line| {
-        line.contains("Invoke-PyenvPassthrough $pyenvExe (@([string]$command) + @($arguments))")
+        line.contains("Invoke-EnchiPassthrough $enchiExe (@([string]$command) + @($arguments))")
     }));
     assert!(
         report
@@ -242,13 +242,13 @@ fn init_print_for_pwsh_sets_path_env_and_function() {
             .any(|line| { line.contains("if ($output.Count -gt 0) { $output }") })
     );
     assert!(report.stdout.iter().any(|line| {
-        line.contains("Invoke-PyenvCaptured $pyenvExe (@('sh-shell', '--') + @($arguments))")
+        line.contains("Invoke-EnchiCaptured $enchiExe (@('sh-shell', '--') + @($arguments))")
     }));
     assert!(
         report
             .stdout
             .iter()
-            .any(|line| line.contains("Invoke-PyenvExpression"))
+            .any(|line| line.contains("Invoke-EnchiExpression"))
     );
     assert!(report.stdout.iter().any(|line| line.contains("sh-shell")));
     assert!(
@@ -273,12 +273,12 @@ fn init_help_for_pwsh_guards_empty_invoke_expression() {
     assert!(
         help.stderr
             .iter()
-            .any(|line| line.contains("$__pyenv_init = (enchi init - pwsh)"))
+            .any(|line| line.contains("$__enchi_init = (enchi init - pwsh)"))
     );
     assert!(
         help.stderr
             .iter()
-            .any(|line| line.contains("if ($__pyenv_init) { Invoke-Expression $__pyenv_init }"))
+            .any(|line| line.contains("if ($__enchi_init) { Invoke-Expression $__enchi_init }"))
     );
     assert!(
         help.stderr
@@ -303,7 +303,7 @@ fn init_path_no_push_path_guards_duplicate_shims() {
         report
             .stdout
             .iter()
-            .any(|line| line.contains("Where-Object { $_ -and ($_ -ieq $__pyenv_shims) }"))
+            .any(|line| line.contains("Where-Object { $_ -and ($_ -ieq $__enchi_shims) }"))
     );
 }
 
@@ -320,7 +320,7 @@ fn init_help_and_detect_shell_work() {
 
     let detect = cmd_init(&ctx, &[String::from("--detect-shell")]);
     assert_eq!(detect.exit_code, 0);
-    assert_eq!(detect.stdout[0], "PYENV_SHELL_DETECT=pwsh");
+    assert_eq!(detect.stdout[0], "ENCHI_SHELL_DETECT=pwsh");
 }
 
 #[test]
@@ -343,7 +343,7 @@ fn init_print_for_bash_and_zsh_emit_sh_function_safely() {
         let report = cmd_init(&ctx, &[String::from("-"), String::from(shell)]);
         assert_eq!(report.exit_code, 0);
         assert!(report.stdout.iter().any(|line| line == "enchi() {"));
-        assert!(report.stdout.iter().any(|line| line == "pyenv() {"));
+        assert!(!report.stdout.iter().any(|line| line.starts_with("pyenv")));
         assert!(report.stdout.iter().all(|line| !line.contains("local ")));
         // Starting a shell must neither run another program nor print anything.
         assert!(report.stdout.iter().all(|line| !line.ends_with("rehash")));
@@ -356,7 +356,12 @@ fn init_print_for_fish_emits_fish_specific_function() {
     let report = cmd_init(&ctx, &[String::from("-"), String::from("fish")]);
     assert_eq!(report.exit_code, 0);
     assert!(report.stdout.iter().any(|line| line == "function enchi"));
-    assert!(report.stdout.iter().any(|line| line == "function pyenv"));
+    assert!(
+        !report
+            .stdout
+            .iter()
+            .any(|line| line.contains("pyenv()") || line == "function pyenv")
+    );
     // fish has no `hash`.
     assert!(report.stdout.iter().all(|line| !line.contains("hash -r")));
 }
@@ -368,7 +373,8 @@ fn init_for_cmd_leaves_the_enchi_program_alone() {
         .stdout
         .join("\n");
     assert!(!script.contains("doskey enchi="));
-    assert!(script.contains("doskey pyenv=") && script.contains("sh-cmd -- $*"));
+    assert!(script.contains("doskey enchi-shell=") && script.contains("sh-cmd -- shell $*"));
+    assert!(!script.contains("doskey pyenv="));
 }
 
 #[test]
@@ -401,14 +407,14 @@ fn init_path_for_sh_strips_existing_shims_before_prepending() {
     assert_eq!(report.exit_code, 0);
     let script = report.stdout.join("\n");
     let shims = ctx.shims_dir().display().to_string();
-    assert!(script.contains(&format!("${{__pyenv_path%%:{shims}:*}}")));
-    assert!(script.contains("unset __pyenv_path"));
-    assert!(script.contains("_PYENV_SHELL_INIT_SHIMS"));
+    assert!(script.contains(&format!("${{__enchi_path%%:{shims}:*}}")));
+    assert!(script.contains("unset __enchi_path"));
+    assert!(script.contains("_ENCHI_SHELL_INIT_SHIMS"));
 
     let fish = cmd_init(&ctx, &[String::from("--path"), String::from("fish")]);
     let fish_script = fish.stdout.join("\n");
     assert!(fish_script.contains("contains -i --"));
-    assert!(fish_script.contains("set -e PATH[$__pyenv_i]"));
+    assert!(fish_script.contains("set -e PATH[$__enchi_i]"));
 }
 
 #[test]
@@ -420,7 +426,7 @@ fn init_path_for_pwsh_tracks_shell_init_guard() {
         report
             .stdout
             .iter()
-            .any(|line| line.contains("_PYENV_SHELL_INIT_SHIMS"))
+            .any(|line| line.contains("_ENCHI_SHELL_INIT_SHIMS"))
     );
 }
 
@@ -429,7 +435,7 @@ fn sh_cmd_generates_cmd_lines() {
     let (_temp, ctx) = test_context();
     let report = cmd_sh_cmd(&ctx, &[String::from("versions"), String::from("--bare")]);
     assert_eq!(report.exit_code, 0);
-    assert!(report.stdout[0].contains("\"pyenv\" versions --bare"));
+    assert!(report.stdout[0].contains("\"enchi\" versions --bare"));
 }
 
 #[test]

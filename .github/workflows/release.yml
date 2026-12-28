@@ -8,10 +8,6 @@ on:
 
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
-  # Bridge release: `cargo xtask bundle` also writes the legacy `pyenv-native-<platform>-<arch>`
-  # archives (same contents plus a `pyenv` copy of the CLI) that already-installed pyenv-native
-  # binaries download to update into Enchi. Set to "false" to stop publishing them.
-  XTASK_LEGACY_COMPAT: "true"
   # The GitHub repository that publishes releases is `github.repository`; nothing below hard-codes
   # it, so renaming the repository needs no edit here (xtask/src/brand.rs holds the one constant).
 
@@ -65,11 +61,9 @@ jobs:
         shell: pwsh
         run: cargo xtask bundle --target x86_64-pc-windows-msvc
 
-      - name: Build Python install packages (enchi, and the legacy pyenv-native wrapper)
+      - name: Build Python install package
         shell: pwsh
-        run: |
-          cargo xtask python build --python python
-          cargo xtask python build --python python --legacy
+        run: cargo xtask python build --python python
 
       - name: Prepare standalone GUI asset (Windows x64)
         shell: pwsh
@@ -87,8 +81,6 @@ jobs:
           path: |
             dist/enchi-windows-x64.zip
             dist/enchi-windows-x64.zip.sha256
-            dist/pyenv-native-windows-x64.zip
-            dist/pyenv-native-windows-x64.zip.sha256
             dist/enchi-gui-windows-x64.exe
             dist/enchi-gui-windows-x64.exe.sha256
 
@@ -97,12 +89,6 @@ jobs:
         with:
           name: enchi-python-package
           path: python-package/dist/*
-
-      - name: Upload legacy Python wrapper artifact (pyenv-native)
-        uses: actions/upload-artifact@v7
-        with:
-          name: pyenv-native-python-package
-          path: python-package-legacy/dist/*
 
   windows-arm64-bundle:
     runs-on: windows-latest
@@ -135,8 +121,6 @@ jobs:
           path: |
             dist/enchi-windows-arm64.zip
             dist/enchi-windows-arm64.zip.sha256
-            dist/pyenv-native-windows-arm64.zip
-            dist/pyenv-native-windows-arm64.zip.sha256
 
   linux-bundle:
     # Oldest supported glibc (2.35): binaries built here run on Ubuntu 22.04+, Debian 12+, and
@@ -171,7 +155,6 @@ jobs:
         shell: bash
         run: |
           PYTHONPATH=./python-package/src python -m unittest discover -s ./python-package/tests -p "test_*.py"
-          PYTHONPATH=./python-package/src:./python-package-legacy/src python -m unittest discover -s ./python-package-legacy/tests -p "test_*.py"
 
       - name: Build Linux release bundle
         shell: bash
@@ -194,8 +177,6 @@ jobs:
           path: |
             dist/enchi-linux-*.tar.gz
             dist/enchi-linux-*.tar.gz.sha256
-            dist/pyenv-native-linux-*.tar.gz
-            dist/pyenv-native-linux-*.tar.gz.sha256
             dist/enchi-gui-linux-x64
             dist/enchi-gui-linux-x64.sha256
 
@@ -234,8 +215,6 @@ jobs:
           path: |
             dist/enchi-linux-arm64.tar.gz
             dist/enchi-linux-arm64.tar.gz.sha256
-            dist/pyenv-native-linux-arm64.tar.gz
-            dist/pyenv-native-linux-arm64.tar.gz.sha256
 
   android-arm64-bundle:
     runs-on: ubuntu-latest
@@ -274,8 +253,6 @@ jobs:
           path: |
             dist/enchi-android-arm64.tar.gz
             dist/enchi-android-arm64.tar.gz.sha256
-            dist/pyenv-native-android-arm64.tar.gz
-            dist/pyenv-native-android-arm64.tar.gz.sha256
 
   macos-arm64-bundle:
     runs-on: macos-latest
@@ -303,7 +280,6 @@ jobs:
         shell: bash
         run: |
           PYTHONPATH=./python-package/src python -m unittest discover -s ./python-package/tests -p "test_*.py"
-          PYTHONPATH=./python-package/src:./python-package-legacy/src python -m unittest discover -s ./python-package-legacy/tests -p "test_*.py"
 
       - name: Build macOS arm64 release bundle
         shell: bash
@@ -331,12 +307,8 @@ jobs:
           path: |
             dist/enchi-macos-arm64.tar.gz
             dist/enchi-macos-arm64.tar.gz.sha256
-            dist/pyenv-native-macos-arm64.tar.gz
-            dist/pyenv-native-macos-arm64.tar.gz.sha256
             dist/enchi-macos-arm64.pkg
             dist/enchi-macos-arm64.pkg.sha256
-            dist/pyenv-native-macos-arm64.pkg
-            dist/pyenv-native-macos-arm64.pkg.sha256
             dist/enchi-macos-arm64.dmg
             dist/enchi-macos-arm64.dmg.sha256
             dist/enchi-gui-macos-arm64
@@ -368,7 +340,6 @@ jobs:
         shell: bash
         run: |
           PYTHONPATH=./python-package/src python -m unittest discover -s ./python-package/tests -p "test_*.py"
-          PYTHONPATH=./python-package/src:./python-package-legacy/src python -m unittest discover -s ./python-package-legacy/tests -p "test_*.py"
 
       - name: Build macOS x64 release bundle
         shell: bash
@@ -396,12 +367,8 @@ jobs:
           path: |
             dist/enchi-macos-x64.tar.gz
             dist/enchi-macos-x64.tar.gz.sha256
-            dist/pyenv-native-macos-x64.tar.gz
-            dist/pyenv-native-macos-x64.tar.gz.sha256
             dist/enchi-macos-x64.pkg
             dist/enchi-macos-x64.pkg.sha256
-            dist/pyenv-native-macos-x64.pkg
-            dist/pyenv-native-macos-x64.pkg.sha256
             dist/enchi-macos-x64.dmg
             dist/enchi-macos-x64.dmg.sha256
             dist/enchi-gui-macos-x64
@@ -482,12 +449,6 @@ jobs:
           name: enchi-python-package
           path: dist/python
 
-      - name: Download legacy Python wrapper artifact (pyenv-native)
-        uses: actions/download-artifact@v8
-        with:
-          name: pyenv-native-python-package
-          path: dist/python
-
       - name: Generate Homebrew formula
         shell: pwsh
         run: |
@@ -535,38 +496,6 @@ jobs:
           output-file: dist/sbom/enchi.cdx.json
           upload-artifact: false
           upload-release-assets: false
-
-      - name: Check the legacy bridge archives (pyenv-native-*)
-        shell: bash
-        run: |
-          set -euo pipefail
-          if [ "${XTASK_LEGACY_COMPAT}" != "true" ]; then
-            echo "legacy-compat archives are switched off; nothing to check"
-            exit 0
-          fi
-          # Already-installed pyenv-native binaries download exactly these names and run
-          # `<bundle>/pyenv self-install` (`pyenv.exe` on Windows) from them.
-          for asset in dist/linux/pyenv-native-linux-x64.tar.gz dist/linux/pyenv-native-linux-arm64.tar.gz \
-                       dist/android/pyenv-native-android-arm64.tar.gz \
-                       dist/macos/pyenv-native-macos-arm64.tar.gz dist/macos/pyenv-native-macos-x64.tar.gz; do
-            test -f "$asset" && test -f "$asset.sha256"
-            listing="$(tar -tzf "$asset")"
-            # tar writes these entries as `pyenv` or `./pyenv` depending on the packer.
-            echo "$listing" | grep -Eqx '(\./)?pyenv'
-            echo "$listing" | grep -Eqx '(\./)?enchi'
-          done
-          # A pyenv-native 0.7.x `.pkg` install tells the user to download this exact name and open
-          # it; it must be the Enchi package, byte for byte.
-          for arch in arm64 x64; do
-            legacy="dist/macos/pyenv-native-macos-$arch.pkg"
-            test -f "$legacy" && test -f "$legacy.sha256"
-            cmp "$legacy" "dist/macos/enchi-macos-$arch.pkg"
-          done
-          for asset in dist/windows/x64/pyenv-native-windows-x64.zip dist/windows/arm64/pyenv-native-windows-arm64.zip; do
-            test -f "$asset" && test -f "$asset.sha256"
-            unzip -Z1 "$asset" | grep -qx 'pyenv.exe'
-            unzip -Z1 "$asset" | grep -qx 'enchi.exe'
-          done
 
       - name: Write SHA256SUMS
         shell: bash
@@ -642,30 +571,4 @@ jobs:
         with:
           packages-dir: dist
           # Fail loudly if a stale package version is re-uploaded; never silently keep PyPI behind the Git tag.
-          skip-existing: false
-
-  # The final `pyenv-native` distribution: depends on `enchi==<this version>`, so it must follow
-  # the `enchi` upload.
-  publish-python-legacy:
-    if: startsWith(github.ref, 'refs/tags/v')
-    runs-on: ubuntu-latest
-    needs:
-      - publish-python
-    environment:
-      name: pyenv-native
-      url: https://pypi.org/p/pyenv-native
-    permissions:
-      id-token: write
-
-    steps:
-      - name: Download legacy Python wrapper artifact
-        uses: actions/download-artifact@v8
-        with:
-          name: pyenv-native-python-package
-          path: dist
-
-      - name: Publish to PyPI with trusted publishing
-        uses: pypa/gh-action-pypi-publish@release/v1
-        with:
-          packages-dir: dist
           skip-existing: false

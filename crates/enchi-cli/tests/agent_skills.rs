@@ -17,7 +17,7 @@ fn run(home: &Path, cwd: &Path, args: &[&str]) -> Output {
         .env("HOME", home)
         .env("USERPROFILE", home)
         .env("PYENV_ROOT", home.join(".pyenv"))
-        .env_remove("PYENV_VERSION")
+        .env_remove("ENCHI_VERSION")
         .output()
         .expect("run pyenv")
 }

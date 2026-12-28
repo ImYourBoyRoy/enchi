@@ -38,7 +38,7 @@ mod cases {
             dir,
             exe_path: root
                 .join("bin")
-                .join(if cfg!(windows) { "pyenv.exe" } else { "pyenv" }),
+                .join(if cfg!(windows) { "enchi.exe" } else { "enchi" }),
             env_version: Some("3.12.10".to_string()),
             env_shell: None,
             path_env: Some(
@@ -104,22 +104,10 @@ mod cases {
     }
 
     #[test]
-    fn non_windows_doctor_treats_missing_python_build_as_info() {
-        let (_temp, mut ctx) = test_context();
-        ctx.path_env = Some(OsString::from(String::new()));
-        let checks = collect_checks_for_platform(&ctx, "macos", Default::default());
-        let python_build = checks
-            .iter()
-            .find(|check| check.name == "python-build-backend")
-            .expect("python-build check");
-        assert_eq!(python_build.status, DoctorStatus::Info);
-    }
-
-    #[test]
     fn doctor_warns_when_python_shim_matches_gui_launcher() {
         let (_temp, mut ctx) = test_context();
         let bin = ctx.root.join("bin");
-        let cli = bin.join(if cfg!(windows) { "pyenv.exe" } else { "pyenv" });
+        let cli = bin.join(if cfg!(windows) { "enchi.exe" } else { "enchi" });
         let gui = bin.join(if cfg!(windows) {
             "enchi-gui.exe"
         } else {
@@ -312,16 +300,25 @@ mod cases {
     mod migrate_hint {
         use super::super::super::checks::migrate_checks;
         use super::*;
-        use crate::migrate::{Journal, Phase};
+        use crate::migrate::{Journal, Machine, Phase};
+
+        /// A computer with nothing but the test's own folder.
+        fn machine(temp: &TempDir) -> Machine {
+            Machine {
+                home: Some(temp.path().to_path_buf()),
+                pyenv_root: None,
+            }
+        }
 
         #[test]
-        fn a_classic_root_is_offered_a_migration_that_is_only_informational() {
+        fn a_pyenv_native_root_is_warned_about() {
             let (temp, ctx) = test_context();
+            fs::write(ctx.root.join("bin").join("enchi"), "cli").expect("marker");
             let new_root = temp.path().join(".enchi");
-            let checks = migrate_checks(&ctx, Some(&new_root));
+            let checks = migrate_checks(&ctx, Some(&new_root), &machine(&temp));
             assert_eq!(checks.len(), 1, "{checks:?}");
             assert_eq!(checks[0].name, "migrate-available");
-            assert_eq!(checks[0].status, DoctorStatus::Info);
+            assert_eq!(checks[0].status, DoctorStatus::Warn);
             assert!(
                 checks[0].detail.contains("enchi migrate"),
                 "{}",
@@ -334,14 +331,14 @@ mod cases {
             let (temp, mut ctx) = test_context();
             let new_root = temp.path().join(".enchi");
             fs::create_dir_all(&new_root).expect("new root");
-            assert!(migrate_checks(&ctx, Some(&new_root)).is_empty());
+            assert!(migrate_checks(&ctx, Some(&new_root), &machine(&temp)).is_empty());
 
             let elsewhere = temp.path().join("custom-root");
             fs::create_dir_all(&elsewhere).expect("custom");
             ctx.root = elsewhere;
             let fresh = temp.path().join("fresh");
-            assert!(migrate_checks(&ctx, Some(&fresh)).is_empty());
-            assert!(migrate_checks(&ctx, None).is_empty());
+            assert!(migrate_checks(&ctx, Some(&fresh), &machine(&temp)).is_empty());
+            assert!(migrate_checks(&ctx, None, &machine(&temp)).is_empty());
         }
 
         #[test]
@@ -352,7 +349,7 @@ mod cases {
             journal.phase = Phase::NeedsAttention;
             journal.save().expect("save journal");
 
-            let checks = migrate_checks(&ctx, Some(&new_root));
+            let checks = migrate_checks(&ctx, Some(&new_root), &machine(&temp));
             assert_eq!(checks.len(), 1, "{checks:?}");
             assert_eq!(checks[0].name, "migrate-unfinished");
             assert_eq!(checks[0].status, DoctorStatus::Warn);
@@ -365,7 +362,7 @@ mod cases {
             journal.phase = Phase::Complete;
             journal.save().expect("save journal");
             // The new root now exists, so there is nothing to offer either.
-            assert!(migrate_checks(&ctx, Some(&new_root)).is_empty());
+            assert!(migrate_checks(&ctx, Some(&new_root), &machine(&temp)).is_empty());
         }
     }
 }

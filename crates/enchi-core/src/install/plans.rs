@@ -4,12 +4,12 @@
 use std::io::{self, Write};
 
 use crate::catalog::{
-    InstallListOptions, VersionFamily, cmd_install_list, cpython_source_artifact,
-    display_version_name, latest_version_from_names, release_directory_name,
+    InstallListOptions, cmd_install_list, cpython_source_artifact, display_version_name,
+    latest_version_from_names, release_directory_name,
 };
 use crate::command::CommandReport;
 use crate::context::AppContext;
-use crate::error::PyenvError;
+use crate::error::EnchiError;
 use crate::meta::cmd_help;
 use crate::runtime::BASE_VENV_DIR_NAME;
 use crate::version::installed_version_dir;
@@ -20,16 +20,14 @@ use super::fetch::{
 use super::platform::{
     cpython_source_provider_name, cpython_source_python_executable_path, current_platform,
     is_windows_platform, pypy_manifest_arches, pypy_provider_name, pypy_python_executable_path,
-    python_build_provider_name,
 };
 use super::providers::{
     cmd_provider_install_list, cpython_source_provider_versions, ensure_supported_cpython_version,
-    is_free_threaded, is_pypy_request, load_python_build_definitions, normalize_requested_version,
-    nuget_package_name, resolve_provider_version,
+    is_free_threaded, is_pypy_request, normalize_requested_version, nuget_package_name,
+    resolve_provider_version,
 };
 use super::report::{
     render_install_error_lines, render_json_lines, render_outcome_summary_lines, render_plan_lines,
-    sanitize_for_fs,
 };
 use super::runtime::install_runtime;
 use super::types::{
@@ -63,7 +61,7 @@ pub fn cmd_install(ctx: &AppContext, options: &InstallCommandOptions) -> Command
         }
         return CommandReport::failure(
             vec![
-                PyenvError::MissingInstallVersion.to_string(),
+                EnchiError::MissingInstallVersion.to_string(),
                 "hint: `enchi available` lists what can be installed; `enchi install 3` gets the newest"
                     .to_string(),
             ],
@@ -278,7 +276,7 @@ fn cpython_quick_install_versions(ctx: &AppContext) -> Vec<String> {
     best.into_iter().rev().map(|(_, version)| version).collect()
 }
 
-pub fn resolve_install_plan(ctx: &AppContext, requested: &str) -> Result<InstallPlan, PyenvError> {
+pub fn resolve_install_plan(ctx: &AppContext, requested: &str) -> Result<InstallPlan, EnchiError> {
     resolve_install_plan_for_platform(ctx, requested, current_platform())
 }
 
@@ -286,59 +284,33 @@ pub(super) fn resolve_install_plan_for_platform(
     ctx: &AppContext,
     requested: &str,
     platform: &str,
-) -> Result<InstallPlan, PyenvError> {
+) -> Result<InstallPlan, EnchiError> {
     let normalized_request = normalize_requested_version(requested);
     if is_pypy_request(&normalized_request) {
-        match resolve_pypy_install_plan(ctx, requested, &normalized_request, platform) {
-            Ok(plan) => return Ok(plan),
-            Err(native_error) if !is_windows_platform(platform) => {
-                if let Ok(plan) = resolve_python_build_install_plan(ctx, requested, platform) {
-                    return Ok(plan);
-                }
-                return Err(native_error);
-            }
-            Err(error) => return Err(error),
-        }
+        return resolve_pypy_install_plan(ctx, requested, &normalized_request, platform);
     }
 
+    // Enchi installs CPython and PyPy with its own code; there is no other backend.
     if !is_windows_platform(platform) {
-        if normalized_request
+        if !normalized_request
             .chars()
             .next()
             .is_some_and(|ch| ch.is_ascii_digit())
         {
-            match resolve_cpython_source_install_plan(ctx, requested, &normalized_request, platform)
-            {
-                Ok(plan) => return Ok(plan),
-                Err(native_error) => {
-                    if let Ok(plan) = resolve_python_build_install_plan(ctx, requested, platform) {
-                        return Ok(plan);
-                    }
-                    return Err(native_error);
-                }
-            }
+            return Err(EnchiError::UnsupportedInstallTarget(requested.to_string()));
         }
-        return resolve_python_build_install_plan(ctx, requested, platform);
+        return resolve_cpython_source_install_plan(ctx, requested, &normalized_request, platform);
     }
 
     ensure_supported_cpython_version(&normalized_request)?;
-    match resolve_windows_nuget_cpython_plan(ctx, requested, &normalized_request) {
-        Ok(plan) => Ok(plan),
-        Err(native_error) => {
-            if let Ok(plan) = resolve_python_build_install_plan(ctx, requested, platform) {
-                Ok(plan)
-            } else {
-                Err(native_error)
-            }
-        }
-    }
+    resolve_windows_nuget_cpython_plan(ctx, requested, &normalized_request)
 }
 
 fn resolve_windows_nuget_cpython_plan(
     ctx: &AppContext,
     requested: &str,
     normalized_request: &str,
-) -> Result<InstallPlan, PyenvError> {
+) -> Result<InstallPlan, EnchiError> {
     let free_threaded = is_free_threaded(normalized_request);
     let effective_arch = ctx.config.install.arch.effective();
     let package_name = nuget_package_name(effective_arch, free_threaded).to_string();
@@ -396,9 +368,9 @@ fn resolve_cpython_source_install_plan(
     requested: &str,
     normalized_request: &str,
     platform: &str,
-) -> Result<InstallPlan, PyenvError> {
+) -> Result<InstallPlan, EnchiError> {
     let provider = cpython_source_provider_name(platform)
-        .ok_or_else(|| PyenvError::UnsupportedInstallTarget(requested.to_string()))?;
+        .ok_or_else(|| EnchiError::UnsupportedInstallTarget(requested.to_string()))?;
     ensure_supported_cpython_version(normalized_request)?;
 
     let provider_versions = cpython_source_provider_versions(ctx);
@@ -409,7 +381,7 @@ fn resolve_cpython_source_install_plan(
         normalized_request.to_string()
     } else {
         latest_version_from_names(normalized_request, &provider_versions)
-            .ok_or_else(|| PyenvError::UnknownVersion(requested.to_string()))?
+            .ok_or_else(|| EnchiError::UnknownVersion(requested.to_string()))?
     };
 
     let effective_arch = ctx.config.install.arch.effective();
@@ -454,67 +426,18 @@ fn resolve_cpython_source_install_plan(
     })
 }
 
-fn resolve_python_build_install_plan(
-    ctx: &AppContext,
-    requested: &str,
-    platform: &str,
-) -> Result<InstallPlan, PyenvError> {
-    let normalized_request = normalize_requested_version(requested);
-    let definitions = load_python_build_definitions(ctx)?;
-    let resolved_version = if definitions
-        .iter()
-        .any(|candidate| candidate == &normalized_request)
-    {
-        normalized_request.clone()
-    } else {
-        latest_version_from_names(&normalized_request, &definitions)
-            .ok_or_else(|| PyenvError::UnknownVersion(requested.to_string()))?
-    };
-
-    let family = VersionFamily::classify(&resolved_version);
-    let effective_arch = ctx.config.install.arch.effective();
-    let install_dir = installed_version_dir(ctx, &resolved_version);
-    let base_venv_path = ctx
-        .config
-        .venv
-        .auto_create_base_venv
-        .then(|| install_dir.join(BASE_VENV_DIR_NAME));
-
-    Ok(InstallPlan {
-        requested_version: requested.to_string(),
-        resolved_version: resolved_version.clone(),
-        family: family.label(),
-        provider: python_build_provider_name(platform),
-        architecture: effective_arch.as_str().to_string(),
-        runtime_version: resolved_version.trim_end_matches('t').to_string(),
-        free_threaded: is_free_threaded(&resolved_version),
-        package_name: "python-build".to_string(),
-        package_version: resolved_version.clone(),
-        download_url: format!("python-build://{resolved_version}"),
-        cache_path: ctx
-            .cache_dir()
-            .join("python-build")
-            .join(format!("{}.cache", sanitize_for_fs(&resolved_version))),
-        python_executable: install_dir.join("bin").join("python"),
-        install_dir,
-        bootstrap_pip: ctx.config.install.bootstrap_pip,
-        create_base_venv: ctx.config.venv.auto_create_base_venv,
-        base_venv_path,
-    })
-}
-
 fn resolve_pypy_install_plan(
     ctx: &AppContext,
     requested: &str,
     normalized_request: &str,
     platform: &str,
-) -> Result<InstallPlan, PyenvError> {
+) -> Result<InstallPlan, EnchiError> {
     let effective_arch = ctx.config.install.arch.effective();
     if pypy_manifest_arches(effective_arch, platform).is_empty() {
-        return Err(PyenvError::UnsupportedInstallTarget(requested.to_string()));
+        return Err(EnchiError::UnsupportedInstallTarget(requested.to_string()));
     }
     let provider = pypy_provider_name(platform)
-        .ok_or_else(|| PyenvError::UnsupportedInstallTarget(requested.to_string()))?;
+        .ok_or_else(|| EnchiError::UnsupportedInstallTarget(requested.to_string()))?;
 
     let releases = load_or_fetch_pypy_releases(ctx)?;
     let provider_names = pypy_provider_names(&releases, effective_arch, platform);
@@ -525,12 +448,12 @@ fn resolve_pypy_install_plan(
         normalized_request.to_string()
     } else {
         latest_version_from_names(normalized_request, &provider_names)
-            .ok_or_else(|| PyenvError::UnknownVersion(requested.to_string()))?
+            .ok_or_else(|| EnchiError::UnknownVersion(requested.to_string()))?
     };
 
     let (release, archive) =
         find_pypy_release_by_provider_name(&releases, &resolved_version, effective_arch, platform)
-            .ok_or_else(|| PyenvError::UnsupportedInstallTarget(requested.to_string()))?;
+            .ok_or_else(|| EnchiError::UnsupportedInstallTarget(requested.to_string()))?;
 
     let install_dir = installed_version_dir(ctx, &resolved_version);
     let cache_path = ctx.cache_dir().join("packages").join(&archive.filename);

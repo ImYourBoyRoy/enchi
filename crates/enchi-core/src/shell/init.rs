@@ -5,7 +5,7 @@
 use std::fs;
 
 use crate::context::AppContext;
-use crate::error::PyenvError;
+use crate::error::EnchiError;
 
 use super::emit::{
     ps_single_quote, render_shell_function, shell_emit_forget_paths, shell_emit_set_shell,
@@ -53,7 +53,7 @@ pub(super) fn effective_shell(ctx: &AppContext) -> ShellKind {
     detect_shell(ctx)
 }
 
-pub(super) fn ensure_init_dirs(ctx: &AppContext) -> Result<(), PyenvError> {
+pub(super) fn ensure_init_dirs(ctx: &AppContext) -> Result<(), EnchiError> {
     fs::create_dir_all(ctx.shims_dir()).map_err(io_error)?;
     fs::create_dir_all(ctx.versions_dir()).map_err(io_error)?;
     Ok(())
@@ -65,8 +65,8 @@ pub(super) fn render_init_help(shell: ShellKind) -> Vec<String> {
             "# Load Enchi automatically by appending".to_string(),
             "# the following to $PROFILE.CurrentUserCurrentHost:".to_string(),
             String::new(),
-            "$__pyenv_init = (enchi init - pwsh) -join \"`n\"".to_string(),
-            "if ($__pyenv_init) { Invoke-Expression $__pyenv_init }".to_string(),
+            "$__enchi_init = (enchi init - pwsh) -join \"`n\"".to_string(),
+            "if ($__enchi_init) { Invoke-Expression $__enchi_init }".to_string(),
             String::new(),
             "# Restart your shell for the changes to take effect.".to_string(),
         ],
@@ -74,7 +74,7 @@ pub(super) fn render_init_help(shell: ShellKind) -> Vec<String> {
             "REM For CMD, initialize Enchi in each session with:".to_string(),
             "FOR /F \"delims=\" %i IN ('enchi init - cmd') DO %i".to_string(),
             String::new(),
-            "REM This adds shims to PATH and installs a doskey macro for `pyenv shell`."
+            "REM This adds shims to PATH and installs the `enchi-shell`, `enchi-activate` and `enchi-deactivate` macros."
                 .to_string(),
         ],
         ShellKind::Fish => vec![
@@ -109,9 +109,9 @@ pub(super) fn render_detect_shell(shell: ShellKind) -> Vec<String> {
     };
 
     vec![
-        format!("PYENV_SHELL_DETECT={}", shell.canonical_name()),
-        format!("PYENV_PROFILE_DETECT={profile}"),
-        format!("PYENV_RC_DETECT={rc}"),
+        format!("ENCHI_SHELL_DETECT={}", shell.canonical_name()),
+        format!("ENCHI_PROFILE_DETECT={profile}"),
+        format!("ENCHI_RC_DETECT={rc}"),
     ]
 }
 
@@ -158,45 +158,45 @@ fn render_pwsh_path_lines(shims: &str, no_push_path: bool) -> Vec<String> {
     let quoted = ps_single_quote(shims);
     if no_push_path {
         vec![
-            format!("$__pyenv_shims = '{quoted}'"),
-            "$Env:_PYENV_SHELL_INIT_SHIMS = $__pyenv_shims".to_string(),
-            "$__pyenv_path = if ($Env:PATH) { $Env:PATH -split [System.IO.Path]::PathSeparator } else { @() }".to_string(),
-            "if (-not ($__pyenv_path | Where-Object { $_ -and ($_ -ieq $__pyenv_shims) })) {"
+            format!("$__enchi_shims = '{quoted}'"),
+            "$Env:_ENCHI_SHELL_INIT_SHIMS = $__enchi_shims".to_string(),
+            "$__enchi_path = if ($Env:PATH) { $Env:PATH -split [System.IO.Path]::PathSeparator } else { @() }".to_string(),
+            "if (-not ($__enchi_path | Where-Object { $_ -and ($_ -ieq $__enchi_shims) })) {"
                 .to_string(),
-            "  $Env:PATH = (@($__pyenv_shims) + $__pyenv_path) -join [System.IO.Path]::PathSeparator".to_string(),
+            "  $Env:PATH = (@($__enchi_shims) + $__enchi_path) -join [System.IO.Path]::PathSeparator".to_string(),
             "}".to_string(),
-            "Remove-Variable __pyenv_shims, __pyenv_path -ErrorAction SilentlyContinue".to_string(),
+            "Remove-Variable __enchi_shims, __enchi_path -ErrorAction SilentlyContinue".to_string(),
         ]
     } else {
         vec![
-            format!("$__pyenv_shims = '{quoted}'"),
-            "$__pyenv_path = if ($Env:PATH) { @($Env:PATH -split [System.IO.Path]::PathSeparator | Where-Object { $_ }) } else { @() }".to_string(),
-            "if (-not ($Env:VIRTUAL_ENV -and ($__pyenv_path -icontains $__pyenv_shims))) {".to_string(),
-            "  $__pyenv_path = @($__pyenv_path | Where-Object { $_ -ine $__pyenv_shims })".to_string(),
-            "  $Env:PATH = (@($__pyenv_shims) + $__pyenv_path) -join [System.IO.Path]::PathSeparator".to_string(),
+            format!("$__enchi_shims = '{quoted}'"),
+            "$__enchi_path = if ($Env:PATH) { @($Env:PATH -split [System.IO.Path]::PathSeparator | Where-Object { $_ }) } else { @() }".to_string(),
+            "if (-not ($Env:VIRTUAL_ENV -and ($__enchi_path -icontains $__enchi_shims))) {".to_string(),
+            "  $__enchi_path = @($__enchi_path | Where-Object { $_ -ine $__enchi_shims })".to_string(),
+            "  $Env:PATH = (@($__enchi_shims) + $__enchi_path) -join [System.IO.Path]::PathSeparator".to_string(),
             "}".to_string(),
-            "$Env:_PYENV_SHELL_INIT_SHIMS = $__pyenv_shims".to_string(),
-            "Remove-Variable __pyenv_shims, __pyenv_path -ErrorAction SilentlyContinue".to_string(),
+            "$Env:_ENCHI_SHELL_INIT_SHIMS = $__enchi_shims".to_string(),
+            "Remove-Variable __enchi_shims, __enchi_path -ErrorAction SilentlyContinue".to_string(),
         ]
     }
 }
 
 fn render_cmd_path_lines(shims: &str, no_push_path: bool) -> Vec<String> {
-    let mut lines = vec![format!("set \"__PYENV_SHIMS={shims}\"")];
+    let mut lines = vec![format!("set \"__ENCHI_SHIMS={shims}\"")];
     if no_push_path {
         lines.extend([
-            "set \"__PYENV_PATH_CHECK=;%PATH%;\"".to_string(),
-            "if /I \"%__PYENV_PATH_CHECK:;%__PYENV_SHIMS%;=%\"==\"%__PYENV_PATH_CHECK%\" set \"PATH=%__PYENV_SHIMS%;%PATH%\"".to_string(),
-            "set \"_PYENV_SHELL_INIT_SHIMS=%__PYENV_SHIMS%\"".to_string(),
-            "set \"__PYENV_PATH_CHECK=\"".to_string(),
+            "set \"__ENCHI_PATH_CHECK=;%PATH%;\"".to_string(),
+            "if /I \"%__ENCHI_PATH_CHECK:;%__ENCHI_SHIMS%;=%\"==\"%__ENCHI_PATH_CHECK%\" set \"PATH=%__ENCHI_SHIMS%;%PATH%\"".to_string(),
+            "set \"_ENCHI_SHELL_INIT_SHIMS=%__ENCHI_SHIMS%\"".to_string(),
+            "set \"__ENCHI_PATH_CHECK=\"".to_string(),
         ]);
     } else {
         lines.extend([
-            "if /I not \"%_PYENV_SHELL_INIT_SHIMS%\"==\"%__PYENV_SHIMS%\" set \"PATH=%__PYENV_SHIMS%;%PATH%\"".to_string(),
-            "set \"_PYENV_SHELL_INIT_SHIMS=%__PYENV_SHIMS%\"".to_string(),
+            "if /I not \"%_ENCHI_SHELL_INIT_SHIMS%\"==\"%__ENCHI_SHIMS%\" set \"PATH=%__ENCHI_SHIMS%;%PATH%\"".to_string(),
+            "set \"_ENCHI_SHELL_INIT_SHIMS=%__ENCHI_SHIMS%\"".to_string(),
         ]);
     }
-    lines.push("set \"__PYENV_SHIMS=\"".to_string());
+    lines.push("set \"__ENCHI_SHIMS=\"".to_string());
     lines
 }
 
@@ -207,7 +207,7 @@ fn render_sh_path_lines(shims: &str, no_push_path: bool) -> Vec<String> {
             format!("  *\":{shims}:\"*) ;;"),
             format!("  *) export PATH=\"{shims}:${{PATH}}\" ;;"),
             "esac".to_string(),
-            format!("export _PYENV_SHELL_INIT_SHIMS=\"{shims}\""),
+            format!("export _ENCHI_SHELL_INIT_SHIMS=\"{shims}\""),
         ];
     }
     // Move the shims to the front, wherever earlier startup files left them. This cannot be
@@ -217,21 +217,21 @@ fn render_sh_path_lines(shims: &str, no_push_path: bool) -> Vec<String> {
         "case \"${VIRTUAL_ENV:+venv}:${PATH}:\" in".to_string(),
         format!("  venv*\":{shims}:\"*) ;;"),
         "  *)".to_string(),
-        "    __pyenv_path=\":${PATH}:\"".to_string(),
+        "    __enchi_path=\":${PATH}:\"".to_string(),
         format!(
-            "    while case \"$__pyenv_path\" in *\":{shims}:\"*) true ;; *) false ;; esac; do"
+            "    while case \"$__enchi_path\" in *\":{shims}:\"*) true ;; *) false ;; esac; do"
         ),
         format!(
-            "      __pyenv_path=\"${{__pyenv_path%%:{shims}:*}}:${{__pyenv_path#*:{shims}:}}\""
+            "      __enchi_path=\"${{__enchi_path%%:{shims}:*}}:${{__enchi_path#*:{shims}:}}\""
         ),
         "    done".to_string(),
-        "    __pyenv_path=\"${__pyenv_path#:}\"".to_string(),
-        "    __pyenv_path=\"${__pyenv_path%:}\"".to_string(),
-        format!("    export PATH=\"{shims}${{__pyenv_path:+:$__pyenv_path}}\""),
-        "    unset __pyenv_path".to_string(),
+        "    __enchi_path=\"${__enchi_path#:}\"".to_string(),
+        "    __enchi_path=\"${__enchi_path%:}\"".to_string(),
+        format!("    export PATH=\"{shims}${{__enchi_path:+:$__enchi_path}}\""),
+        "    unset __enchi_path".to_string(),
         "    ;;".to_string(),
         "esac".to_string(),
-        format!("export _PYENV_SHELL_INIT_SHIMS=\"{shims}\""),
+        format!("export _ENCHI_SHELL_INIT_SHIMS=\"{shims}\""),
     ]
 }
 
@@ -241,17 +241,17 @@ fn render_fish_path_lines(shims: &str, no_push_path: bool) -> Vec<String> {
             format!("if not contains -- '{shims}' $PATH"),
             format!("  set -gx PATH '{shims}' $PATH"),
             "end".to_string(),
-            format!("set -gx _PYENV_SHELL_INIT_SHIMS '{shims}'"),
+            format!("set -gx _ENCHI_SHELL_INIT_SHIMS '{shims}'"),
         ]
     } else {
         vec![
             format!("if not set -q VIRTUAL_ENV; or not contains -- '{shims}' $PATH"),
-            format!("  while set -l __pyenv_i (contains -i -- '{shims}' $PATH)"),
-            "    set -e PATH[$__pyenv_i]".to_string(),
+            format!("  while set -l __enchi_i (contains -i -- '{shims}' $PATH)"),
+            "    set -e PATH[$__enchi_i]".to_string(),
             "  end".to_string(),
             format!("  set -gx PATH '{shims}' $PATH"),
             "end".to_string(),
-            format!("set -gx _PYENV_SHELL_INIT_SHIMS '{shims}'"),
+            format!("set -gx _ENCHI_SHELL_INIT_SHIMS '{shims}'"),
         ]
     }
 }

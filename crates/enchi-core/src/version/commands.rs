@@ -7,7 +7,7 @@ use std::path::Path;
 
 use crate::command::CommandReport;
 use crate::context::AppContext;
-use crate::error::PyenvError;
+use crate::error::EnchiError;
 use crate::plugin::{parse_hook_actions, run_hook_scripts};
 
 use super::files::{
@@ -66,7 +66,7 @@ pub fn cmd_version_origin(ctx: &AppContext) -> CommandReport {
     let hook_results = match run_hook_scripts(
         ctx,
         "version-origin",
-        &[("PYENV_VERSION_ORIGIN", default_origin.clone())],
+        &[("ENCHI_VERSION_ORIGIN", default_origin.clone())],
     ) {
         Ok(results) => results,
         Err(error) => return CommandReport::failure(vec![error.to_string()], 1),
@@ -81,7 +81,7 @@ pub fn cmd_version_origin(ctx: &AppContext) -> CommandReport {
         .env_pairs
         .into_iter()
         .find_map(|(key, value)| {
-            key.eq_ignore_ascii_case("PYENV_VERSION_ORIGIN")
+            key.eq_ignore_ascii_case("ENCHI_VERSION_ORIGIN")
                 .then_some(value)
         })
         .or_else(|| {
@@ -102,8 +102,8 @@ pub fn cmd_version_name(ctx: &AppContext, force: bool) -> CommandReport {
         ctx,
         "version-name",
         &[
-            ("PYENV_VERSION", selected_value.clone()),
-            ("PYENV_VERSION_ORIGIN", origin.clone()),
+            ("ENCHI_VERSION", selected_value.clone()),
+            ("ENCHI_VERSION_ORIGIN", origin.clone()),
         ],
     ) {
         Ok(results) => results,
@@ -118,7 +118,7 @@ pub fn cmd_version_name(ctx: &AppContext, force: bool) -> CommandReport {
     if let Some(overridden) = actions
         .env_pairs
         .into_iter()
-        .find_map(|(key, value)| key.eq_ignore_ascii_case("PYENV_VERSION").then_some(value))
+        .find_map(|(key, value)| key.eq_ignore_ascii_case("ENCHI_VERSION").then_some(value))
         .or_else(|| {
             actions
                 .passthrough_lines
@@ -141,7 +141,7 @@ pub fn cmd_version_name(ctx: &AppContext, force: bool) -> CommandReport {
     let stderr = selected
         .missing
         .iter()
-        .map(|version| PyenvError::VersionNotInstalled(version.clone(), origin.clone()).to_string())
+        .map(|version| EnchiError::VersionNotInstalled(version.clone(), origin.clone()).to_string())
         .collect::<Vec<_>>();
 
     CommandReport {
@@ -157,7 +157,7 @@ pub fn cmd_version(ctx: &AppContext, bare: bool) -> CommandReport {
     let stderr = selected
         .missing
         .iter()
-        .map(|version| PyenvError::VersionNotInstalled(version.clone(), origin.clone()).to_string())
+        .map(|version| EnchiError::VersionNotInstalled(version.clone(), origin.clone()).to_string())
         .collect::<Vec<_>>();
 
     let stdout = if bare {
@@ -209,7 +209,7 @@ pub fn cmd_local(ctx: &AppContext, versions: &[String], unset: bool, force: bool
     }
 }
 
-fn render_nonempty_errors(errors: Vec<PyenvError>) -> Vec<String> {
+fn render_nonempty_errors(errors: Vec<EnchiError>) -> Vec<String> {
     errors
         .into_iter()
         .filter_map(|error| {
@@ -248,7 +248,7 @@ fn show_local_versions(ctx: &AppContext) -> CommandReport {
     if let Some(local_path) = find_local_version_file(&ctx.dir) {
         cmd_version_file_read(&local_path)
     } else {
-        CommandReport::failure(vec![PyenvError::NoLocalVersion.to_string()], 1)
+        CommandReport::failure(vec![EnchiError::NoLocalVersion.to_string()], 1)
     }
 }
 

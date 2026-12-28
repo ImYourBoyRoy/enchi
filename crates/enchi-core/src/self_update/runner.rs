@@ -11,7 +11,7 @@ use std::process::{Command, Stdio};
 use crate::brand;
 use crate::command::CommandReport;
 use crate::context::AppContext;
-use crate::process::PyenvCommandExt;
+use crate::process::EnchiCommandExt;
 
 use super::bundle::stage_release_bundle;
 use super::github::{DEFAULT_GITHUB_REPO, resolve_release_target};
@@ -105,8 +105,8 @@ fn run_self_update(ctx: &AppContext, options: &SelfUpdateOptions) -> Result<Vec<
 }
 
 /// `enchi self-install` invocation that refreshes binaries in place without touching profiles.
-fn installer_command(ctx: &AppContext, staged_pyenv: &Path) -> Command {
-    let mut command = Command::new(staged_pyenv);
+fn installer_command(ctx: &AppContext, staged_cli: &Path) -> Command {
+    let mut command = Command::new(staged_cli);
     command.headless();
     command
         .arg("self-install")
@@ -178,21 +178,12 @@ fn ensure_portable_install(ctx: &AppContext, allow_gui_launcher: bool) -> Result
     })
 }
 
-/// The managed CLI binary under its current name, then its pyenv-native name (an install that has
-/// not been refreshed yet, or one that keeps the alias).
-fn portable_executable_paths(root: &Path) -> [PathBuf; 2] {
-    let bin = root.join("bin");
-    [
-        bin.join(brand::exe_name(brand::CLI)),
-        bin.join(brand::exe_name(brand::LEGACY_CLI)),
-    ]
+fn portable_executable_paths(root: &Path) -> [PathBuf; 1] {
+    [root.join("bin").join(brand::exe_name(brand::CLI))]
 }
 
-fn gui_executable_paths(bin_dir: &Path) -> [PathBuf; 2] {
-    [
-        bin_dir.join(brand::exe_name(brand::GUI)),
-        bin_dir.join(brand::exe_name(brand::LEGACY_GUI)),
-    ]
+fn gui_executable_paths(bin_dir: &Path) -> [PathBuf; 1] {
+    [bin_dir.join(brand::exe_name(brand::GUI))]
 }
 
 fn same_path(left: &Path, right: &Path) -> bool {

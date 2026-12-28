@@ -1,10 +1,10 @@
 // ./crates/enchi-core/src/plugin/hooks.rs
-//! Hook execution plumbing and hook-action parsing for pyenv-compatible plugins.
+//! Hook execution plumbing and hook-action parsing for plugins and `enchi.d` hooks.
 
 use std::path::PathBuf;
 
 use crate::context::AppContext;
-use crate::error::PyenvError;
+use crate::error::EnchiError;
 
 use super::discovery::discover_hook_scripts;
 use super::process::run_process;
@@ -24,13 +24,13 @@ pub fn run_hook_scripts(
     ctx: &AppContext,
     hook: &str,
     extra_env: &[(&str, String)],
-) -> Result<Vec<HookResult>, PyenvError> {
+) -> Result<Vec<HookResult>, EnchiError> {
     let mut results = Vec::new();
 
     for script in discover_hook_scripts(ctx, hook)? {
         let mut env_pairs = vec![
-            ("PYENV_HOOK", hook.to_string()),
-            ("PYENV_COMMAND", hook.to_string()),
+            ("ENCHI_HOOK", hook.to_string()),
+            ("ENCHI_COMMAND", hook.to_string()),
         ];
         env_pairs.extend(extra_env.iter().map(|(key, value)| (*key, value.clone())));
 
@@ -41,7 +41,7 @@ pub fn run_hook_scripts(
             } else {
                 format!("exit code {exit_code}")
             };
-            return Err(PyenvError::Io(format!(
+            return Err(EnchiError::Io(format!(
                 "enchi: hook `{}` failed for {}: {detail}",
                 script.display(),
                 hook
@@ -66,7 +66,7 @@ pub fn parse_hook_actions(lines: &[String]) -> super::types::HookActions {
             continue;
         }
 
-        if let Some(value) = trimmed.strip_prefix("PYENV_COMMAND_PATH=") {
+        if let Some(value) = trimmed.strip_prefix("ENCHI_COMMAND_PATH=") {
             if !value.trim().is_empty() {
                 actions.command_path = Some(PathBuf::from(value.trim()));
             }
@@ -75,7 +75,7 @@ pub fn parse_hook_actions(lines: &[String]) -> super::types::HookActions {
 
         if let Some(value) = trimmed
             .strip_prefix("PATH+=")
-            .or_else(|| trimmed.strip_prefix("PYENV_PATH+="))
+            .or_else(|| trimmed.strip_prefix("ENCHI_PATH+="))
         {
             if !value.trim().is_empty() {
                 actions.prepend_paths.push(PathBuf::from(value.trim()));
@@ -96,7 +96,7 @@ pub fn parse_hook_actions(lines: &[String]) -> super::types::HookActions {
         }
 
         if let Some((key, value)) = parse_shell_assignment(trimmed) {
-            if key.eq_ignore_ascii_case("PYENV_COMMAND_PATH") {
+            if key.eq_ignore_ascii_case("ENCHI_COMMAND_PATH") {
                 if !value.trim().is_empty() {
                     actions.command_path = Some(PathBuf::from(value.trim()));
                 }
@@ -108,7 +108,7 @@ pub fn parse_hook_actions(lines: &[String]) -> super::types::HookActions {
                 continue;
             }
 
-            if key.starts_with("PYENV_") {
+            if key.starts_with("ENCHI_") {
                 actions.env_pairs.push((key.to_string(), value.to_string()));
                 continue;
             }

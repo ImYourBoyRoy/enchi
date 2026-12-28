@@ -121,8 +121,6 @@ pub struct InstallConfig {
     pub arch: RuntimeArch,
     #[serde(default)]
     pub source_base_url: Option<String>,
-    #[serde(default)]
-    pub python_build_path: Option<PathBuf>,
     #[serde(default = "default_true")]
     pub bootstrap_pip: bool,
 }
@@ -132,7 +130,6 @@ impl Default for InstallConfig {
         Self {
             arch: RuntimeArch::Auto,
             source_base_url: None,
-            python_build_path: None,
             bootstrap_pip: true,
         }
     }

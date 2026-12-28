@@ -38,7 +38,7 @@ cli-version-file-read-about = Den Inhalt einer .python-version-Datei lesen
 cli-self-install-about = Enchi aus einem Release-Bundle installieren oder reparieren
 cli-self-uninstall-about = Enchi vom System deinstallieren
 cli-agent-skills-about = Den Enchi-Skill für Coding-Assistenten installieren
-cli-migrate-about = Das pyenv-Stammverzeichnis nach ~/.enchi verschieben (zeigt zuerst einen Plan)
+cli-migrate-about = Eine pyenv-native- oder pyenv-Installation übernehmen (zeigt zuerst einen Plan)
 cli-help-about = Hilfe für einen Befehl anzeigen
 cli-commands-about = Alle verfügbaren enchi-Befehle auflisten
 cli-hooks-about = Ausführbare Hooks für einen gegebenen Befehl auflisten
@@ -93,6 +93,6 @@ cli-help-concepts =
       Versionen: Über `enchi install` installierte Python-Runtimes unter `$(enchi root)/versions`.
       Verwaltete Umgebungen: Benannte virtuelle Umgebungen unter `$(enchi root)/venvs/<runtime>/<name>`. `enchi venv create` und `enchi venv use` bevorzugen.
       Auffinden: `enchi install --list 3.13` oder `enchi available 3.13`.
-      Auswahl: PYENV_VERSION, dann `.python-version`, dann die globale Versionsdatei.
+      Auswahl: ENCHI_VERSION, dann `.python-version`, dann die globale Versionsdatei.
     
     `enchi help <command>` zeigt ausführliche Hilfe. Doku: https://github.com/imyourboyroy/enchi

@@ -27,7 +27,7 @@ fn test_context() -> (TempDir, AppContext) {
     let ctx = AppContext {
         root,
         dir,
-        exe_path: std::path::PathBuf::from("pyenv"),
+        exe_path: std::path::PathBuf::from("enchi"),
         env_version: None,
         env_shell: None,
         path_env: None,
@@ -155,7 +155,7 @@ fn version_name_reports_missing_origin_for_environment_version() {
     let report = cmd_version_name(&ctx, false);
     assert_eq!(report.exit_code, 1);
     assert_eq!(report.stdout, vec![""]);
-    assert!(report.stderr[0].contains("set by PYENV_VERSION environment variable"));
+    assert!(report.stderr[0].contains("set by ENCHI_VERSION environment variable"));
 }
 
 #[test]
@@ -175,19 +175,19 @@ fn version_file_write_persists_versions() {
 #[test]
 fn version_name_hook_can_override_selected_value() {
     let (_temp, mut ctx) = test_context();
-    let hook_dir = ctx.root.join("pyenv.d").join("version-name");
+    let hook_dir = ctx.root.join("enchi.d").join("version-name");
     fs::create_dir_all(installed_version_dir(&ctx, "3.12.6")).expect("installed version");
     fs::create_dir_all(&hook_dir).expect("hook dir");
     if cfg!(windows) {
         fs::write(
             hook_dir.join("override.cmd"),
-            "@echo ENV:PYENV_VERSION=3.12.6",
+            "@echo ENV:ENCHI_VERSION=3.12.6",
         )
         .expect("hook");
     } else {
         fs::write(
             hook_dir.join("override.sh"),
-            "#!/usr/bin/env sh\necho ENV:PYENV_VERSION=3.12.6\n",
+            "#!/usr/bin/env sh\necho ENV:ENCHI_VERSION=3.12.6\n",
         )
         .expect("hook");
     }
@@ -201,18 +201,18 @@ fn version_name_hook_can_override_selected_value() {
 #[test]
 fn version_origin_hook_can_override_origin_text() {
     let (_temp, ctx) = test_context();
-    let hook_dir = ctx.root.join("pyenv.d").join("version-origin");
+    let hook_dir = ctx.root.join("enchi.d").join("version-origin");
     fs::create_dir_all(&hook_dir).expect("hook dir");
     if cfg!(windows) {
         fs::write(
             hook_dir.join("override.cmd"),
-            "@echo ENV:PYENV_VERSION_ORIGIN=hooked-origin",
+            "@echo ENV:ENCHI_VERSION_ORIGIN=hooked-origin",
         )
         .expect("hook");
     } else {
         fs::write(
             hook_dir.join("override.sh"),
-            "#!/usr/bin/env sh\necho ENV:PYENV_VERSION_ORIGIN=hooked-origin\n",
+            "#!/usr/bin/env sh\necho ENV:ENCHI_VERSION_ORIGIN=hooked-origin\n",
         )
         .expect("hook");
     }

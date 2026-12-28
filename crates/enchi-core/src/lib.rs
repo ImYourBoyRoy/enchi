@@ -24,6 +24,7 @@ mod pip;
 mod plugin;
 mod preflight;
 mod process;
+mod pyenv;
 mod runtime;
 mod self_update;
 mod shell;
@@ -38,7 +39,7 @@ mod venv_paths;
 mod version;
 mod windows_registry;
 
-pub use process::{PyenvCommandExt, windows_powershell_host};
+pub use process::{EnchiCommandExt, windows_powershell_host};
 
 pub use agent_skills::{
     AGENT_NAMES, Agent, AgentSkillsOptions, REPO_URL as AGENT_SKILLS_REPO_URL, Scope,
@@ -56,8 +57,8 @@ pub use config::{
     config_path, resolve_cache_dir,
 };
 pub use context::{
-    AppContext, ensure_managed_path, is_pyenv_win_root, launch_path, path_with_managed_entries,
-    resolve_dir, resolve_root,
+    AppContext, ensure_managed_path, launch_path, path_with_managed_entries, resolve_dir,
+    resolve_root,
 };
 pub use current_exe::current_exe;
 pub use doctor::{
@@ -65,7 +66,7 @@ pub use doctor::{
     apply_doctor_fixes_with_options, cmd_doctor, collect_checks, collect_checks_with_options,
     doctor_fix_plan, doctor_fix_plan_with_options, install_powershell_7,
 };
-pub use error::PyenvError;
+pub use error::EnchiError;
 pub use executable::{cmd_whence, cmd_which};
 pub use i18n::{
     LocaleBundle, LocaleInfo, SUPPORTED_LOCALES, apply as apply_i18n, current_lang_tag,
@@ -74,16 +75,16 @@ pub use i18n::{
 };
 pub use install::{
     InstallCommandOptions, InstallOutcome, InstallPlan, cmd_available, cmd_install,
-    install_runtime_plan, install_runtime_plan_with_progress, resolve_install_plan,
+    install_receipt, install_runtime_plan, install_runtime_plan_with_progress,
+    resolve_install_plan,
 };
 pub use installer::{
     BEGIN_MARKER as PROFILE_BEGIN_MARKER, CLI_BINARY, END_MARKER as PROFILE_END_MARKER, GUI_BINARY,
-    InstallLayout, LEGACY_CLI_BINARY, LEGACY_GUI_BINARY, LEGACY_MCP_BINARY, LegacyAliases,
-    LineSink, MCP_BINARY, PowerShell7Mode, ProfileUpdate, SelfInstallOptions, SelfInstallOutcome,
-    SelfUninstallOptions, ShellKind, apply_profile_block, cmd_self_install, cmd_self_uninstall,
-    cmd_self_uninstall_with, executable_file_name, has_pyenv_init, home_dir, known_profile_paths,
-    powershell_profile_path, profile_path, remove_profile_block, run_self_install,
-    run_self_uninstall,
+    InstallLayout, LineSink, MCP_BINARY, PowerShell7Mode, ProfileUpdate, SelfInstallOptions,
+    SelfInstallOutcome, SelfUninstallOptions, ShellKind, apply_profile_block, cmd_self_install,
+    cmd_self_uninstall, cmd_self_uninstall_with, executable_file_name, has_enchi_init, home_dir,
+    known_profile_paths, powershell_profile_path, profile_path, remove_profile_block,
+    run_self_install, run_self_uninstall,
 };
 pub use manage::{VersionsCommandOptions, cmd_prefix, cmd_uninstall, cmd_versions, plan_uninstall};
 pub use meta::{
@@ -91,9 +92,9 @@ pub use meta::{
     cmd_help, cmd_prompt, cmd_shims, cmd_status,
 };
 pub use migrate::{
-    ApplyOptions as MigrateApplyOptions, MigrateOptions, MigrationPlan, MigrationRecord,
-    MigrationStatus, RecordFailure as MigrationFailure, cmd_migrate, default_new_root,
-    migration_status,
+    ApplyOptions as MigrateApplyOptions, MigrateOptions, MigrationKind, MigrationPlan,
+    MigrationRecord, MigrationStatus, RecordFailure as MigrationFailure, cmd_migrate,
+    default_new_root, migration_status,
 };
 pub use pip::{
     BulkScope, BulkSummary, BulkUpdateOptions, BulkUpdateReport, DependencyConflict, HeldPackage,

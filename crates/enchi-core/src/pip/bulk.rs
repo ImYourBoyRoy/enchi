@@ -14,7 +14,7 @@ use serde::Serialize;
 use crate::catalog::installed_version_names;
 use crate::command::CommandReport;
 use crate::context::AppContext;
-use crate::error::PyenvError;
+use crate::error::EnchiError;
 use crate::shim::rehash_after_change;
 use crate::venv::list_managed_venvs;
 
@@ -119,7 +119,7 @@ struct Target {
     kind: TargetKind,
 }
 
-fn list_targets(ctx: &AppContext, options: &BulkUpdateOptions) -> Result<Vec<Target>, PyenvError> {
+fn list_targets(ctx: &AppContext, options: &BulkUpdateOptions) -> Result<Vec<Target>, EnchiError> {
     let mut targets = Vec::new();
     if options.scope != BulkScope::Venvs {
         for name in installed_version_names(ctx)? {
@@ -355,7 +355,7 @@ pub fn update_all_packages(
     ctx: &AppContext,
     options: &BulkUpdateOptions,
     on_progress: &mut dyn FnMut(&str),
-) -> Result<BulkUpdateReport, PyenvError> {
+) -> Result<BulkUpdateReport, EnchiError> {
     let targets = list_targets(ctx, options)?;
     let mut results = Vec::with_capacity(targets.len());
     for (index, target) in targets.iter().enumerate() {

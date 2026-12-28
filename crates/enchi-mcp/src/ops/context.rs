@@ -30,9 +30,7 @@ pub fn build_client_config(
     server_name: &str,
 ) -> McpClientConfig {
     let mut env = BTreeMap::new();
-    // Both names, so the server keeps working under older tooling that reads PYENV_ROOT.
     env.insert("ENCHI_ROOT".to_string(), enchi_root.display().to_string());
-    env.insert("PYENV_ROOT".to_string(), enchi_root.display().to_string());
 
     let mut servers = BTreeMap::new();
     servers.insert(

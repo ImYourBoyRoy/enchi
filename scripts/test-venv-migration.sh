@@ -5,7 +5,7 @@
 set -Eeuo pipefail
 
 repo_root="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
-enchi_bin="${ENCHI_BIN:-${PYENV_BIN:-$repo_root/target/release/enchi}}"
+enchi_bin="${ENCHI_BIN:-$repo_root/target/release/enchi}"
 source_runtime="${1:-${SOURCE_RUNTIME:-3.14.3}}"
 target_runtime="${2:-${TARGET_RUNTIME:-3.15.2}}"
 target_prefix="${target_runtime%.*}"
@@ -15,12 +15,12 @@ if [[ ! -x "$enchi_bin" ]]; then
     exit 2
 fi
 
-installed_enchi="${INSTALLED_ENCHI_BIN:-${INSTALLED_PYENV_BIN:-$(command -v enchi || command -v pyenv || true)}}"
+installed_enchi="${INSTALLED_ENCHI_BIN:-$(command -v enchi || true)}"
 if [[ -z "$installed_enchi" ]]; then
     echo "migration test requires an installed Enchi (or pyenv-native) CLI on PATH" >&2
     exit 2
 fi
-installed_root="${INSTALLED_ENCHI_ROOT:-${INSTALLED_PYENV_ROOT:-$(ENCHI_ROOT= PYENV_ROOT= "$installed_enchi" root)}}"
+installed_root="${INSTALLED_ENCHI_ROOT:-$(ENCHI_ROOT= "$installed_enchi" root)}"
 source_install="$installed_root/versions/$source_runtime"
 target_install="$installed_root/versions/$target_runtime"
 source_python="$source_install/bin/python"

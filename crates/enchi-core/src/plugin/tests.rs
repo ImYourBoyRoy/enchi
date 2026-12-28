@@ -44,7 +44,7 @@ mod cases {
         let ctx = AppContext {
             root,
             dir,
-            exe_path: std::path::PathBuf::from("pyenv"),
+            exe_path: std::path::PathBuf::from("enchi"),
             env_version: None,
             env_shell: None,
             path_env: Some(env::join_paths([system_bin]).expect("path env")),
@@ -61,9 +61,9 @@ mod cases {
         let plugin_bin = ctx.root.join("plugins").join("demo").join("bin");
         fs::create_dir_all(&plugin_bin).expect("plugin bin");
         let plugin_path = if cfg!(windows) {
-            plugin_bin.join("pyenv-hello.cmd")
+            plugin_bin.join("enchi-hello.cmd")
         } else {
-            plugin_bin.join("pyenv-hello.sh")
+            plugin_bin.join("enchi-hello.sh")
         };
         write_plugin_script(
             &plugin_path,
@@ -84,11 +84,11 @@ mod cases {
         let plugin_bin = ctx.root.join("plugins").join("demo").join("bin");
         fs::create_dir_all(&plugin_bin).expect("plugin bin");
         if cfg!(windows) {
-            fs::write(plugin_bin.join("pyenv-zeta.cmd"), "@echo off").expect("plugin");
-            fs::write(plugin_bin.join("pyenv-alpha.ps1"), "Write-Output alpha").expect("plugin");
+            fs::write(plugin_bin.join("enchi-zeta.cmd"), "@echo off").expect("plugin");
+            fs::write(plugin_bin.join("enchi-alpha.ps1"), "Write-Output alpha").expect("plugin");
         } else {
-            fs::write(plugin_bin.join("pyenv-zeta"), "#!/usr/bin/env sh\n").expect("plugin");
-            fs::write(plugin_bin.join("pyenv-alpha.sh"), "#!/usr/bin/env sh\n").expect("plugin");
+            fs::write(plugin_bin.join("enchi-zeta"), "#!/usr/bin/env sh\n").expect("plugin");
+            fs::write(plugin_bin.join("enchi-alpha.sh"), "#!/usr/bin/env sh\n").expect("plugin");
         }
 
         let commands = discover_plugin_commands(&ctx);
@@ -101,9 +101,9 @@ mod cases {
         let path_dir = ctx.root.join("path plugins");
         fs::create_dir_all(&path_dir).expect("path dir");
         let plugin_path = if cfg!(windows) {
-            path_dir.join("pyenv-sh-hello.cmd")
+            path_dir.join("enchi-sh-hello.cmd")
         } else {
-            path_dir.join("pyenv-sh-hello.sh")
+            path_dir.join("enchi-sh-hello.sh")
         };
         write_plugin_script(
             &plugin_path,
@@ -131,9 +131,9 @@ mod cases {
         let path_dir = ctx.root.join("path plugins");
         fs::create_dir_all(&path_dir).expect("path dir");
         let plugin_path = if cfg!(windows) {
-            path_dir.join("pyenv-frompath.cmd")
+            path_dir.join("enchi-frompath.cmd")
         } else {
-            path_dir.join("pyenv-frompath.sh")
+            path_dir.join("enchi-frompath.sh")
         };
         write_plugin_script(
             &plugin_path,
@@ -152,7 +152,7 @@ mod cases {
     #[test]
     fn hooks_lists_sorted_supported_scripts() {
         let (_temp, ctx) = test_context();
-        let hook_dir = ctx.root.join("pyenv.d").join("rehash");
+        let hook_dir = ctx.root.join("enchi.d").join("rehash");
         fs::create_dir_all(&hook_dir).expect("hook dir");
         fs::write(hook_dir.join("zeta.cmd"), "@echo off").expect("hook");
         fs::write(hook_dir.join("alpha.ps1"), "Write-Output alpha").expect("hook");
@@ -176,7 +176,7 @@ mod cases {
         let actions = parse_hook_actions(&[
             "PATH+=C:\\tools".to_string(),
             "ENV:DEMO=value".to_string(),
-            "PYENV_COMMAND_PATH=C:\\demo\\python.exe".to_string(),
+            "ENCHI_COMMAND_PATH=C:\\demo\\python.exe".to_string(),
             "python".to_string(),
         ]);
 
@@ -195,17 +195,17 @@ mod cases {
     #[test]
     fn hook_actions_parse_shell_style_assignments() {
         let actions = parse_hook_actions(&[
-            "export PYENV_VERSION=3.12.6".to_string(),
-            "PYENV_VERSION_ORIGIN=\"hook-origin\"".to_string(),
+            "export ENCHI_VERSION=3.12.6".to_string(),
+            "ENCHI_VERSION_ORIGIN=\"hook-origin\"".to_string(),
             "PATH=/tmp/demo".to_string(),
         ]);
 
         assert_eq!(
             actions.env_pairs,
             vec![
-                ("PYENV_VERSION".to_string(), "3.12.6".to_string()),
+                ("ENCHI_VERSION".to_string(), "3.12.6".to_string()),
                 (
-                    "PYENV_VERSION_ORIGIN".to_string(),
+                    "ENCHI_VERSION_ORIGIN".to_string(),
                     "hook-origin".to_string()
                 ),
                 ("PATH".to_string(), "/tmp/demo".to_string()),
@@ -216,7 +216,7 @@ mod cases {
     #[test]
     fn run_hook_scripts_executes_cmd_and_collects_output() {
         let (_temp, ctx) = test_context();
-        let hook_dir = ctx.root.join("pyenv.d").join("rehash");
+        let hook_dir = ctx.root.join("enchi.d").join("rehash");
         fs::create_dir_all(&hook_dir).expect("hook dir");
         let hook_name = if cfg!(windows) {
             let path = hook_dir.join("alpha.cmd");
@@ -248,7 +248,7 @@ mod cases {
     #[test]
     fn classic_bash_hooks_may_register_callbacks_without_failing() {
         let (_temp, ctx) = test_context();
-        let hook_dir = ctx.root.join("pyenv.d").join("uninstall");
+        let hook_dir = ctx.root.join("enchi.d").join("uninstall");
         fs::create_dir_all(&hook_dir).expect("hook dir");
         fs::write(
             hook_dir.join("envs.bash"),
@@ -271,11 +271,11 @@ mod cases {
     #[test]
     fn bash_hooks_still_see_arguments_environment_and_their_own_path() {
         let (_temp, ctx) = test_context();
-        let hook_dir = ctx.root.join("pyenv.d").join("install");
+        let hook_dir = ctx.root.join("enchi.d").join("install");
         fs::create_dir_all(&hook_dir).expect("hook dir");
         fs::write(
             hook_dir.join("probe.bash"),
-            "echo \"hook=$PYENV_HOOK\"\necho \"name=$(basename \"$0\") src=$(basename \"${BASH_SOURCE[0]}\")\"\n",
+            "echo \"hook=$ENCHI_HOOK\"\necho \"name=$(basename \"$0\") src=$(basename \"${BASH_SOURCE[0]}\")\"\n",
         )
         .expect("hook");
 
@@ -293,7 +293,7 @@ mod cases {
     #[test]
     fn a_bash_hook_that_really_fails_still_aborts() {
         let (_temp, ctx) = test_context();
-        let hook_dir = ctx.root.join("pyenv.d").join("uninstall");
+        let hook_dir = ctx.root.join("enchi.d").join("uninstall");
         fs::create_dir_all(&hook_dir).expect("hook dir");
         fs::write(hook_dir.join("block.bash"), "echo refusing >&2\nexit 3\n").expect("hook");
         let error = run_hook_scripts(&ctx, "uninstall", &[])
@@ -316,13 +316,13 @@ mod cases {
         fs::create_dir_all(&plugin_bin).expect("plugin bin");
         if cfg!(windows) {
             fs::write(
-                plugin_bin.join("pyenv-hello.cmd"),
+                plugin_bin.join("enchi-hello.cmd"),
                 "@if \"%~1\"==\"--complete\" (\r\n@echo world\r\n@echo friend\r\n@exit /b 0\r\n)\r\n@exit /b 0\r\n",
             )
             .expect("plugin");
         } else {
             fs::write(
-                plugin_bin.join("pyenv-hello.sh"),
+                plugin_bin.join("enchi-hello.sh"),
                 "#!/usr/bin/env sh\nif [ \"$1\" = \"--complete\" ]; then\n  echo world\n  echo friend\n  exit 0\nfi\nexit 0\n",
             )
             .expect("plugin");
@@ -337,7 +337,7 @@ mod cases {
     #[test]
     fn hook_search_path_keeps_custom_and_default_roots() {
         let (_temp, ctx) = test_context();
-        let default_hook_dir = ctx.root.join("pyenv.d").join("rehash");
+        let default_hook_dir = ctx.root.join("enchi.d").join("rehash");
         let custom_root = ctx.root.join("custom-hooks");
         let custom_hook_dir = custom_root.join("rehash");
         fs::create_dir_all(&default_hook_dir).expect("default hook dir");
@@ -347,11 +347,11 @@ mod cases {
 
         let roots = hook_search_roots_with_extra(&ctx, Some(custom_root.clone().into_os_string()));
         assert_eq!(roots[0], custom_root);
-        assert!(roots.iter().any(|path| path == &ctx.root.join("pyenv.d")));
+        assert!(roots.iter().any(|path| path == &ctx.root.join("enchi.d")));
     }
 
     #[test]
-    fn system_hook_roots_match_upstream_posix_locations() {
+    fn system_hook_roots_cover_the_usual_posix_locations() {
         if cfg!(windows) {
             assert!(system_hook_roots().is_empty());
         } else {
@@ -359,12 +359,12 @@ mod cases {
             assert!(
                 roots
                     .iter()
-                    .any(|path| path == &PathBuf::from("/etc/pyenv.d"))
+                    .any(|path| path == &PathBuf::from("/etc/enchi.d"))
             );
             assert!(
                 roots
                     .iter()
-                    .any(|path| path == &PathBuf::from("/usr/lib/pyenv/hooks"))
+                    .any(|path| path == &PathBuf::from("/usr/lib/enchi/hooks"))
             );
         }
     }

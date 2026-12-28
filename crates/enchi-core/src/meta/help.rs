@@ -15,7 +15,7 @@ use super::public_docs::PUBLIC_COMMAND_DOCS;
 pub fn cmd_help(ctx: &AppContext, command: Option<&str>, usage_only: bool) -> CommandReport {
     let target = command
         .map(str::trim)
-        .filter(|value| !value.is_empty() && *value != "pyenv" && *value != "enchi");
+        .filter(|value| !value.is_empty() && *value != "enchi");
 
     let Some(command_name) = target else {
         return render_top_level_help(usage_only);

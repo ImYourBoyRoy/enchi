@@ -4,7 +4,7 @@
 use std::fs;
 
 use crate::context::AppContext;
-use crate::error::PyenvError;
+use crate::error::EnchiError;
 use crate::preflight::ensure_source_build_ready;
 
 use super::super::archive::{download_package, extract_archive, validate_python};
@@ -22,7 +22,7 @@ pub(super) fn install_runtime_via_cpython_source(
     plan: &InstallPlan,
     force: bool,
     on_progress: Option<&mut dyn FnMut(&str)>,
-) -> Result<InstallOutcome, PyenvError> {
+) -> Result<InstallOutcome, EnchiError> {
     // Before anything is removed or downloaded.
     ensure_source_build_ready()?;
     remove_existing_install_dir(plan, force)?;
@@ -59,7 +59,13 @@ pub(super) fn install_runtime_via_cpython_source(
                 progress.push("build", step);
             }
         };
-        build_cpython_source_install(plan, &source_dir, &build_dir, Some(&mut build_progress))?;
+        build_cpython_source_install(
+            plan,
+            &source_dir,
+            &build_dir,
+            &ctx.root.join("logs"),
+            Some(&mut build_progress),
+        )?;
         progress.push(
             "install",
             format!(

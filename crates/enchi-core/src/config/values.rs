@@ -3,11 +3,11 @@
 
 use std::path::PathBuf;
 
-use crate::error::PyenvError;
+use crate::error::EnchiError;
 
 use super::types::{AppConfig, RegistryMode, RuntimeArch};
 
-pub fn get_config_value(config: &AppConfig, key: &str) -> Result<String, PyenvError> {
+pub fn get_config_value(config: &AppConfig, key: &str) -> Result<String, EnchiError> {
     match key {
         "storage.versions_dir" => Ok(config
             .storage
@@ -24,22 +24,16 @@ pub fn get_config_value(config: &AppConfig, key: &str) -> Result<String, PyenvEr
         "windows.registry_mode" => Ok(config.windows.registry_mode.as_str().to_string()),
         "install.arch" => Ok(config.install.arch.as_str().to_string()),
         "install.source_base_url" => Ok(config.install.source_base_url.clone().unwrap_or_default()),
-        "install.python_build_path" => Ok(config
-            .install
-            .python_build_path
-            .as_ref()
-            .map(|path| path.display().to_string())
-            .unwrap_or_default()),
         "install.bootstrap_pip" => Ok(config.install.bootstrap_pip.to_string()),
         "venv.auto_create_base_venv" => Ok(config.venv.auto_create_base_venv.to_string()),
         "venv.auto_use_base_venv" => Ok(config.venv.auto_use_base_venv.to_string()),
         "plugins.search_path" => Ok(config.plugins.search_path.to_string()),
         "ui.language" => Ok(config.ui.language.clone()),
-        _ => Err(PyenvError::UnknownConfigKey(key.to_string())),
+        _ => Err(EnchiError::UnknownConfigKey(key.to_string())),
     }
 }
 
-pub fn set_config_value(config: &mut AppConfig, key: &str, value: &str) -> Result<(), PyenvError> {
+pub fn set_config_value(config: &mut AppConfig, key: &str, value: &str) -> Result<(), EnchiError> {
     match key {
         "storage.versions_dir" => {
             config.storage.versions_dir = normalize_path_option(value);
@@ -51,7 +45,7 @@ pub fn set_config_value(config: &mut AppConfig, key: &str, value: &str) -> Resul
         }
         "windows.registry_mode" => {
             config.windows.registry_mode =
-                RegistryMode::parse(value).ok_or_else(|| PyenvError::InvalidConfigValue {
+                RegistryMode::parse(value).ok_or_else(|| EnchiError::InvalidConfigValue {
                     key: key.to_string(),
                     value: value.to_string(),
                 })?;
@@ -59,7 +53,7 @@ pub fn set_config_value(config: &mut AppConfig, key: &str, value: &str) -> Resul
         }
         "install.arch" => {
             config.install.arch =
-                RuntimeArch::parse(value).ok_or_else(|| PyenvError::InvalidConfigValue {
+                RuntimeArch::parse(value).ok_or_else(|| EnchiError::InvalidConfigValue {
                     key: key.to_string(),
                     value: value.to_string(),
                 })?;
@@ -67,10 +61,6 @@ pub fn set_config_value(config: &mut AppConfig, key: &str, value: &str) -> Resul
         }
         "install.source_base_url" => {
             config.install.source_base_url = normalize_string_option(value);
-            Ok(())
-        }
-        "install.python_build_path" => {
-            config.install.python_build_path = normalize_path_option(value);
             Ok(())
         }
         "install.bootstrap_pip" => {
@@ -93,11 +83,11 @@ pub fn set_config_value(config: &mut AppConfig, key: &str, value: &str) -> Resul
             config.ui.language = normalize_language(value)?;
             Ok(())
         }
-        _ => Err(PyenvError::UnknownConfigKey(key.to_string())),
+        _ => Err(EnchiError::UnknownConfigKey(key.to_string())),
     }
 }
 
-fn normalize_language(value: &str) -> Result<String, PyenvError> {
+fn normalize_language(value: &str) -> Result<String, EnchiError> {
     let trimmed = value.trim();
     if trimmed.is_empty() || trimmed.eq_ignore_ascii_case("auto") {
         return Ok("auto".to_string());
@@ -106,11 +96,11 @@ fn normalize_language(value: &str) -> Result<String, PyenvError> {
     Ok(resolved)
 }
 
-fn parse_bool(key: &str, value: &str) -> Result<bool, PyenvError> {
+fn parse_bool(key: &str, value: &str) -> Result<bool, EnchiError> {
     match value.trim().to_ascii_lowercase().as_str() {
         "1" | "true" | "yes" | "on" => Ok(true),
         "0" | "false" | "no" | "off" => Ok(false),
-        _ => Err(PyenvError::InvalidConfigValue {
+        _ => Err(EnchiError::InvalidConfigValue {
             key: key.to_string(),
             value: value.to_string(),
         }),

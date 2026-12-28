@@ -419,7 +419,6 @@ fn run_command(ctx: &mut AppContext, command: Commands) -> CommandReport {
             lang,
             force,
             yes,
-            legacy_aliases,
             wait_for_pid,
             relaunch_gui,
             dry_run,
@@ -443,7 +442,6 @@ fn run_command(ctx: &mut AppContext, command: Commands) -> CommandReport {
                 lang,
                 force,
                 yes,
-                legacy_aliases,
                 wait_for_pid,
                 relaunch_gui,
             },
@@ -473,6 +471,7 @@ fn run_command(ctx: &mut AppContext, command: Commands) -> CommandReport {
             ..
         } => dispatch_agent_skills(&agent, &scope, repo_url),
         Commands::Migrate {
+            from,
             to,
             apply,
             rollback,
@@ -484,6 +483,7 @@ fn run_command(ctx: &mut AppContext, command: Commands) -> CommandReport {
         } => cmd_migrate(
             ctx,
             &MigrateOptions {
+                from,
                 to,
                 apply,
                 rollback,
@@ -1063,7 +1063,6 @@ struct SelfInstallArgs {
     lang: Option<String>,
     force: bool,
     yes: bool,
-    legacy_aliases: String,
     wait_for_pid: Option<u32>,
     relaunch_gui: bool,
     dry_run: bool,
@@ -1099,19 +1098,8 @@ fn dispatch_self_install(ctx: &AppContext, args: SelfInstallArgs) -> CommandRepo
         );
     };
 
-    let Some(legacy_aliases) = enchi_core::LegacyAliases::parse(&args.legacy_aliases) else {
-        return CommandReport::failure(
-            vec![format!(
-                "enchi: invalid --legacy-aliases value `{}`; use auto, always, or never",
-                args.legacy_aliases
-            )],
-            1,
-        );
-    };
-
     let mut options =
         SelfInstallOptions::new(args.install_root.unwrap_or_else(|| ctx.root.clone()));
-    options.legacy_aliases = legacy_aliases;
     options.source_dir = args.source_dir;
     options.source_cli = args.source_path;
     options.source_mcp = args.source_mcp_path;
@@ -1130,6 +1118,7 @@ fn dispatch_self_install(ctx: &AppContext, args: SelfInstallArgs) -> CommandRepo
 
     // Machine mode collects the whole transcript for the result envelope instead of streaming it.
     if args.json {
+        options.offer_migration = false;
         return enchi_core::cmd_self_install(&options);
     }
 

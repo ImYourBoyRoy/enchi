@@ -67,20 +67,6 @@ fn targets() -> Vec<Target> {
             pinned: false,
         },
         Target {
-            label: "python-package-legacy/pyproject.toml",
-            path: root.join("python-package-legacy").join("pyproject.toml"),
-            prefix: "version = ",
-            indent_exact: false,
-            pinned: false,
-        },
-        Target {
-            label: "python-package-legacy enchi== pin",
-            path: root.join("python-package-legacy").join("pyproject.toml"),
-            prefix: "  \"enchi==",
-            indent_exact: true,
-            pinned: true,
-        },
-        Target {
             label: "crates/enchi-gui/tauri.conf.json",
             path: root
                 .join("crates")

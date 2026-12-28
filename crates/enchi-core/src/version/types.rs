@@ -4,7 +4,7 @@
 
 use std::path::PathBuf;
 
-use crate::error::PyenvError;
+use crate::error::EnchiError;
 
 pub(super) const LOCAL_VERSION_FILE: &str = ".python-version";
 pub(super) const GLOBAL_VERSION_FILE: &str = "version";
@@ -12,7 +12,7 @@ pub(super) const GLOBAL_VERSION_FILE: &str = "version";
 #[derive(Debug)]
 pub(super) struct ParsedVersionFile {
     pub(super) versions: Vec<String>,
-    pub(super) warnings: Vec<PyenvError>,
+    pub(super) warnings: Vec<EnchiError>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -24,7 +24,7 @@ pub enum VersionOrigin {
 impl std::fmt::Display for VersionOrigin {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::Environment => write!(f, "PYENV_VERSION environment variable"),
+            Self::Environment => write!(f, "ENCHI_VERSION environment variable"),
             Self::File(path) => write!(f, "{}", path.display()),
         }
     }

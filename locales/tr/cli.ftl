@@ -38,7 +38,7 @@ cli-version-file-read-about = Bir .python-version dosyasının içeriğini oku
 cli-self-install-about = Enchi’yi bir sürüm paketinden kur veya onar
 cli-self-uninstall-about = Enchi’yi sistemden kaldır
 cli-agent-skills-about = Kodlama asistanları için Enchi becerisini kur
-cli-migrate-about = pyenv kökünü ~/.enchi konumuna taşı (önce bir plan gösterir)
+cli-migrate-about = pyenv-native veya pyenv kurulumunu aktar (önce bir plan gösterir)
 cli-help-about = Bir komutun yardımını göster
 cli-commands-about = Kullanılabilir tüm enchi komutlarını listele
 cli-hooks-about = Verilen komutun çalıştırılabilir kancalarını listele
@@ -93,6 +93,6 @@ cli-help-concepts =
       Sürümler: `enchi install` ile kurulan Python ortamları, `$(enchi root)/versions` altında.
       Yönetilen ortamlar: `$(enchi root)/venvs/<runtime>/<name>` altındaki adlandırılmış sanal ortamlar. `enchi venv create` ve `enchi venv use` komutlarını tercih edin.
       Keşif: `enchi install --list 3.13` veya `enchi available 3.13`.
-      Seçim: PYENV_VERSION, ardından `.python-version`, ardından genel sürüm dosyası.
+      Seçim: ENCHI_VERSION, ardından `.python-version`, ardından genel sürüm dosyası.
     
     Ayrıntılı yardım için `enchi help <command>` çalıştırın. Belgeler: https://github.com/imyourboyroy/enchi

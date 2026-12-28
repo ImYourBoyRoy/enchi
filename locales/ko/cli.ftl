@@ -38,7 +38,7 @@ cli-version-file-read-about = .python-version 파일 내용을 읽습니다
 cli-self-install-about = 릴리스 번들에서 Enchi를 설치하거나 복구합니다
 cli-self-uninstall-about = 시스템에서 Enchi를 제거합니다
 cli-agent-skills-about = 코딩 어시스턴트용 Enchi 스킬을 설치합니다
-cli-migrate-about = pyenv 루트를 ~/.enchi로 이전합니다(먼저 계획을 보여 줍니다)
+cli-migrate-about = pyenv-native 또는 pyenv 설치를 가져옵니다(먼저 계획 표시)
 cli-help-about = 명령 도움말을 표시합니다
 cli-commands-about = 사용 가능한 모든 enchi 명령을 나열합니다
 cli-hooks-about = 지정한 명령의 실행 가능한 훅을 나열합니다
@@ -93,6 +93,6 @@ cli-help-concepts =
       Versions: `enchi install`로 설치한 Python 환경이며 `$(enchi root)/versions`에 있습니다.
       Managed envs: `$(enchi root)/venvs/<runtime>/<name>` 아래의 이름 있는 가상 환경. `enchi venv create`와 `enchi venv use`를 권장합니다.
       Discovery: `enchi install --list 3.13` 또는 `enchi available 3.13`.
-      Selection: PYENV_VERSION, 그다음 `.python-version`, 그다음 전역 버전 파일.
+      Selection: ENCHI_VERSION, 그다음 `.python-version`, 그다음 전역 버전 파일.
     
     자세한 도움말은 `enchi help <command>`를 실행하세요. 문서: https://github.com/imyourboyroy/enchi

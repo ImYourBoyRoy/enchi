@@ -3,7 +3,7 @@
 # Purpose: Smoke-test POSIX shell integration for Enchi using bash and a temporary portable root.
 # How to run: bash ./scripts/smoke-shells.sh [path-to-enchi]
 # Inputs: Optional path to a built enchi binary. Defaults to ./target/debug/enchi relative to the repo root.
-# Outputs/side effects: Creates a temporary workspace, evaluates `enchi init - bash`, and verifies that the shell wrapper (`enchi`, and the `pyenv` compatibility alias) resolves `shell 3.13.12` correctly and that eight shells starting at once print nothing.
+# Outputs/side effects: Creates a temporary workspace, evaluates `enchi init - bash`, and verifies that the `enchi` shell wrapper resolves `shell 3.13.12` correctly and that eight shells starting at once print nothing.
 # Notes: Intended for CI smoke coverage of bash shell integration and dotted-version forwarding on Linux/macOS.
 
 set -eu
@@ -27,23 +27,12 @@ export ENCHI_ROOT="$ENCHI_ROOT_PATH"
 cd "$WORK_DIR"
 eval "$("$ENCHI_EXE" init --no-rehash - bash)"
 
-# The init code defines the `enchi` wrapper and the `pyenv` alias.
-tested=0
-for wrapper in enchi pyenv; do
-  if [ "$(type -t "$wrapper" 2>/dev/null)" = function ]; then
-    "$wrapper" shell 3.13.12
-    RESULT="$("$wrapper" version-name)"
-    [ "$RESULT" = "3.13.12" ] || {
-      printf 'Expected %s version-name to resolve to 3.13.12 but found %s\n' "$wrapper" "$RESULT" >&2
-      exit 1
-    }
-    tested=$((tested + 1))
-  fi
-done
-[ "$tested" -eq 2 ] || {
-  printf 'The init code must define both an enchi and a pyenv shell function\n' >&2
-  exit 1
-}
+# The init code defines the `enchi` wrapper and nothing under another tool's name.
+[ "$(type -t enchi 2>/dev/null)" = function ] || { printf 'The init code must define an enchi shell function\n' >&2; exit 1; }
+[ "$(type -t pyenv 2>/dev/null)" != function ] || { printf 'The init code must not define a pyenv shell function\n' >&2; exit 1; }
+enchi shell 3.13.12
+RESULT="$(enchi version-name)"
+[ "$RESULT" = "3.13.12" ] || { printf 'Expected version-name to resolve to 3.13.12 but found %s\n' "$RESULT" >&2; exit 1; }
 
 # Terminals that open together (an editor restoring its session) must all start silently.
 mkdir -p "${ENCHI_ROOT_PATH}/versions/3.13.12/bin"

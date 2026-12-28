@@ -38,7 +38,7 @@ enum Commands {
     PrintConfig {
         #[arg(long = "server-name", default_value = DEFAULT_SERVER_NAME)]
         server_name: String,
-        #[arg(long = "enchi-root", alias = "pyenv-root")]
+        #[arg(long = "enchi-root")]
         enchi_root: Option<PathBuf>,
         #[arg(long = "command")]
         command: Option<PathBuf>,
@@ -53,7 +53,7 @@ enum Commands {
         server_name: String,
         #[arg(long = "mcp-command")]
         mcp_command: Option<PathBuf>,
-        #[arg(long = "enchi-root", alias = "pyenv-root")]
+        #[arg(long = "enchi-root")]
         enchi_root: Option<PathBuf>,
     },
 }

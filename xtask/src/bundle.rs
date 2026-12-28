@@ -5,11 +5,6 @@
 //! `bundle-manifest.json`) packed as `.tar.gz` (Linux, macOS, Android) or `.zip` (Windows) next to a
 //! `<archive>.sha256` sidecar. The installers do not ship inside it: the bundled `enchi` binary
 //! performs the install through `enchi self-install`.
-//!
-//! Each run also writes a second, legacy archive (`pyenv-native-<platform>-<arch>`) with the same
-//! contents plus a copy of the CLI named `pyenv`. Installed pyenv-native binaries download exactly
-//! that asset name and run `<bundle>/pyenv self-install` from it, so it keeps existing installs able
-//! to update into Enchi. Switch it off with `--no-legacy-compat` once that bridge is no longer needed.
 
 use std::fs::{self, File};
 use std::io::{self, BufWriter, Read};
@@ -17,7 +12,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use anyhow::{Context, Result, bail};
-use clap::{ArgAction, Args};
+use clap::Args;
 use flate2::Compression;
 use flate2::write::GzEncoder;
 use sha2::{Digest, Sha256};
@@ -54,47 +49,6 @@ pub struct BundleArgs {
     /// Leave enchi-gui out even where it would normally be bundled.
     #[arg(long)]
     no_gui: bool,
-    #[command(flatten)]
-    legacy_compat: LegacyCompatArgs,
-}
-
-/// The switch for publishing legacy-named release files (`pyenv-native-<platform>-<arch>.*`), which
-/// installed pyenv-native binaries fetch to update into Enchi. Shared by `bundle` and
-/// `installer pkg`, so both honour the same flags and `XTASK_LEGACY_COMPAT`.
-#[derive(Args)]
-pub struct LegacyCompatArgs {
-    /// Also write the legacy `pyenv-native-<platform>-<arch>` files that already-installed
-    /// pyenv-native binaries download to update: the archive (the same contents plus a `pyenv`
-    /// copy of the CLI) and, on macOS, a copy of the `.pkg`. On by default;
-    /// `--legacy-compat=false` or `--no-legacy-compat` turns it off. The release workflow sets
-    /// `XTASK_LEGACY_COMPAT=true` for every job, and `--no-legacy-compat` still wins.
-    #[arg(
-        long = "legacy-compat",
-        env = "XTASK_LEGACY_COMPAT",
-        default_value_t = true,
-        num_args = 0..=1,
-        default_missing_value = "true",
-        action = ArgAction::Set,
-        value_name = "BOOL"
-    )]
-    legacy_compat: bool,
-    /// Skip the legacy files (same as `--legacy-compat=false`). It wins over `--legacy-compat`
-    /// and over `XTASK_LEGACY_COMPAT`: clap counts an environment value as a given argument, so
-    /// declaring a conflict would reject this flag in the release workflow.
-    #[arg(long)]
-    no_legacy_compat: bool,
-}
-
-impl LegacyCompatArgs {
-    pub fn enabled(&self) -> bool {
-        self.legacy_compat && !self.no_legacy_compat
-    }
-}
-
-impl BundleArgs {
-    fn legacy(&self) -> bool {
-        self.legacy_compat.enabled()
-    }
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -266,15 +220,8 @@ const LINUX_ICONS: [(&str, &str); 4] = [
     ("icon.png", "512x512"),
 ];
 
-/// Copy the release binaries (and docs, icons) into `bundle_dir`. A legacy bundle additionally gets
-/// a copy of the CLI named `pyenv`, which is the file old installers look for.
-fn assemble(
-    plan: &Plan,
-    root: &Path,
-    release: &Path,
-    bundle_dir: &Path,
-    legacy: bool,
-) -> Result<()> {
+/// Copy the release binaries (and docs, icons) into `bundle_dir`.
+fn assemble(plan: &Plan, root: &Path, release: &Path, bundle_dir: &Path) -> Result<()> {
     let platform = plan.platform.as_str();
     let required = [
         (brand::CLI, true),
@@ -291,12 +238,6 @@ fn assemble(
             bail!("release binary not found at {}", source.display());
         }
         let destination = bundle_dir.join(&name);
-        copy_file(&source, &destination)?;
-        mark_executable(&destination)?;
-    }
-    if legacy {
-        let source = bundle_dir.join(exe_name(brand::CLI, platform));
-        let destination = bundle_dir.join(exe_name(brand::LEGACY_CLI, platform));
         copy_file(&source, &destination)?;
         mark_executable(&destination)?;
     }
@@ -338,10 +279,9 @@ fn write_manifest(
     name: &str,
     version: &str,
     dir: &Path,
-    legacy: bool,
 ) -> Result<()> {
     let platform = plan.platform.as_str();
-    let mut manifest = serde_json::json!({
+    let manifest = serde_json::json!({
         "bundle_name": name,
         "bundle_version": version,
         "platform": platform,
@@ -352,9 +292,6 @@ fn write_manifest(
         "gui_executable": plan.include_gui.then(|| exe_name(brand::GUI, platform)),
         "installer": "self-install",
     });
-    if legacy {
-        manifest["legacy_executable"] = exe_name(brand::LEGACY_CLI, platform).into();
-    }
     let mut text = serde_json::to_string_pretty(&manifest)?;
     text.push('\n');
     fs::write(dir.join("bundle-manifest.json"), text)?;
@@ -430,7 +367,6 @@ fn package_bundle(
     output_root: &Path,
     name: &str,
     version: &str,
-    legacy: bool,
 ) -> Result<PathBuf> {
     let bundle_dir = output_root.join(name);
     if bundle_dir.exists() {
@@ -438,8 +374,8 @@ fn package_bundle(
     }
     fs::create_dir_all(&bundle_dir)?;
 
-    assemble(plan, root, release, &bundle_dir, legacy)?;
-    write_manifest(args, plan, name, version, &bundle_dir, legacy)?;
+    assemble(plan, root, release, &bundle_dir)?;
+    write_manifest(args, plan, name, version, &bundle_dir)?;
 
     let extension = if plan.platform == "windows" {
         "zip"
@@ -460,10 +396,9 @@ fn package_bundle(
     let archive_name = archive.file_name().unwrap().to_string_lossy();
     fs::write(&checksum, format!("{digest}  {archive_name}\n"))?;
 
-    let label = if legacy { "legacy_" } else { "" };
-    println!("{label}bundle_dir: {}", bundle_dir.display());
-    println!("{label}archive_path: {}", archive.display());
-    println!("{label}checksum_path: {}", checksum.display());
+    println!("bundle_dir: {}", bundle_dir.display());
+    println!("archive_path: {}", archive.display());
+    println!("checksum_path: {}", checksum.display());
     Ok(archive)
 }
 
@@ -488,40 +423,18 @@ pub fn run(args: &BundleArgs) -> Result<()> {
     fs::create_dir_all(&output_root)?;
     let release = release_dir(args, &root);
 
-    package_bundle(
-        args,
-        &plan,
-        &root,
-        &release,
-        &output_root,
-        &name,
-        &version,
-        false,
-    )?;
-    if args.legacy() {
-        package_bundle(
-            args,
-            &plan,
-            &root,
-            &release,
-            &output_root,
-            &brand::legacy_bundle_name(&name),
-            &version,
-            true,
-        )?;
-    }
+    package_bundle(args, &plan, &root, &release, &output_root, &name, &version)?;
 
     println!("platform: {}", plan.platform);
     println!("architecture: {}", plan.architecture);
     println!("gui_included: {}", plan.include_gui);
-    println!("legacy_compat: {}", args.legacy());
     Ok(())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use clap::{CommandFactory, FromArgMatches, Parser};
+    use clap::Parser;
     use tempfile::TempDir;
 
     #[derive(Parser)]
@@ -530,17 +443,8 @@ mod tests {
         args: BundleArgs,
     }
 
-    /// Parse `bundle` arguments without reading `XTASK_LEGACY_COMPAT`, which the release workflow
-    /// sets for every job and which would otherwise leak into these tests.
-    fn parse(extra: &[&str]) -> BundleArgs {
-        let mut argv = vec!["bundle"];
-        argv.extend_from_slice(extra);
-        let matches = Wrapper::command()
-            .mut_arg("legacy_compat", |arg| {
-                arg.env("XTASK_LEGACY_COMPAT_NOT_SET_IN_TESTS")
-            })
-            .get_matches_from(argv);
-        Wrapper::from_arg_matches(&matches).unwrap().args
+    fn parse(arguments: &[&str]) -> BundleArgs {
+        Wrapper::parse_from(std::iter::once("bundle").chain(arguments.iter().copied())).args
     }
 
     #[test]
@@ -642,14 +546,9 @@ mod tests {
         assert_eq!(sha256_hex(&dir.join("enchi")).unwrap().len(), 64);
     }
 
-    fn manifest_json(
-        args: &BundleArgs,
-        plan: &Plan,
-        name: &str,
-        legacy: bool,
-    ) -> serde_json::Value {
+    fn manifest_json(args: &BundleArgs, plan: &Plan, name: &str) -> serde_json::Value {
         let temp = TempDir::new().unwrap();
-        write_manifest(args, plan, name, "9.9.9", temp.path(), legacy).unwrap();
+        write_manifest(args, plan, name, "9.9.9", temp.path()).unwrap();
         serde_json::from_str(&fs::read_to_string(temp.path().join("bundle-manifest.json")).unwrap())
             .unwrap()
     }
@@ -658,7 +557,7 @@ mod tests {
     fn manifest_names_the_self_install_flow() {
         let args = parse(&["--target", "x86_64-pc-windows-msvc"]);
         let plan = plan(&args).unwrap();
-        let manifest = manifest_json(&args, &plan, "enchi-windows-x64", false);
+        let manifest = manifest_json(&args, &plan, "enchi-windows-x64");
         assert_eq!(manifest["bundle_name"], "enchi-windows-x64");
         assert_eq!(manifest["platform"], "windows");
         assert_eq!(manifest["executable"], "enchi.exe");
@@ -666,109 +565,5 @@ mod tests {
         assert_eq!(manifest["gui_executable"], "enchi-gui.exe");
         assert_eq!(manifest["installer"], "self-install");
         assert!(manifest.get("install_script").is_none());
-        assert!(manifest.get("legacy_executable").is_none());
-    }
-
-    #[test]
-    fn legacy_manifest_adds_the_legacy_executable() {
-        let args = parse(&["--target", "x86_64-pc-windows-msvc"]);
-        let plan = plan(&args).unwrap();
-        let manifest = manifest_json(&args, &plan, "pyenv-native-windows-x64", true);
-        assert_eq!(manifest["executable"], "enchi.exe");
-        assert_eq!(manifest["legacy_executable"], "pyenv.exe");
-    }
-
-    #[test]
-    fn legacy_compat_defaults_on_and_can_be_switched_off() {
-        assert!(parse(&[]).legacy());
-        assert!(parse(&["--legacy-compat"]).legacy());
-        assert!(parse(&["--legacy-compat=true"]).legacy());
-        assert!(!parse(&["--legacy-compat=false"]).legacy());
-        assert!(!parse(&["--legacy-compat", "false"]).legacy());
-        assert!(!parse(&["--no-legacy-compat"]).legacy());
-        // The explicit "off" flag wins when both are given.
-        assert!(!parse(&["--legacy-compat", "--no-legacy-compat"]).legacy());
-    }
-
-    /// A release directory holding stand-in binaries, for packaging without a cargo build.
-    fn fake_release(dir: &Path) {
-        fs::create_dir_all(dir).unwrap();
-        for name in ["enchi", "enchi-mcp"] {
-            fs::write(dir.join(name), format!("{name} binary")).unwrap();
-        }
-    }
-
-    fn tar_names(archive: &Path) -> Vec<String> {
-        let mut archive =
-            tar::Archive::new(flate2::read::GzDecoder::new(File::open(archive).unwrap()));
-        archive
-            .entries()
-            .unwrap()
-            .map(|entry| {
-                let entry = entry.unwrap();
-                entry
-                    .path()
-                    .unwrap()
-                    .to_string_lossy()
-                    .trim_start_matches("./")
-                    .to_string()
-            })
-            .filter(|name| !name.is_empty())
-            .collect()
-    }
-
-    #[test]
-    fn current_and_legacy_archives_share_contents_and_the_legacy_one_adds_pyenv() {
-        let temp = TempDir::new().unwrap();
-        let release = temp.path().join("release");
-        fake_release(&release);
-        let out = temp.path().join("dist");
-        fs::create_dir_all(&out).unwrap();
-        let args = parse(&["--platform", "linux", "--arch", "x64", "--no-gui"]);
-        let plan = plan(&args).unwrap();
-        let root = repo_root();
-
-        let current = package_bundle(
-            &args,
-            &plan,
-            &root,
-            &release,
-            &out,
-            "enchi-linux-x64",
-            "9.9.9",
-            false,
-        )
-        .unwrap();
-        let legacy = package_bundle(
-            &args,
-            &plan,
-            &root,
-            &release,
-            &out,
-            &brand::legacy_bundle_name("enchi-linux-x64"),
-            "9.9.9",
-            true,
-        )
-        .unwrap();
-
-        assert_eq!(current.file_name().unwrap(), "enchi-linux-x64.tar.gz");
-        assert_eq!(legacy.file_name().unwrap(), "pyenv-native-linux-x64.tar.gz");
-        for archive in [&current, &legacy] {
-            let sidecar = PathBuf::from(format!("{}.sha256", archive.display()));
-            let text = fs::read_to_string(sidecar).unwrap();
-            assert!(text.ends_with(&format!(
-                "  {}\n",
-                archive.file_name().unwrap().to_string_lossy()
-            )));
-        }
-
-        let current_names = tar_names(&current);
-        let legacy_names = tar_names(&legacy);
-        for name in ["enchi", "enchi-mcp", "bundle-manifest.json", "LICENSE"] {
-            assert!(current_names.iter().any(|n| n == name), "{current_names:?}");
-            assert!(legacy_names.iter().any(|n| n == name), "{legacy_names:?}");
-        }
-        assert!(!current_names.iter().any(|n| n == "pyenv"));
-        assert!(legacy_names.iter().any(|n| n == "pyenv"));
     }
 }

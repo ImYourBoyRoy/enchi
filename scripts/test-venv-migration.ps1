@@ -19,14 +19,11 @@ if (-not (Test-Path -LiteralPath $EnchiBinary)) {
 }
 
 $installedEnchi = (Get-Command enchi.exe -ErrorAction SilentlyContinue).Source
-if (-not $installedEnchi) { $installedEnchi = (Get-Command pyenv.exe -ErrorAction SilentlyContinue).Source }
 if (-not $installedEnchi) {
-    throw 'migration test requires an installed Enchi (or pyenv-native) CLI on PATH'
+    throw 'migration test requires an installed Enchi CLI on PATH'
 }
 $installedRoot = if ($env:INSTALLED_ENCHI_ROOT) {
     $env:INSTALLED_ENCHI_ROOT
-} elseif ($env:INSTALLED_PYENV_ROOT) {
-    $env:INSTALLED_PYENV_ROOT
 } else {
     (& $installedEnchi root | Out-String).Trim()
 }

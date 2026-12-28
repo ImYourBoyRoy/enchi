@@ -9,7 +9,6 @@
 //! * `termux`: a `.deb` rooted at the Termux prefix for Android.
 //! * `pkg`, `dmg`: the macOS installer (`/usr/local` plus `/Applications/Enchi.app`) and a
 //!   disk image that carries it; these need the macOS packaging tools, so they run on macOS. `pkg`
-//!   also writes a byte-identical `pyenv-native-macos-<arch>.pkg` for 0.7.x installs to find.
 //! * `nsis`: a per-user Windows setup that runs `enchi self-install`, so it shares one install
 //!   layout (and the in-place updater) with the scripts and `enchi self-update`.
 //!
@@ -33,13 +32,13 @@ use crate::bundle::sha256_hex;
 
 #[derive(Subcommand)]
 pub enum InstallerCommand {
-    /// Debian/Ubuntu package (`pyenv-native_<version>_<arch>.deb`) from a Linux bundle.
+    /// Debian/Ubuntu package (`enchi_<version>_<arch>.deb`) from a Linux bundle.
     Deb(PackageArgs),
-    /// Fedora/RHEL/openSUSE package (`pyenv-native-<version>-1.<arch>.rpm`) from a Linux bundle.
+    /// Fedora/RHEL/openSUSE package (`enchi-<version>-1.<arch>.rpm`) from a Linux bundle.
     Rpm(PackageArgs),
     /// Termux package (`.deb` rooted at the Termux prefix) from an Android bundle.
     Termux(PackageArgs),
-    /// macOS installer (`enchi-macos-<arch>.pkg`, plus the legacy-named copy) from a macOS bundle
+    /// macOS installer (`enchi-macos-<arch>.pkg`) from a macOS bundle
     /// (run on macOS).
     Pkg(PkgArgs),
     /// macOS disk image (`enchi-macos-<arch>.dmg`) that carries a `.pkg` (run on macOS).
@@ -76,8 +75,6 @@ pub struct PkgArgs {
     /// Developer ID Installer identity; without it the package is unsigned.
     #[arg(long, env = "APPLE_INSTALLER_IDENTITY")]
     installer_identity: Option<String>,
-    #[command(flatten)]
-    legacy: crate::bundle::LegacyCompatArgs,
 }
 
 #[derive(Args)]
@@ -144,11 +141,7 @@ pub fn run(command: &InstallerCommand) -> Result<()> {
                     .filter(|identity| !identity.trim().is_empty()),
             };
             let output = macos::write_pkg(&bundle, &args.output_root, &signing)?;
-            finish(&output)?;
-            if args.legacy.enabled() {
-                finish(&macos::write_legacy_pkg(&output)?)?;
-            }
-            Ok(())
+            finish(&output)
         }
         InstallerCommand::Dmg(args) => {
             let output = macos::write_dmg(&args.pkg, &args.output_root)?;

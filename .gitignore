@@ -1,12 +1,9 @@
 /target/
 /dist/
 /python-package/dist/
-/python-package-legacy/dist/
 /packaging/homebrew/Formula/
 /python-package/src/**/*.pyc
 /python-package/tests/**/*.pyc
-/python-package-legacy/src/**/*.pyc
-/python-package-legacy/tests/**/*.pyc
 **/__pycache__/
 /.tmp*/
 /test-install/

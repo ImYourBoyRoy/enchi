@@ -39,7 +39,7 @@ mod cases {
         let temp = TempDir::new().expect("tempdir");
         let root = temp.path().join(".pyenv");
         let dir = temp.path().join("work");
-        let exe_path = temp.path().join("pyenv.exe");
+        let exe_path = temp.path().join("enchi.exe");
         fs::create_dir_all(root.join("versions")).expect("versions");
         fs::create_dir_all(&dir).expect("work");
         fs::write(&exe_path, "shim source").expect("exe");
@@ -63,7 +63,7 @@ mod cases {
         let (_temp, mut ctx) = test_context();
         let bin_dir = ctx.root.join("bin");
         fs::create_dir_all(&bin_dir).expect("bin dir");
-        let cli_path = bin_dir.join(if cfg!(windows) { "pyenv.exe" } else { "pyenv" });
+        let cli_path = bin_dir.join(if cfg!(windows) { "enchi.exe" } else { "enchi" });
         let gui_path = bin_dir.join(if cfg!(windows) {
             "enchi-gui.exe"
         } else {
@@ -128,10 +128,16 @@ mod cases {
             assert!(ctx.shims_dir().join("pip").is_file());
             assert!(ctx.shims_dir().join("pip3").is_file());
         }
-        assert!(ctx.shims_dir().join(".pyenv-shims.json").is_file());
+        let manifest = ctx.shims_dir().join(".enchi-shims.json");
+        assert!(manifest.is_file());
 
+        // An update finds the same commands under the manifest's previous name.
+        let previous = ctx.shims_dir().join(".pyenv-shims.json");
+        fs::rename(&manifest, &previous).expect("previous manifest");
         let report = cmd_rehash(&ctx);
         assert_eq!(report.exit_code, 0);
+        assert!(manifest.is_file());
+        assert!(!previous.exists());
     }
 
     #[test]
@@ -201,7 +207,7 @@ mod cases {
     #[test]
     fn rehash_hooks_can_register_additional_commands() {
         let (_temp, ctx) = test_context();
-        let hook_dir = ctx.root.join("pyenv.d").join("rehash");
+        let hook_dir = ctx.root.join("enchi.d").join("rehash");
         fs::create_dir_all(&hook_dir).expect("hook dir");
         if cfg!(windows) {
             fs::write(hook_dir.join("register.cmd"), "@echo extra-tool").expect("hook");
@@ -228,7 +234,7 @@ mod cases {
     fn exec_hooks_can_override_target_and_set_environment() {
         let (_temp, mut ctx) = test_context();
         let version_dir = ctx.versions_dir().join("3.12.6");
-        let hook_dir = ctx.root.join("pyenv.d").join("exec");
+        let hook_dir = ctx.root.join("enchi.d").join("exec");
         let target_path = if cfg!(windows) {
             ctx.root.join("override.cmd")
         } else {
@@ -247,7 +253,7 @@ mod cases {
             fs::write(
                 hook_dir.join("redirect.cmd"),
                 format!(
-                    "@echo ENV:DEMO_ENV=from-hook\r\n@echo PYENV_COMMAND_PATH={}",
+                    "@echo ENV:DEMO_ENV=from-hook\r\n@echo ENCHI_COMMAND_PATH={}",
                     target_path.display()
                 ),
             )
@@ -266,7 +272,7 @@ mod cases {
             fs::write(
                 hook_dir.join("redirect.sh"),
                 format!(
-                    "#!/usr/bin/env sh\necho ENV:DEMO_ENV=from-hook\necho PYENV_COMMAND_PATH={}\n",
+                    "#!/usr/bin/env sh\necho ENV:DEMO_ENV=from-hook\necho ENCHI_COMMAND_PATH={}\n",
                     target_path.display()
                 ),
             )

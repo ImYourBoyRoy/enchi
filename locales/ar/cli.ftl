@@ -38,7 +38,7 @@ cli-version-file-read-about = قراءة محتويات ملف .python-version
 cli-self-install-about = تثبيت Enchi أو إصلاحه من حزمة إصدار
 cli-self-uninstall-about = إلغاء تثبيت Enchi من النظام
 cli-agent-skills-about = تثبيت مهارة Enchi لمساعدي البرمجة
-cli-migrate-about = نقل جذر pyenv إلى ~/.enchi (يعرض خطة أولاً)
+cli-migrate-about = جلب تثبيت pyenv-native أو pyenv (يعرض خطة أولاً)
 cli-help-about = عرض مساعدة أمر
 cli-commands-about = سرد جميع أوامر enchi المتاحة
 cli-hooks-about = سرد الخطافات التنفيذية لأمر معطى
@@ -93,6 +93,6 @@ cli-help-concepts =
       Versions: بيئات Python المثبّتة عبر `enchi install` تحت `$(enchi root)/versions`.
       Managed envs: بيئات افتراضية مسمّاة تحت `$(enchi root)/venvs/<runtime>/<name>`. يُفضَّل استخدام `enchi venv create` و`enchi venv use`.
       Discovery: `enchi install --list 3.13` أو `enchi available 3.13`.
-      Selection: PYENV_VERSION ثم `.python-version` ثم ملف الإصدار العام.
+      Selection: ENCHI_VERSION ثم `.python-version` ثم ملف الإصدار العام.
     
     للمزيد من التفاصيل شغّل `enchi help <command>`. التوثيق: https://github.com/imyourboyroy/enchi

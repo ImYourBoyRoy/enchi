@@ -11,7 +11,7 @@ resolver = "3"
 [workspace.package]
 edition = "2024"
 license = "MIT"
-version = "0.10.0"
+version = "1.0.0"
 # Shared direct deps. Keep caret/minimum operators so `cargo update` can take
 # the newest compatible crates.io releases without pinning exact versions.
 [workspace.dependencies]
@@ -28,6 +28,7 @@ hex = "^0.4.3"
 mockito = "^1.7.2"
 opener = "^0.9.0"
 reqwest = { version = "^0.13.4", default-features = false }
+md-5 = "^0.11.0"
 rfd = "^0.18.0"
 rmcp = { version = "^3.9.0", features = ["transport-io"] }
 schemars = "^1.2.2"

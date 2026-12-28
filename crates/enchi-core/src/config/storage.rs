@@ -4,7 +4,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use crate::error::PyenvError;
+use crate::error::EnchiError;
 
 use super::types::AppConfig;
 
@@ -12,7 +12,7 @@ pub fn config_path(root: &Path) -> PathBuf {
     root.join("config.toml")
 }
 
-pub fn load_config(root: &Path) -> Result<AppConfig, PyenvError> {
+pub fn load_config(root: &Path) -> Result<AppConfig, EnchiError> {
     let path = config_path(root);
     if !path.is_file() {
         return Ok(AppConfig::default());
@@ -21,21 +21,21 @@ pub fn load_config(root: &Path) -> Result<AppConfig, PyenvError> {
     let contents = fs::read_to_string(&path).map_err(io_error)?;
     let contents = crate::text::strip_utf8_bom(&contents);
     toml::from_str::<AppConfig>(contents).map_err(|error| {
-        PyenvError::Io(format!(
+        EnchiError::Io(format!(
             "enchi: failed to parse {}: {error}",
             path.display()
         ))
     })
 }
 
-pub fn save_config(root: &Path, config: &AppConfig) -> Result<(), PyenvError> {
+pub fn save_config(root: &Path, config: &AppConfig) -> Result<(), EnchiError> {
     let path = config_path(root);
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent).map_err(io_error)?;
     }
 
     let contents = toml::to_string_pretty(config)
-        .map_err(|error| PyenvError::Io(format!("enchi: failed to serialize config: {error}")))?;
+        .map_err(|error| EnchiError::Io(format!("enchi: failed to serialize config: {error}")))?;
     fs::write(path, contents).map_err(io_error)
 }
 
@@ -55,6 +55,6 @@ fn resolve_storage_path(root: &Path, configured: Option<&Path>, default_name: &s
     }
 }
 
-pub(super) fn io_error(error: std::io::Error) -> PyenvError {
-    PyenvError::Io(format!("enchi: {error}"))
+pub(super) fn io_error(error: std::io::Error) -> EnchiError {
+    EnchiError::Io(format!("enchi: {error}"))
 }

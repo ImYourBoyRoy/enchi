@@ -5,7 +5,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use crate::context::AppContext;
-use crate::error::PyenvError;
+use crate::error::EnchiError;
 use crate::plugin::run_hook_scripts;
 use crate::shim::rehash_shims;
 
@@ -43,7 +43,7 @@ impl<'a> ProgressTracker<'a> {
 pub(super) fn remove_existing_install_dir(
     plan: &InstallPlan,
     force: bool,
-) -> Result<(), PyenvError> {
+) -> Result<(), EnchiError> {
     if !plan.install_dir.exists() {
         return Ok(());
     }
@@ -51,7 +51,7 @@ pub(super) fn remove_existing_install_dir(
     if force {
         fs::remove_dir_all(&plan.install_dir).map_err(io_error)
     } else {
-        Err(PyenvError::VersionAlreadyInstalled(
+        Err(EnchiError::VersionAlreadyInstalled(
             plan.resolved_version.clone(),
         ))
     }
@@ -60,21 +60,21 @@ pub(super) fn remove_existing_install_dir(
 pub(super) fn run_before_install_hooks(
     ctx: &AppContext,
     plan: &InstallPlan,
-) -> Result<(), PyenvError> {
+) -> Result<(), EnchiError> {
     run_hook_scripts(ctx, "install", &hook_env(plan, "before")).map(|_| ())
 }
 
 pub(super) fn run_after_install_hooks(
     ctx: &AppContext,
     plan: &InstallPlan,
-) -> Result<(), PyenvError> {
+) -> Result<(), EnchiError> {
     run_hook_scripts(ctx, "install", &hook_env(plan, "after")).map(|_| ())
 }
 
-pub(super) fn versions_dir(plan: &InstallPlan) -> Result<&Path, PyenvError> {
+pub(super) fn versions_dir(plan: &InstallPlan) -> Result<&Path, EnchiError> {
     plan.install_dir
         .parent()
-        .ok_or_else(|| PyenvError::Io("enchi: invalid install directory".to_string()))
+        .ok_or_else(|| EnchiError::Io("enchi: invalid install directory".to_string()))
 }
 
 pub(super) fn staging_dir(versions_dir: &Path, plan: &InstallPlan, label: &str) -> PathBuf {
@@ -103,7 +103,7 @@ pub(super) fn seed_progress(
 pub(super) fn create_base_venv_if_requested(
     plan: &InstallPlan,
     progress: &mut ProgressTracker<'_>,
-) -> Result<bool, PyenvError> {
+) -> Result<bool, EnchiError> {
     let mut base_venv_created = false;
     if plan.create_base_venv
         && let Some(base_venv_path) = &plan.base_venv_path
@@ -128,7 +128,7 @@ pub(super) fn create_base_venv_if_requested(
 pub(super) fn bootstrap_pip_with_upgrade(
     plan: &InstallPlan,
     progress: &mut ProgressTracker<'_>,
-) -> Result<bool, PyenvError> {
+) -> Result<bool, EnchiError> {
     if !plan.bootstrap_pip {
         return Ok(false);
     }
@@ -158,7 +158,7 @@ pub(super) fn finalize_install(
     pip_bootstrapped: bool,
     base_venv_created: bool,
     mut progress: ProgressTracker<'_>,
-) -> Result<InstallOutcome, PyenvError> {
+) -> Result<InstallOutcome, EnchiError> {
     let receipt_path = write_install_receipt(plan)?;
     progress.push(
         "receipt",
@@ -190,10 +190,10 @@ pub(super) fn cleanup_paths(paths: &[&Path]) {
 
 fn hook_env(plan: &InstallPlan, stage: &str) -> [(&'static str, String); 5] {
     [
-        ("PYENV_VERSION_NAME", plan.resolved_version.clone()),
-        ("PYENV_VERSION", plan.resolved_version.clone()),
-        ("PYENV_PREFIX", plan.install_dir.display().to_string()),
-        ("PYENV_HOOK_STAGE", stage.to_string()),
-        ("PYENV_INSTALL_PROVIDER", plan.provider.clone()),
+        ("ENCHI_VERSION_NAME", plan.resolved_version.clone()),
+        ("ENCHI_VERSION", plan.resolved_version.clone()),
+        ("ENCHI_PREFIX", plan.install_dir.display().to_string()),
+        ("ENCHI_HOOK_STAGE", stage.to_string()),
+        ("ENCHI_INSTALL_PROVIDER", plan.provider.clone()),
     ]
 }

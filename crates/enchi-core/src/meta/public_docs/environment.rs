@@ -185,7 +185,7 @@ pub(super) const ENVIRONMENT_COMMAND_DOCS: &[CommandDoc] = &[
         usage: "Usage: enchi version-name [-f|--force]",
         help: &[
             "Prints the name of the Python version that is currently selected, without the",
-            "origin that `enchi version` adds. Selection follows the usual order: PYENV_VERSION,",
+            "origin that `enchi version` adds. Selection follows the usual order: ENCHI_VERSION,",
             "a local `.python-version` (this directory, then its parents), the global version,",
             "then `system`.",
             "",
@@ -202,7 +202,7 @@ pub(super) const ENVIRONMENT_COMMAND_DOCS: &[CommandDoc] = &[
         summary: "Explain how the current Python version is set",
         usage: "Usage: enchi version-origin",
         help: &[
-            "Prints where the current Python version comes from: the PYENV_VERSION variable,",
+            "Prints where the current Python version comes from: the ENCHI_VERSION variable,",
             "the nearest `.python-version` file, or the global version file under ENCHI_ROOT.",
             "",
             "Example:",

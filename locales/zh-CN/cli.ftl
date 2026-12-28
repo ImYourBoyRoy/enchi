@@ -38,7 +38,7 @@ cli-version-file-read-about = 读取 .python-version 文件内容
 cli-self-install-about = 从发行包安装或修复 Enchi
 cli-self-uninstall-about = 从系统卸载 Enchi
 cli-agent-skills-about = 为编程助手安装 Enchi 技能
-cli-migrate-about = 将你的 pyenv 根目录迁移到 ~/.enchi（先显示计划）
+cli-migrate-about = 迁入 pyenv-native 或 pyenv 安装（先显示计划）
 cli-help-about = 显示命令帮助
 cli-commands-about = 列出所有可用的 enchi 命令
 cli-hooks-about = 列出给定命令的可执行钩子
@@ -93,6 +93,6 @@ cli-help-concepts =
       版本：通过 `enchi install` 安装的 Python 运行时，位于 `$(enchi root)/versions`。
       托管环境：位于 `$(enchi root)/venvs/<runtime>/<name>` 的具名虚拟环境。优先使用 `enchi venv create` 和 `enchi venv use`。
       查找：`enchi install --list 3.13` 或 `enchi available 3.13`。
-      版本选择：PYENV_VERSION，然后是 `.python-version`，然后是全局版本文件。
+      版本选择：ENCHI_VERSION，然后是 `.python-version`，然后是全局版本文件。
     
     运行 `enchi help <command>` 查看详细帮助。文档：https://github.com/imyourboyroy/enchi

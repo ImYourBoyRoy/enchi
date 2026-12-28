@@ -4,15 +4,15 @@ build-backend = "hatchling.build"
 
 [project]
 name = "enchi"
-version = "0.10.0"
-description = "Python install package for the native Enchi release bundles (formerly pyenv-native)."
+version = "1.0.0"
+description = "Python install package for the native Enchi release bundles."
 readme = "README.md"
 requires-python = ">=3.8"
 license = { text = "MIT" }
 authors = [
   { name = "Roy Dawson IV", email = "Roy.Dawson.IV@gmail.com" },
 ]
-keywords = ["enchi", "pyenv", "python", "windows", "bootstrap", "pipx"]
+keywords = ["enchi", "python", "windows", "bootstrap", "pipx"]
 classifiers = [
   "Development Status :: 3 - Alpha",
   "Environment :: Console",

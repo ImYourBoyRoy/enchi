@@ -127,15 +127,15 @@ fn prepare(ctx: &AppContext, command: &str, args: &[String]) -> Result<Command, 
         ctx,
         "exec",
         &[
-            ("PYENV_COMMAND", command.to_string()),
+            ("ENCHI_COMMAND", command.to_string()),
             (
-                "PYENV_COMMAND_PATH",
+                "ENCHI_COMMAND_PATH",
                 target.executable.display().to_string(),
             ),
-            ("PYENV_VERSION", selected_value),
-            ("PYENV_VERSION_ORIGIN", origin),
+            ("ENCHI_VERSION", selected_value),
+            ("ENCHI_VERSION_ORIGIN", origin),
             (
-                "PYENV_VERSION_RESOLVED",
+                "ENCHI_VERSION_RESOLVED",
                 target
                     .version_name
                     .clone()
@@ -160,7 +160,7 @@ fn prepare(ctx: &AppContext, command: &str, args: &[String]) -> Result<Command, 
     let mut child = Command::new(&executable);
     child.args(args);
     child.current_dir(&ctx.dir);
-    child.env("PYENV_COMMAND", command);
+    child.env("ENCHI_COMMAND", command);
 
     if let Some(path) = adjusted_path(ctx, &prefix_dirs) {
         child.env("PATH", path);

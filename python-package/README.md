@@ -5,8 +5,6 @@
 ![License](https://img.shields.io/badge/license-MIT-15803D?style=for-the-badge)
 
 `enchi` on PyPI is the Python convenience package for installing the native Enchi release bundles.
-Enchi was called `pyenv-native` before; the `pyenv-native` PyPI package is now a thin wrapper that
-depends on this one.
 
 Those bundles install:
 - `enchi` (the CLI)
@@ -42,7 +40,8 @@ By default, the package targets the **latest published GitHub release**.
 - works with Windows ZIP bundles and Linux/macOS `.tar.gz` bundles.
 
 Where the install goes is decided by `enchi self-install`: a fresh install uses `~/.enchi`, and an
-existing pyenv-native install keeps its `~/.pyenv` root. Pass `--install-root` to choose one.
+existing pyenv-native install in `~/.pyenv` is updated where it is until you move it with
+`enchi migrate`. Pass `--install-root` to choose a folder. Enchi never installs into a pyenv folder.
 
 ## Quick start
 
@@ -67,9 +66,6 @@ python -m pip install enchi
 enchi-bootstrap install --github-repo imyourboyroy/enchi
 ```
 
-(`imyourboyroy/enchi` is the GitHub repository that publishes the releases; it keeps that
-name until the repository itself is renamed.)
-
 ## Commands
 
 ```text
@@ -81,7 +77,7 @@ enchi-bootstrap install [--bundle-path <bundle-archive> | --release-base-url <ur
 `python -m enchi_bootstrap` runs the same commands.
 
 Environment variables: `ENCHI_BOOTSTRAP_RELEASE_BASE_URL` and `ENCHI_BOOTSTRAP_GITHUB_REPO` supply
-the download source. The earlier `PYENV_NATIVE_BOOTSTRAP_*` names are still read as a fallback.
+the download source.
 
 ## Examples
 
@@ -108,9 +104,6 @@ Install a POSIX bundle:
 ```sh
 enchi-bootstrap install --bundle-path ./dist/enchi-linux-x64.tar.gz --checksum-path ./dist/enchi-linux-x64.tar.gz.sha256 --shell bash
 ```
-
-Releases published before the rename only carry `pyenv-native-<platform>-<arch>` bundles. When a
-release has no `enchi-…` bundle, the GitHub download falls back to that name.
 
 ## Relationship to the main project
 

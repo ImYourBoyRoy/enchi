@@ -62,6 +62,12 @@ pub fn run_self_uninstall(
     }
     let layout = InstallLayout::new(options.root.clone());
     assert_safe_root(&layout)?;
+    if !options.keep_data && crate::pyenv::is_pyenv_checkout(layout.root()) {
+        return Err(format!(
+            "enchi: `{}` also holds a pyenv checkout, which a full uninstall would delete. Run `enchi self-uninstall --keep-data` to remove only Enchi's programs.",
+            layout.root().display()
+        ));
+    }
 
     if options.dry_run {
         preview_uninstall(&mut reporter, &layout, options);
@@ -216,7 +222,7 @@ fn assert_safe_root(layout: &InstallLayout) -> Result<(), String> {
         return refuse("it is, or contains, your home directory");
     }
     if !layout.looks_like_install() {
-        return refuse("it does not look like a Enchi install (no bin, shims, or versions)");
+        return refuse("it does not look like an Enchi install");
     }
     Ok(())
 }
@@ -295,7 +301,7 @@ fn remove_shell_integration(reporter: &mut Reporter<'_>, layout: &InstallLayout)
             Ok(false) => {}
             Err(error) => reporter.warn(&format!("Could not update the user PATH: {error}")),
         }
-        for variable in [crate::brand::ROOT_ENV, crate::brand::LEGACY_ROOT_ENV] {
+        for variable in [crate::brand::ROOT_ENV, crate::pyenv::ROOT_ENV] {
             if let Err(error) = user_path::clear_user_env_var_if(variable, layout.root()) {
                 reporter.warn(&format!(
                     "Could not clear the user {variable} variable: {error}"
@@ -375,7 +381,7 @@ fn remove_program_files_or_defer(
 ) -> Result<(), String> {
     use std::process::{Command, Stdio};
 
-    use crate::process::PyenvCommandExt;
+    use crate::process::EnchiCommandExt;
 
     let current = crate::current_exe()
         .map_err(|error| format!("enchi: cannot locate this executable: {error}"))?;
@@ -408,7 +414,6 @@ fn remove_program_files_or_defer(
         .arg("--yes")
         .arg("--finish-after-pid")
         .arg(std::process::id().to_string())
-        .env("PYENV_ROOT", layout.root())
         .env("ENCHI_ROOT", layout.root())
         .stdin(Stdio::null())
         .stdout(Stdio::from(log))
@@ -434,7 +439,7 @@ fn schedule_helper_cleanup() {
         use std::os::windows::process::CommandExt;
         use std::process::{Command, Stdio};
 
-        use crate::process::PyenvCommandExt;
+        use crate::process::EnchiCommandExt;
 
         let Ok(current) = crate::current_exe() else {
             return;

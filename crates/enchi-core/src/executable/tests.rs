@@ -44,7 +44,7 @@ mod cases {
         let ctx = AppContext {
             root,
             dir,
-            exe_path: PathBuf::from("pyenv"),
+            exe_path: PathBuf::from("enchi"),
             env_version: None,
             env_shell: None,
             path_env: Some(env::join_paths([system_bin.clone()]).expect("path env")),
@@ -177,7 +177,7 @@ mod cases {
         assert_eq!(
             report.stderr,
             vec![
-                "enchi: version `2.7' is not installed (set by PYENV_VERSION environment variable)"
+                "enchi: version `2.7' is not installed (set by ENCHI_VERSION environment variable)"
                     .to_string(),
                 "enchi: py.test: command not found".to_string(),
             ]
@@ -194,7 +194,7 @@ mod cases {
     fn which_hook_can_override_command_path() {
         let (_temp, mut ctx) = test_context();
         let version_dir = ctx.versions_dir().join("3.12.1");
-        let hook_dir = ctx.root.join("pyenv.d").join("which");
+        let hook_dir = ctx.root.join("enchi.d").join("which");
         let override_path = if cfg!(windows) {
             ctx.root.join("override.exe")
         } else {
@@ -206,7 +206,7 @@ mod cases {
             fs::write(version_dir.join("python.exe"), "").expect("python");
             fs::write(
                 hook_dir.join("override.cmd"),
-                format!("@echo PYENV_COMMAND_PATH={}", override_path.display()),
+                format!("@echo ENCHI_COMMAND_PATH={}", override_path.display()),
             )
             .expect("hook");
         } else {
@@ -214,7 +214,7 @@ mod cases {
             fs::write(
                 hook_dir.join("override.sh"),
                 format!(
-                    "#!/usr/bin/env sh\necho PYENV_COMMAND_PATH={}\n",
+                    "#!/usr/bin/env sh\necho ENCHI_COMMAND_PATH={}\n",
                     override_path.display()
                 ),
             )

@@ -14,10 +14,6 @@ pub(super) fn is_windows_platform(platform: &str) -> bool {
     platform.eq_ignore_ascii_case("windows")
 }
 
-pub(super) fn python_build_provider_name(platform: &str) -> String {
-    format!("{platform}-python-build")
-}
-
 pub(super) fn cpython_source_provider_name(platform: &str) -> Option<&'static str> {
     match platform {
         "linux" => Some("linux-cpython-source"),

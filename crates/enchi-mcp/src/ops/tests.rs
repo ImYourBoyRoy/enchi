@@ -21,9 +21,10 @@ mod cases {
         let server = config.mcp_servers.get("enchi").expect("server entry");
         assert_eq!(server.command, "/tmp/enchi-mcp");
         assert_eq!(
-            server.env.get("PYENV_ROOT").expect("PYENV_ROOT"),
+            server.env.get("ENCHI_ROOT").expect("ENCHI_ROOT"),
             "/tmp/.pyenv"
         );
+        assert!(!server.env.contains_key("PYENV_ROOT"));
     }
 
     #[test]

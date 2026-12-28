@@ -1003,7 +1003,7 @@ checksum = "4ef6b89e5b37196644d8796de5268852ff179b44e96276cf4290264843743bb7"
 
 [[package]]
 name = "enchi-cli"
-version = "0.10.0"
+version = "1.0.0"
 dependencies = [
  "clap",
  "enchi-core",
@@ -1014,7 +1014,7 @@ dependencies = [
 
 [[package]]
 name = "enchi-core"
-version = "0.10.0"
+version = "1.0.0"
 dependencies = [
  "base64 0.23.1",
  "bzip2",
@@ -1022,6 +1022,7 @@ dependencies = [
  "fluent-langneg",
  "fluent-templates",
  "hex",
+ "md-5 0.11.0",
  "mockito",
  "reqwest",
  "serde",
@@ -1040,7 +1041,7 @@ dependencies = [
 
 [[package]]
 name = "enchi-gui"
-version = "0.10.0"
+version = "1.0.0"
 dependencies = [
  "enchi-core",
  "opener",
@@ -1056,7 +1057,7 @@ dependencies = [
 
 [[package]]
 name = "enchi-mcp"
-version = "0.10.0"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "clap",
@@ -2529,6 +2530,16 @@ checksum = "d89e7ee0cfbedfc4da3340218492196241d89eefb6dab27de5df917a6d2e78cf"
 dependencies = [
  "cfg-if",
  "digest 0.10.7",
+]
+
+[[package]]
+name = "md-5"
+version = "0.11.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "69b6441f590336821bb897fb28fc622898ccceb1d6cea3fde5ea86b090c4de98"
+dependencies = [
+ "cfg-if",
+ "digest 0.11.3",
 ]
 
 [[package]]
@@ -6175,13 +6186,13 @@ dependencies = [
 
 [[package]]
 name = "xtask"
-version = "0.10.0"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "clap",
  "flate2",
  "hex",
- "md-5",
+ "md-5 0.10.6",
  "rpm",
  "serde_json",
  "sha2 0.11.3",

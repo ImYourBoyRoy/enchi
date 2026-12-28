@@ -20,7 +20,7 @@ if [ -n "${WORK:-}" ]; then KEEP=1; else WORK="$(mktemp -d "${TMPDIR:-$PREFIX/tm
 cleanup() { [ "${KEEP:-0}" = 1 ] && echo "kept $WORK" || rm -rf "$WORK"; }
 trap cleanup EXIT
 export HOME="$WORK/home" ENCHI_ROOT="$WORK/root"
-unset PYENV_ROOT PYENV_VERSION ENCHI_VERSION
+unset PYENV_ROOT ENCHI_VERSION
 mkdir -p "$HOME" "$WORK/project"
 
 ok() { echo "ok   $*"; }

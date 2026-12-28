@@ -6,7 +6,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use crate::context::AppContext;
-use crate::error::PyenvError;
+use crate::error::EnchiError;
 use crate::path_safety::is_safe_relative_path;
 
 use super::types::{GLOBAL_VERSION_FILE, LOCAL_VERSION_FILE, ParsedVersionFile};
@@ -34,11 +34,11 @@ pub fn version_file_path(ctx: &AppContext, target_dir: Option<&Path>) -> PathBuf
     }
 }
 
-pub fn read_version_file(path: &Path) -> Result<Vec<String>, Vec<PyenvError>> {
+pub fn read_version_file(path: &Path) -> Result<Vec<String>, Vec<EnchiError>> {
     parse_version_file(path).map(|parsed| parsed.versions)
 }
 
-pub(super) fn parse_version_file(path: &Path) -> Result<ParsedVersionFile, Vec<PyenvError>> {
+pub(super) fn parse_version_file(path: &Path) -> Result<ParsedVersionFile, Vec<EnchiError>> {
     let contents = match fs::read_to_string(path) {
         Ok(contents) => contents,
         Err(_) => return Err(Vec::new()),
@@ -61,7 +61,7 @@ pub(super) fn parse_version_file(path: &Path) -> Result<ParsedVersionFile, Vec<P
         if is_safe_relative_path(version) {
             versions.push(version.to_string());
         } else {
-            errors.push(PyenvError::InvalidVersion(
+            errors.push(EnchiError::InvalidVersion(
                 version.to_string(),
                 path.display().to_string(),
             ));
@@ -78,17 +78,17 @@ pub(super) fn parse_version_file(path: &Path) -> Result<ParsedVersionFile, Vec<P
     }
 }
 
-pub(super) fn write_version_file(path: &Path, versions: &[String]) -> Result<(), PyenvError> {
+pub(super) fn write_version_file(path: &Path, versions: &[String]) -> Result<(), EnchiError> {
     if versions.is_empty() {
-        return Err(PyenvError::Io("enchi: no versions specified".to_string()));
+        return Err(EnchiError::Io("enchi: no versions specified".to_string()));
     }
 
     if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent).map_err(|error| PyenvError::Io(format!("enchi: {error}")))?;
+        fs::create_dir_all(parent).map_err(|error| EnchiError::Io(format!("enchi: {error}")))?;
     }
 
     let mut contents = versions.join("\n");
     contents.push('\n');
-    fs::write(path, contents).map_err(|error| PyenvError::Io(format!("enchi: {error}")))?;
+    fs::write(path, contents).map_err(|error| EnchiError::Io(format!("enchi: {error}")))?;
     Ok(())
 }

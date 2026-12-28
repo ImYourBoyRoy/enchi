@@ -19,7 +19,7 @@ use super::{Manifest, package_version, source_date_epoch};
 use crate::brand;
 
 const MAINTAINER: &str = "Enchi maintainers <noreply@users.noreply.github.com>";
-const DESCRIPTION: &str = "Python Runtime & Environment Manager\n Enchi installs and switches between Python runtimes, manages virtual\n environments, and ships an MCP server for coding agents. It is a single Rust\n binary that keeps compatibility with the classic pyenv workflow.\n .\n Python versions and shims live in ~/.enchi (existing ~/.pyenv installs are kept\n as they are); this package updates through the system package manager.\n .\n Enchi is the new name of pyenv-native: this package replaces it, and installs\n pyenv and pyenv-mcp as compatibility symlinks.";
+const DESCRIPTION: &str = "Python Runtime & Environment Manager\n Enchi installs and switches between Python runtimes, manages virtual\n environments, and ships an MCP server for coding agents. It is a single Rust\n binary with a workflow that pyenv users will recognise.\n .\n Python versions and shims live in ~/.enchi (pyenv-native's ~/.pyenv keeps working\n until `enchi migrate` moves it); this package updates through the system package manager.\n .\n Enchi is the new name of pyenv-native: this package replaces it.";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Flavor {
@@ -62,13 +62,11 @@ impl Control<'_> {
         if !self.recommends.is_empty() {
             text.push_str(&format!("Recommends: {}\n", self.recommends.join(", ")));
         }
-        // Enchi is the renamed pyenv-native: it replaces and provides that package, and it owns
-        // `/usr/bin/pyenv`, so the classic `pyenv` package cannot be installed beside it.
+        // Enchi is the renamed pyenv-native: it replaces and provides that package.
         text.push_str(&format!(
-            "Conflicts: {legacy}, {cli}\nProvides: {legacy}\nReplaces: {legacy}\nSection: devel\nPriority: optional\nHomepage: {}\nDescription: {DESCRIPTION}\n",
+            "Conflicts: {legacy}\nProvides: {legacy}\nReplaces: {legacy}\nSection: devel\nPriority: optional\nHomepage: {}\nDescription: {DESCRIPTION}\n",
             brand::repo_url(),
             legacy = brand::LEGACY_PACKAGE,
-            cli = brand::LEGACY_CLI,
         ));
         text
     }
@@ -141,11 +139,6 @@ fn data_tar(payload: &Payload, mtime: u64) -> Result<Vec<u8>> {
         for file in &payload.files {
             let header = tar_header(tar::EntryType::Regular, file.mode, file.data.len(), mtime);
             append_named(builder, header, &format!(".{}", file.path), &file.data)?;
-        }
-        for link in &payload.links {
-            let mut header = tar_header(tar::EntryType::Symlink, 0o777, 0, mtime);
-            header.set_link_name(&link.target)?;
-            append_named(builder, header, &format!(".{}", link.path), &[])?;
         }
         Ok(())
     })
@@ -258,7 +251,7 @@ pub(crate) fn write(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::installer::payload::{PayloadFile, PayloadLink};
+    use crate::installer::payload::PayloadFile;
     use std::process::Command;
 
     fn manifest() -> Manifest {
@@ -294,10 +287,6 @@ mod tests {
                     config: false,
                 },
             ],
-            links: vec![PayloadLink {
-                path: "/usr/bin/pyenv".into(),
-                target: "enchi".into(),
-            }],
         }
     }
 
@@ -340,7 +329,7 @@ mod tests {
         .render();
         assert!(control.starts_with("Package: enchi\n"));
         assert!(control.contains("Depends: libc6 (>= 2.34)\n"));
-        assert!(control.contains("Conflicts: pyenv-native, pyenv\n"));
+        assert!(control.contains("Conflicts: pyenv-native\n"));
         assert!(control.contains("\nProvides: pyenv-native\n"));
         assert!(control.contains("\nReplaces: pyenv-native\n"));
         assert!(control.contains("\nDescription: Python Runtime & Environment Manager\n "));
@@ -382,10 +371,7 @@ mod tests {
             .unwrap();
         let listing = String::from_utf8_lossy(&contents.stdout);
         assert!(listing.contains("./usr/bin/enchi"), "{listing}");
-        assert!(
-            listing.contains("./usr/bin/pyenv -> enchi"),
-            "the compatibility symlink is in the archive: {listing}"
-        );
+        assert!(!listing.contains("./usr/bin/pyenv"), "{listing}");
         assert!(listing.contains("./etc/profile.d/enchi.sh"), "{listing}");
 
         let extract = temp.path().join("root");
@@ -399,10 +385,6 @@ mod tests {
         assert_eq!(
             fs::read_to_string(extract.join("usr/share/enchi/install-source")).unwrap(),
             "deb\n"
-        );
-        assert_eq!(
-            fs::read_link(extract.join("usr/bin/pyenv")).unwrap(),
-            Path::new("enchi")
         );
 
         let control = temp.path().join("control");

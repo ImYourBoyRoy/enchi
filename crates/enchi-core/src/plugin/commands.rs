@@ -3,7 +3,7 @@
 
 use crate::command::CommandReport;
 use crate::context::AppContext;
-use crate::error::PyenvError;
+use crate::error::EnchiError;
 
 use super::discovery::{discover_hook_scripts, find_plugin_command};
 use super::hooks::{DEFAULT_HOOK_COMMANDS, parse_hook_actions, run_hook_scripts};
@@ -53,7 +53,7 @@ pub fn complete_plugin_command(
     ctx: &AppContext,
     command: &str,
     args: &[String],
-) -> Result<Option<Vec<String>>, PyenvError> {
+) -> Result<Option<Vec<String>>, EnchiError> {
     let Some(command_path) = find_plugin_command(ctx, command) else {
         return Ok(None);
     };
@@ -67,7 +67,7 @@ pub fn complete_plugin_command(
         } else {
             format!("exit code {exit_code}")
         };
-        return Err(PyenvError::Io(format!(
+        return Err(EnchiError::Io(format!(
             "enchi: completion failed for {}: {detail}",
             command_path.display()
         )));
@@ -85,7 +85,7 @@ pub fn complete_plugin_command(
 pub fn collect_rehash_hook_names(
     ctx: &AppContext,
     extra_env: &[(&str, String)],
-) -> Result<Vec<String>, PyenvError> {
+) -> Result<Vec<String>, EnchiError> {
     let mut names = std::collections::HashSet::new();
     for result in run_hook_scripts(ctx, "rehash", extra_env)? {
         for line in parse_hook_actions(&result.stdout).passthrough_lines {

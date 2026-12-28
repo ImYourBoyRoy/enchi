@@ -140,36 +140,6 @@ pub fn run_checks(args: &CheckArgs) -> Result<()> {
         None => skip_or_fail(args.strict, "python", "needed for python-package tests")?,
     }
 
-    heading("Python legacy wrapper tests");
-    match python() {
-        Some(py) => run_in(
-            &root,
-            py,
-            &[
-                "-m",
-                "unittest",
-                "discover",
-                "-s",
-                "./python-package-legacy/tests",
-                "-p",
-                "test_*.py",
-            ],
-            &[(
-                "PYTHONPATH",
-                if cfg!(windows) {
-                    "./python-package/src;./python-package-legacy/src"
-                } else {
-                    "./python-package/src:./python-package-legacy/src"
-                },
-            )],
-        )?,
-        None => skip_or_fail(
-            args.strict,
-            "python",
-            "needed for python-package-legacy tests",
-        )?,
-    }
-
     if args.quick {
         println!("\nskipping GUI accessibility and cargo audit (--quick)");
     } else {

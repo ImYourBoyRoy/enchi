@@ -15,7 +15,7 @@ If SSH clone fails, use the HTTPS marketplace URL above.
 
 ```bash
 git clone https://github.com/imyourboyroy/enchi.git
-claude --plugin-dir /path/to/pyenv-native
+claude --plugin-dir /path/to/enchi
 ```
 
 ## Agent prompt

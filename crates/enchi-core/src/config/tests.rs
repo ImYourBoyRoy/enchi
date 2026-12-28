@@ -49,13 +49,13 @@ mod cases {
         fs::create_dir_all(&root).expect("root");
 
         let mut config = AppConfig::default();
-        set_config_value(&mut config, "storage.versions_dir", "python-builds").expect("set");
+        set_config_value(&mut config, "storage.versions_dir", "runtimes-elsewhere").expect("set");
         set_config_value(&mut config, "storage.cache_dir", "cache-downloads").expect("set");
         set_config_value(&mut config, "install.arch", "arm64").expect("set");
         set_config_value(
             &mut config,
-            "install.python_build_path",
-            "../pyenv/plugins/python-build/bin/python-build",
+            "install.source_base_url",
+            "https://mirror.example/python",
         )
         .expect("set");
         set_config_value(&mut config, "install.bootstrap_pip", "false").expect("set");
@@ -64,7 +64,7 @@ mod cases {
 
         assert_eq!(
             get_config_value(&loaded, "storage.versions_dir").expect("get"),
-            "python-builds"
+            "runtimes-elsewhere"
         );
         assert_eq!(
             get_config_value(&loaded, "storage.cache_dir").expect("get"),
@@ -75,8 +75,8 @@ mod cases {
             "arm64"
         );
         assert_eq!(
-            get_config_value(&loaded, "install.python_build_path").expect("get"),
-            "../pyenv/plugins/python-build/bin/python-build"
+            get_config_value(&loaded, "install.source_base_url").expect("get"),
+            "https://mirror.example/python"
         );
         assert_eq!(
             get_config_value(&loaded, "install.bootstrap_pip").expect("get"),
@@ -84,10 +84,8 @@ mod cases {
         );
         assert_eq!(loaded.install.arch, RuntimeArch::Arm64);
         assert_eq!(
-            loaded.install.python_build_path,
-            Some(std::path::PathBuf::from(
-                "../pyenv/plugins/python-build/bin/python-build"
-            ))
+            loaded.install.source_base_url.as_deref(),
+            Some("https://mirror.example/python")
         );
         assert_eq!(config_path(&root), root.join("config.toml"));
     }

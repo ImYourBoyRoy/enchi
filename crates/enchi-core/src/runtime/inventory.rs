@@ -7,7 +7,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use crate::context::AppContext;
-use crate::error::PyenvError;
+use crate::error::EnchiError;
 use crate::venv_paths::{managed_venv_dir_from_spec, managed_venv_entries_for_base};
 use crate::version::installed_version_dir;
 
@@ -64,7 +64,7 @@ pub fn inventory_roots_for_version(ctx: &AppContext, version: &str) -> Vec<PathB
 pub fn collect_shim_names_from_prefix(
     prefix: &Path,
     path_ext: Option<&OsStr>,
-) -> Result<Vec<String>, PyenvError> {
+) -> Result<Vec<String>, EnchiError> {
     let mut names = HashSet::new();
 
     for directory in prefix_bin_dirs(prefix) {
@@ -152,6 +152,6 @@ pub fn normalize_shim_name(path: &Path, path_ext: Option<&OsStr>) -> Option<Stri
     }
 }
 
-fn io_error(error: std::io::Error) -> PyenvError {
-    PyenvError::Io(format!("enchi: {error}"))
+fn io_error(error: std::io::Error) -> EnchiError {
+    EnchiError::Io(format!("enchi: {error}"))
 }

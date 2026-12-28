@@ -19,18 +19,17 @@ irm https://github.com/imyourboyroy/enchi/releases/latest/download/install.ps1 |
 -BundleUrl accepts file:// URLs for offline installs; pair it with -ChecksumUrl.
 Run `enchi self-install --help` for the options these parameters map onto.
 Environment: ENCHI_INSTALL_GITHUB_REPO, ENCHI_INSTALL_TAG, ENCHI_INSTALL_RELEASE_BASE_URL,
-ENCHI_INSTALL_BUNDLE_URL, ENCHI_INSTALL_CHECKSUM_URL, ENCHI_INSTALL_POWERSHELL7 (the
-PYENV_NATIVE_INSTALL_* names are still read as a fallback).
+ENCHI_INSTALL_BUNDLE_URL, ENCHI_INSTALL_CHECKSUM_URL, ENCHI_INSTALL_POWERSHELL7.
 #>
 
 param(
     # The default repository is the GitHub project that publishes releases (called pyenv-native
     # until 0.9.0; the old URLs redirect).
-    [string]$GitHubRepo = $(if ($env:ENCHI_INSTALL_GITHUB_REPO) { $env:ENCHI_INSTALL_GITHUB_REPO } elseif ($env:PYENV_NATIVE_INSTALL_GITHUB_REPO) { $env:PYENV_NATIVE_INSTALL_GITHUB_REPO } else { 'imyourboyroy/enchi' }),
-    [string]$Tag = $(if ($env:ENCHI_INSTALL_TAG) { $env:ENCHI_INSTALL_TAG } else { $env:PYENV_NATIVE_INSTALL_TAG }),
-    [string]$ReleaseBaseUrl = $(if ($env:ENCHI_INSTALL_RELEASE_BASE_URL) { $env:ENCHI_INSTALL_RELEASE_BASE_URL } else { $env:PYENV_NATIVE_INSTALL_RELEASE_BASE_URL }),
-    [string]$BundleUrl = $(if ($env:ENCHI_INSTALL_BUNDLE_URL) { $env:ENCHI_INSTALL_BUNDLE_URL } else { $env:PYENV_NATIVE_INSTALL_BUNDLE_URL }),
-    [string]$ChecksumUrl = $(if ($env:ENCHI_INSTALL_CHECKSUM_URL) { $env:ENCHI_INSTALL_CHECKSUM_URL } else { $env:PYENV_NATIVE_INSTALL_CHECKSUM_URL }),
+    [string]$GitHubRepo = $(if ($env:ENCHI_INSTALL_GITHUB_REPO) { $env:ENCHI_INSTALL_GITHUB_REPO } else { 'imyourboyroy/enchi' }),
+    [string]$Tag = $env:ENCHI_INSTALL_TAG,
+    [string]$ReleaseBaseUrl = $env:ENCHI_INSTALL_RELEASE_BASE_URL,
+    [string]$BundleUrl = $env:ENCHI_INSTALL_BUNDLE_URL,
+    [string]$ChecksumUrl = $env:ENCHI_INSTALL_CHECKSUM_URL,
     [string]$InstallRoot,
     [ValidateSet('pwsh', 'cmd', 'none')]
     [string]$Shell = 'pwsh',
@@ -44,7 +43,7 @@ param(
     [switch]$Yes,
     [string]$Lang,
     [ValidateSet('auto', 'true', 'false')]
-    [string]$InstallPowerShell7 = $(if ($env:ENCHI_INSTALL_POWERSHELL7) { $env:ENCHI_INSTALL_POWERSHELL7 } elseif ($env:PYENV_NATIVE_INSTALL_POWERSHELL7) { $env:PYENV_NATIVE_INSTALL_POWERSHELL7 } else { 'auto' })
+    [string]$InstallPowerShell7 = $(if ($env:ENCHI_INSTALL_POWERSHELL7) { $env:ENCHI_INSTALL_POWERSHELL7 } else { 'auto' })
 )
 
 $ErrorActionPreference = 'Stop'
@@ -77,10 +76,6 @@ function Get-FileFromUrl {
 
 $arch = Get-ArchitectureToken
 $assetName = "enchi-windows-$arch.zip"
-# Releases cut before the rename only publish this name (same layout, with `pyenv.exe` as the CLI).
-$legacyAssetName = "pyenv-native-windows-$arch.zip"
-$derivedUrl = $false
-$explicitChecksum = [bool]$ChecksumUrl
 if (-not $BundleUrl) {
     if (-not $ReleaseBaseUrl) {
         if (-not $GitHubRepo) { throw 'No release source: pass -GitHubRepo, -ReleaseBaseUrl, or -BundleUrl.' }
@@ -91,7 +86,6 @@ if (-not $BundleUrl) {
         }
     }
     $BundleUrl = "$($ReleaseBaseUrl.TrimEnd('/'))/$assetName"
-    $derivedUrl = $true
 }
 if (-not $ChecksumUrl) { $ChecksumUrl = "$BundleUrl.sha256" }
 
@@ -102,19 +96,7 @@ try {
     $archive = Join-Path $work $assetName
     $checksumFile = "$archive.sha256"
     Write-Host "[enchi] Downloading $BundleUrl"
-    try {
-        Get-FileFromUrl -Url $BundleUrl -Destination $archive
-    } catch {
-        if (-not ($derivedUrl -and -not $explicitChecksum)) { throw }
-        Write-Host "[enchi] That release has no $assetName; trying the pre-rename asset $legacyAssetName"
-        $assetName = $legacyAssetName
-        $BundleUrl = "$($ReleaseBaseUrl.TrimEnd('/'))/$assetName"
-        $ChecksumUrl = "$BundleUrl.sha256"
-        $archive = Join-Path $work $assetName
-        $checksumFile = "$archive.sha256"
-        Write-Host "[enchi] Downloading $BundleUrl"
-        Get-FileFromUrl -Url $BundleUrl -Destination $archive
-    }
+    Get-FileFromUrl -Url $BundleUrl -Destination $archive
     Get-FileFromUrl -Url $ChecksumUrl -Destination $checksumFile
 
     $line = (Get-Content -Path $checksumFile -TotalCount 1)
@@ -129,15 +111,13 @@ try {
 
     $bundle = Join-Path $work 'bundle'
     Expand-Archive -Path $archive -DestinationPath $bundle -Force
-    # The bundle holds enchi.exe; bundles from before the rename hold pyenv.exe instead.
-    $exeName = @('enchi.exe', 'pyenv.exe') | Where-Object { Test-Path -LiteralPath (Join-Path $bundle $_) } | Select-Object -First 1
-    if (-not $exeName) {
+    $exeName = 'enchi.exe'
+    if (-not (Test-Path -LiteralPath (Join-Path $bundle $exeName))) {
         $nested = Get-ChildItem -Path $bundle -Directory | Where-Object {
-            (Test-Path (Join-Path $_.FullName 'enchi.exe')) -or (Test-Path (Join-Path $_.FullName 'pyenv.exe'))
+            Test-Path (Join-Path $_.FullName $exeName)
         } | Select-Object -First 1
         if (-not $nested) { throw 'The downloaded bundle did not contain enchi.exe.' }
         $bundle = $nested.FullName
-        $exeName = @('enchi.exe', 'pyenv.exe') | Where-Object { Test-Path -LiteralPath (Join-Path $bundle $_) } | Select-Object -First 1
     }
     $exe = Join-Path $bundle $exeName
 

@@ -48,6 +48,9 @@ pub(super) fn adjusted_path(ctx: &AppContext, prefix_dirs: &[PathBuf]) -> Option
 /// another root's shims; taking either for the system's own command would never end.
 pub(crate) fn holds_enchi_shim(dir: &Path, command: &str) -> bool {
     dir.join(super::types::SHIM_MANIFEST_FILE).is_file()
+        || dir
+            .join(super::types::PREVIOUS_SHIM_MANIFEST_FILE)
+            .is_file()
         || super::render::generated_shim_command(&dir.join(command)).is_some()
 }
 

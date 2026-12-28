@@ -5,13 +5,13 @@ use std::env;
 use std::process::Command;
 
 /// Extension trait for `std::process::Command` to handle headless execution on Windows.
-pub trait PyenvCommandExt {
+pub trait EnchiCommandExt {
     /// Configures the command to run without a console window on Windows.
     /// This is essential for GUI applications to prevent terminal pop-ups.
     fn headless(&mut self) -> &mut Self;
 }
 
-impl PyenvCommandExt for Command {
+impl EnchiCommandExt for Command {
     fn headless(&mut self) -> &mut Self {
         #[cfg(windows)]
         {

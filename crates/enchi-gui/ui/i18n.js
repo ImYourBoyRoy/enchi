@@ -217,7 +217,7 @@
         state.source = source || state.source;
         state.ready = true;
         applyStatic();
-        global.dispatchEvent(new CustomEvent('pyenv-i18n-changed', { detail: { lang: state.lang } }));
+        global.dispatchEvent(new CustomEvent('enchi-i18n-changed', { detail: { lang: state.lang } }));
     }
 
     async function load() {

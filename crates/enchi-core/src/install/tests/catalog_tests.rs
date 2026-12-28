@@ -8,10 +8,7 @@ use super::super::providers::{
     cmd_provider_install_list, cpython_source_provider_entries,
     provider_catalog_entries_for_platform,
 };
-use super::support::{
-    arm64_ctx, pypy_release, seed_package_index, seed_pypy_index, test_context,
-    write_fake_python_build,
-};
+use super::support::{arm64_ctx, pypy_release, seed_package_index, seed_pypy_index, test_context};
 
 #[test]
 fn install_list_defaults_to_provider_backed_catalog() {
@@ -61,13 +58,13 @@ fn install_list_defaults_to_provider_backed_catalog() {
             .any(|line| line.trim() == "pypy3.11-7.3.20")
     );
     assert!(
-        report.stdout.iter().any(|line| line.trim() == "2.7.18"),
-        "legacy CPython 2.x from the known catalog should remain installable"
+        report.stdout.iter().all(|line| line.trim() != "2.7.18"),
+        "a version with no package to install it from is not listed as installable"
     );
 }
 
 #[test]
-fn windows_provider_catalog_includes_known_python2_when_nuget_only_has_python3() {
+fn windows_provider_catalog_lists_no_python2_when_nuget_only_has_python3() {
     let (_temp, mut ctx) = test_context();
     ctx.config.install.arch = RuntimeArch::X64;
     seed_package_index(&ctx, "python", &["3.12.10"]);
@@ -86,14 +83,9 @@ fn windows_provider_catalog_includes_known_python2_when_nuget_only_has_python3()
         .expect("entries");
     assert!(entries.iter().any(|entry| entry.version == "3.12.10"));
     assert!(
-        entries.iter().any(|entry| entry.version == "2.7.18"),
-        "Python 2.7 must stay visible for legacy projects"
+        entries.iter().all(|entry| entry.version != "2.7.18"),
+        "only what Enchi can install is listed, and NuGet has no 2.7 package it uses"
     );
-    let python2 = entries
-        .iter()
-        .find(|entry| entry.version == "2.7.18")
-        .expect("2.7.18");
-    assert_eq!(python2.provider, "windows-python-build");
 }
 
 #[test]
@@ -122,7 +114,7 @@ fn provider_catalog_entries_prefer_native_pypy_on_macos() {
 }
 
 #[test]
-fn provider_catalog_entries_include_native_cpython_on_macos_without_python_build() {
+fn provider_catalog_entries_include_native_cpython_on_macos_from_source() {
     let (_temp, ctx) = test_context();
 
     let entries =
@@ -139,7 +131,7 @@ fn provider_catalog_entries_include_native_cpython_on_macos_without_python_build
 }
 
 #[test]
-fn provider_catalog_entries_include_native_cpython_on_android_without_python_build() {
+fn provider_catalog_entries_include_native_cpython_on_android_from_source() {
     let (_temp, ctx) = test_context();
 
     let entries =
@@ -153,22 +145,6 @@ fn provider_catalog_entries_include_native_cpython_on_android_without_python_bui
             .all(|entry| entry.provider == "android-cpython-source")
     );
     assert!(entries.iter().all(|entry| entry.family_slug == "cpython"));
-}
-
-#[test]
-fn provider_catalog_entries_still_include_python_build_non_pypy_on_macos() {
-    let (temp, mut ctx) = test_context();
-    let script = write_fake_python_build(&temp, &["stackless-3.7.5", "pypy3.10-7.3.15"]);
-    ctx.config.install.python_build_path = Some(script);
-
-    let entries =
-        provider_catalog_entries_for_platform(&ctx, Some("stackless"), Some("stackless"), "macos")
-            .expect("entries");
-
-    assert_eq!(entries.len(), 1);
-    assert_eq!(entries[0].provider, "macos-python-build");
-    assert_eq!(entries[0].family_slug, "stackless");
-    assert_eq!(entries[0].version, "stackless-3.7.5");
 }
 
 #[test]

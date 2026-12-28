@@ -15,8 +15,7 @@
 #   --bundle-url <url>           Explicit bundle URL (file:// works); --checksum-url for its sidecar
 #   --temp-root <dir>            Scratch directory; --keep-downloads keeps it afterwards
 # Environment: ENCHI_INSTALL_GITHUB_REPO, ENCHI_INSTALL_TAG, ENCHI_INSTALL_RELEASE_BASE_URL,
-#   ENCHI_INSTALL_BUNDLE_URL, ENCHI_INSTALL_CHECKSUM_URL (the PYENV_NATIVE_INSTALL_* names are still
-#   read as a fallback).
+#   ENCHI_INSTALL_BUNDLE_URL, ENCHI_INSTALL_CHECKSUM_URL.
 # Notes: This script only fetches and verifies. All install logic lives in the Rust binary.
 
 set -eu
@@ -25,11 +24,11 @@ set -eu
 # redirect).
 DEFAULT_GITHUB_REPO="imyourboyroy/enchi"
 
-GITHUB_REPO="${ENCHI_INSTALL_GITHUB_REPO:-${PYENV_NATIVE_INSTALL_GITHUB_REPO:-$DEFAULT_GITHUB_REPO}}"
-TAG="${ENCHI_INSTALL_TAG:-${PYENV_NATIVE_INSTALL_TAG:-}}"
-RELEASE_BASE_URL="${ENCHI_INSTALL_RELEASE_BASE_URL:-${PYENV_NATIVE_INSTALL_RELEASE_BASE_URL:-}}"
-BUNDLE_URL="${ENCHI_INSTALL_BUNDLE_URL:-${PYENV_NATIVE_INSTALL_BUNDLE_URL:-}}"
-CHECKSUM_URL="${ENCHI_INSTALL_CHECKSUM_URL:-${PYENV_NATIVE_INSTALL_CHECKSUM_URL:-}}"
+GITHUB_REPO="${ENCHI_INSTALL_GITHUB_REPO:-$DEFAULT_GITHUB_REPO}"
+TAG="${ENCHI_INSTALL_TAG:-}"
+RELEASE_BASE_URL="${ENCHI_INSTALL_RELEASE_BASE_URL:-}"
+BUNDLE_URL="${ENCHI_INSTALL_BUNDLE_URL:-}"
+CHECKSUM_URL="${ENCHI_INSTALL_CHECKSUM_URL:-}"
 # Termux has no /tmp; its own is under $PREFIX.
 case "${PREFIX:-}" in *com.termux*) DEFAULT_TMP="$PREFIX/tmp" ;; *) DEFAULT_TMP="/tmp" ;; esac
 TEMP_ROOT="${TMPDIR:-$DEFAULT_TMP}/enchi-install"
@@ -131,10 +130,7 @@ if [ "$PLATFORM" = "android" ] && [ -z "$BUNDLE_URL" ]; then
   [ "$termux_arch" = "aarch64" ] || fail "releases for Termux are built for 64-bit ARM (aarch64) only; this Termux is $termux_arch. Build from source instead: pkg install rust git && cargo install --git https://github.com/${GITHUB_REPO} enchi-cli enchi-mcp"
 fi
 ASSET="enchi-${PLATFORM}-${ARCH}.tar.gz"
-# Releases cut before the rename only publish this name (same layout, with `pyenv` as the CLI).
-LEGACY_ASSET="pyenv-native-${PLATFORM}-${ARCH}.tar.gz"
 
-DERIVED_URL="false"
 if [ -z "$BUNDLE_URL" ]; then
   if [ -z "$RELEASE_BASE_URL" ]; then
     [ -n "$GITHUB_REPO" ] || fail "no release source: pass --github-repo, --release-base-url, or --bundle-url"
@@ -145,10 +141,7 @@ if [ -z "$BUNDLE_URL" ]; then
     fi
   fi
   BUNDLE_URL="${RELEASE_BASE_URL%/}/${ASSET}"
-  DERIVED_URL="true"
 fi
-EXPLICIT_CHECKSUM="false"
-[ -z "$CHECKSUM_URL" ] || EXPLICIT_CHECKSUM="true"
 [ -n "$CHECKSUM_URL" ] || CHECKSUM_URL="${BUNDLE_URL}.sha256"
 
 mkdir -p "$TEMP_ROOT"
@@ -158,16 +151,7 @@ trap cleanup EXIT
 trap 'exit 130' INT TERM HUP
 
 say "Downloading $BUNDLE_URL"
-if ! download "$BUNDLE_URL" "$WORK/$ASSET"; then
-  [ "$DERIVED_URL" = "true" ] && [ "$EXPLICIT_CHECKSUM" = "false" ] \
-    || fail "could not download $BUNDLE_URL"
-  say "That release has no $ASSET; trying the pre-rename asset $LEGACY_ASSET"
-  ASSET="$LEGACY_ASSET"
-  BUNDLE_URL="${RELEASE_BASE_URL%/}/${ASSET}"
-  CHECKSUM_URL="${BUNDLE_URL}.sha256"
-  say "Downloading $BUNDLE_URL"
-  download "$BUNDLE_URL" "$WORK/$ASSET" || fail "could not download $BUNDLE_URL"
-fi
+download "$BUNDLE_URL" "$WORK/$ASSET" || fail "could not download $BUNDLE_URL"
 download "$CHECKSUM_URL" "$WORK/$ASSET.sha256"
 
 expected="$(awk 'NR == 1 { print tolower($1) }' "$WORK/$ASSET.sha256")"
@@ -179,20 +163,14 @@ say "Verified SHA-256 for $ASSET"
 mkdir -p "$WORK/bundle"
 tar -xzf "$WORK/$ASSET" -C "$WORK/bundle"
 
-# The bundle holds `enchi`; bundles from before the rename hold `pyenv` instead.
 BUNDLE_DIR="$WORK/bundle"
-CLI=""
-for name in enchi pyenv; do
-  if [ -f "$BUNDLE_DIR/$name" ]; then CLI="$name"; break; fi
-done
-if [ -z "$CLI" ]; then
+CLI="enchi"
+if [ ! -f "$BUNDLE_DIR/$CLI" ]; then
   for candidate in "$BUNDLE_DIR"/*/; do
-    for name in enchi pyenv; do
-      if [ -f "${candidate}${name}" ]; then BUNDLE_DIR="${candidate%/}"; CLI="$name"; break 2; fi
-    done
+    if [ -f "${candidate}${CLI}" ]; then BUNDLE_DIR="${candidate%/}"; break; fi
   done
 fi
-[ -n "$CLI" ] || fail "the downloaded bundle did not contain the enchi binary"
+[ -f "$BUNDLE_DIR/$CLI" ] || fail "the downloaded bundle did not contain the enchi binary"
 chmod +x "$BUNDLE_DIR/$CLI"
 
 say "Running $CLI self-install"

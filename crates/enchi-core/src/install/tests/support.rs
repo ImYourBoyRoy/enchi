@@ -1,10 +1,8 @@
 // ./crates/enchi-core/src/install/tests/support.rs
 //! Shared install-test fixtures and synthetic provider metadata helpers.
 
-use std::env;
 use std::ffi::OsString;
 use std::fs;
-use std::path::PathBuf;
 
 use tempfile::TempDir;
 
@@ -60,42 +58,6 @@ pub(super) fn seed_pypy_index(ctx: &AppContext, releases: &[PypyReleaseManifest]
     write_pypy_index_cache(&cache_path, releases).expect("write pypy cache");
 }
 
-pub(super) fn write_fake_python_build(temp: &TempDir, definitions: &[&str]) -> PathBuf {
-    let script_path = if cfg!(windows) {
-        temp.path().join("python-build.cmd")
-    } else {
-        temp.path().join("python-build")
-    };
-    let mut contents = String::new();
-    if cfg!(windows) {
-        contents.push_str("@echo off\r\n");
-        contents.push_str("if \"%~1\"==\"--definitions\" (\r\n");
-        for definition in definitions {
-            contents.push_str(&format!("  echo {definition}\r\n"));
-        }
-        contents.push_str("  exit /b 0\r\n)\r\n");
-        contents.push_str("exit /b 1\r\n");
-    } else {
-        contents.push_str("#!/usr/bin/env sh\n");
-        contents.push_str("if [ \"$1\" = \"--definitions\" ]; then\n");
-        for definition in definitions {
-            contents.push_str(&format!("  echo {definition}\n"));
-        }
-        contents.push_str("  exit 0\nfi\n");
-        contents.push_str("exit 1\n");
-    }
-    fs::write(&script_path, contents).expect("write fake python-build");
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let metadata = fs::metadata(&script_path).expect("metadata");
-        let mut permissions = metadata.permissions();
-        permissions.set_mode(0o755);
-        fs::set_permissions(&script_path, permissions).expect("chmod");
-    }
-    script_path
-}
-
 pub(super) fn pypy_release(
     pypy_version: &str,
     python_version: &str,
@@ -121,8 +83,4 @@ pub(super) fn arm64_ctx(ctx: AppContext) -> AppContext {
     let mut ctx = ctx;
     ctx.config.install.arch = RuntimeArch::Arm64;
     ctx
-}
-
-pub(super) fn path_env_for(directory: PathBuf) -> std::ffi::OsString {
-    env::join_paths([directory]).expect("path env")
 }

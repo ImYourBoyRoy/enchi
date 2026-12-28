@@ -7,7 +7,7 @@ use std::path::PathBuf;
 
 use crate::catalog::{compare_version_names, latest_installed_version};
 use crate::context::AppContext;
-use crate::error::PyenvError;
+use crate::error::EnchiError;
 use crate::path_safety::{is_safe_relative_path, path_stays_under};
 use crate::venv_paths::{
     managed_venv_dir, managed_venv_entries_for_base, managed_venv_spec, managed_venvs_root,
@@ -18,7 +18,7 @@ use crate::version::installed_version_dir;
 use super::helpers::{interpreter_for_prefix, io_error, is_safe_env_name, pip_for_prefix};
 use super::types::ManagedVenvInfo;
 
-pub fn list_managed_venvs(ctx: &AppContext) -> Result<Vec<ManagedVenvInfo>, PyenvError> {
+pub fn list_managed_venvs(ctx: &AppContext) -> Result<Vec<ManagedVenvInfo>, EnchiError> {
     let mut results = Vec::new();
     let registry_root = managed_venvs_root(ctx);
     if !registry_root.is_dir() {
@@ -45,23 +45,23 @@ pub fn list_managed_venvs(ctx: &AppContext) -> Result<Vec<ManagedVenvInfo>, Pyen
     Ok(results)
 }
 
-pub fn resolve_managed_venv(ctx: &AppContext, spec: &str) -> Result<ManagedVenvInfo, PyenvError> {
+pub fn resolve_managed_venv(ctx: &AppContext, spec: &str) -> Result<ManagedVenvInfo, EnchiError> {
     let trimmed = spec.trim().strip_prefix("venv:").unwrap_or(spec.trim());
     if trimmed.is_empty() {
-        return Err(PyenvError::Io(
+        return Err(EnchiError::Io(
             "enchi: managed venv spec cannot be empty".to_string(),
         ));
     }
 
     if let Some((base_version, name)) = split_managed_venv_spec(trimmed) {
         if !is_safe_relative_path(&base_version) || !is_safe_env_name(&name) {
-            return Err(PyenvError::Io(format!(
+            return Err(EnchiError::Io(format!(
                 "enchi: managed venv spec `{trimmed}` is not a safe path"
             )));
         }
         let path = managed_venv_dir(ctx, &base_version, &name);
         if !path_stays_under(&managed_venvs_root(ctx), &path) {
-            return Err(PyenvError::Io(format!(
+            return Err(EnchiError::Io(format!(
                 "enchi: managed venv spec `{trimmed}` resolves outside the venv registry"
             )));
         }
@@ -69,7 +69,7 @@ pub fn resolve_managed_venv(ctx: &AppContext, spec: &str) -> Result<ManagedVenvI
         if info.path.is_dir() {
             return Ok(info);
         }
-        return Err(PyenvError::Io(format!(
+        return Err(EnchiError::Io(format!(
             "enchi: managed venv `{}` is not installed",
             info.spec
         )));
@@ -77,11 +77,11 @@ pub fn resolve_managed_venv(ctx: &AppContext, spec: &str) -> Result<ManagedVenvI
 
     let matches = find_env_name_matches(ctx, trimmed)?;
     match matches.len() {
-        0 => Err(PyenvError::Io(format!(
+        0 => Err(EnchiError::Io(format!(
             "enchi: no managed venv named `{trimmed}` was found"
         ))),
         1 => Ok(matches[0].clone()),
-        _ => Err(PyenvError::Io(format!(
+        _ => Err(EnchiError::Io(format!(
             "enchi: managed venv name `{trimmed}` is ambiguous; use one of: {}",
             matches
                 .iter()
@@ -95,7 +95,7 @@ pub fn resolve_managed_venv(ctx: &AppContext, spec: &str) -> Result<ManagedVenvI
 pub(super) fn find_env_name_matches(
     ctx: &AppContext,
     name: &str,
-) -> Result<Vec<ManagedVenvInfo>, PyenvError> {
+) -> Result<Vec<ManagedVenvInfo>, EnchiError> {
     let normalize = |value: &str| {
         if cfg!(windows) {
             value.to_ascii_lowercase()
@@ -128,21 +128,21 @@ pub(super) fn build_managed_venv_info(
 pub fn resolve_installed_runtime_version(
     ctx: &AppContext,
     requested_version: &str,
-) -> Result<String, PyenvError> {
+) -> Result<String, EnchiError> {
     let normalized = requested_version
         .strip_prefix("python-")
         .unwrap_or(requested_version)
         .trim();
 
     if !is_safe_relative_path(normalized) {
-        return Err(PyenvError::Io(format!(
+        return Err(EnchiError::Io(format!(
             "enchi: refusing runtime `{normalized}` because it is not a safe version path"
         )));
     }
 
     let version_dir = installed_version_dir(ctx, normalized);
     if !path_stays_under(&ctx.versions_dir(), &version_dir) {
-        return Err(PyenvError::Io(format!(
+        return Err(EnchiError::Io(format!(
             "enchi: refusing runtime `{normalized}` because it resolves outside the versions directory"
         )));
     }
@@ -155,7 +155,7 @@ pub fn resolve_installed_runtime_version(
         return Ok(resolved);
     }
 
-    Err(PyenvError::VersionNotInstalled(
+    Err(EnchiError::VersionNotInstalled(
         normalized.to_string(),
         "enchi venv create".to_string(),
     ))

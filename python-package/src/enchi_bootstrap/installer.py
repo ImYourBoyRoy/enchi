@@ -27,11 +27,9 @@ from .platforms import PlatformTarget, current_target
 
 
 def env_setting(name: str) -> Optional[str]:
-    """Read `ENCHI_BOOTSTRAP_<name>`, falling back to the pre-rename `PYENV_NATIVE_BOOTSTRAP_<name>`."""
+    """Read `ENCHI_BOOTSTRAP_<name>`."""
 
-    return os.environ.get(f"ENCHI_BOOTSTRAP_{name}") or os.environ.get(
-        f"PYENV_NATIVE_BOOTSTRAP_{name}"
-    )
+    return os.environ.get(f"ENCHI_BOOTSTRAP_{name}")
 
 
 @dataclass(frozen=True)
@@ -124,31 +122,20 @@ def resolve_bundle_path(
     release_base_url = request.release_base_url or env_setting("RELEASE_BASE_URL")
     github_repo = request.github_repo or env_setting("GITHUB_REPO")
     bundle_source = "explicit bundle url" if bundle_url else "unknown"
-    bundle_file_name: Optional[str] = None
     if not bundle_url and release_base_url:
         bundle_url, checksum_url = resolve_release_urls(active_target, release_base_url)
         bundle_source = f"release base url {release_base_url}"
     elif not bundle_url and github_repo:
-        bundle_file_name = active_target.bundle_file_name
-        try:
-            bundle_url, checksum_url, resolved_tag = resolve_release_asset_urls(
-                github_repo,
-                bundle_file_name,
-                request.tag,
-            )
-        except ValueError:
-            # Releases cut before the rename only publish the pyenv-native-named bundle.
-            bundle_file_name = active_target.legacy_bundle_file_name
-            bundle_url, checksum_url, resolved_tag = resolve_release_asset_urls(
-                github_repo,
-                bundle_file_name,
-                request.tag,
-            )
+        bundle_url, checksum_url, resolved_tag = resolve_release_asset_urls(
+            github_repo,
+            active_target.bundle_file_name,
+            request.tag,
+        )
         requested_tag = request.tag or resolved_tag
         bundle_source = f"github release {github_repo}@{requested_tag}"
 
     if bundle_url:
-        bundle_path = cache_dir / (bundle_file_name or active_target.bundle_file_name)
+        bundle_path = cache_dir / active_target.bundle_file_name
         download_file(bundle_url, bundle_path)
         return bundle_path, checksum_url, bundle_source
 
@@ -176,83 +163,6 @@ def extract_bundle(bundle_path: Path, target_dir: Path) -> Path:
         with ZipFile(bundle_path, "r") as archive:
             archive.extractall(target_dir)
     return target_dir
-
-
-def powershell_executable() -> str:
-    """Return the PowerShell executable used to run the bundled installer."""
-
-    return env_setting("POWERSHELL") or "powershell"
-
-
-def shell_executable() -> str:
-    """Return the shell executable used for POSIX install scripts."""
-
-    return env_setting("SHELL") or "sh"
-
-
-def build_windows_install_command(
-    extracted_dir: Path,
-    request: InstallRequest,
-    manifest: BundleManifest,
-) -> list[str]:
-    """Build the PowerShell command used to invoke a legacy bundle's installer script."""
-
-    install_script = extracted_dir / manifest.install_script
-    executable = extracted_dir / manifest.executable
-    command = [
-        powershell_executable(),
-        "-ExecutionPolicy",
-        "Bypass",
-        "-File",
-        str(install_script),
-        "-SourcePath",
-        str(executable),
-        "-Shell",
-        request.shell,
-        "-AddToUserPath",
-        str(request.add_to_user_path).lower(),
-        "-UpdatePowerShellProfile",
-        str(request.update_powershell_profile).lower(),
-        "-RefreshShims",
-        str(request.refresh_shims).lower(),
-    ]
-    if request.install_root:
-        command.extend(["-InstallRoot", str(request.install_root.expanduser().resolve())])
-    if request.force:
-        command.append("-Force")
-    return command
-
-
-def build_posix_install_command(
-    extracted_dir: Path,
-    request: InstallRequest,
-    manifest: BundleManifest,
-) -> list[str]:
-    """Build the shell command used to invoke a legacy bundle's POSIX installer script."""
-
-    install_script = extracted_dir / manifest.install_script
-    executable = extracted_dir / manifest.executable
-    install_script.chmod(install_script.stat().st_mode | stat.S_IXUSR)
-    executable.chmod(executable.stat().st_mode | stat.S_IXUSR)
-    command = [
-        shell_executable(),
-        str(install_script),
-        "--source-path",
-        str(executable),
-        "--shell",
-        request.shell,
-        "--add-to-user-path",
-        str(request.add_to_user_path).lower(),
-        "--update-shell-profile",
-        str(request.update_powershell_profile).lower(),
-        "--refresh-shims",
-        str(request.refresh_shims).lower(),
-    ]
-    if request.install_root:
-        command.extend(["--install-root", str(request.install_root.expanduser().resolve())])
-    if request.force:
-        command.append("--force")
-    return command
 
 
 def build_self_install_command(
@@ -309,14 +219,7 @@ def plan_install(request: InstallRequest) -> InstallPlan:
             f"bundle platform {manifest.platform!r} does not match the current host platform {host_target.operating_system!r}"
         )
 
-    if manifest.install_script is None:
-        install_command = build_self_install_command(extracted_dir, request, manifest)
-    elif manifest.platform == "windows":
-        install_command = build_windows_install_command(extracted_dir, request, manifest)
-    elif manifest.platform in {"linux", "macos", "android"}:
-        install_command = build_posix_install_command(extracted_dir, request, manifest)
-    else:
-        raise RuntimeError(f"unsupported bundle platform {manifest.platform!r}")
+    install_command = build_self_install_command(extracted_dir, request, manifest)
 
     return InstallPlan(
         bundle_path=bundle_path,

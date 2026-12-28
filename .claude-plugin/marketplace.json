@@ -1,7 +1,7 @@
 {
   "$schema": "https://json.schemastore.org/claude-code-marketplace.json",
   "name": "enchi-skills",
-  "description": "Agent skills for Enchi (formerly pyenv-native): MCP-first Python version management.",
+  "description": "Agent skills for Enchi: MCP-first Python version management.",
   "owner": {
     "name": "Roy Dawson IV",
     "url": "https://github.com/imyourboyroy"
@@ -16,7 +16,7 @@
       "description": "Structured workflows for Enchi and enchi-mcp on Windows, macOS, and Linux.",
       "homepage": "https://github.com/imyourboyroy/enchi",
       "license": "MIT",
-      "keywords": ["python", "pyenv", "enchi", "mcp", "venv", "windows"]
+      "keywords": ["python", "enchi", "mcp", "venv", "windows"]
     }
   ]
 }

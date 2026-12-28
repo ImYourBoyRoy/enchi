@@ -5,7 +5,7 @@ use std::fs;
 use std::path::PathBuf;
 
 use crate::context::AppContext;
-use crate::error::PyenvError;
+use crate::error::EnchiError;
 use crate::path_safety::{is_safe_relative_path, path_stays_under};
 
 pub const MANAGED_VENVS_DIR_NAME: &str = "venvs";
@@ -46,7 +46,7 @@ pub fn managed_venv_dir_from_spec(ctx: &AppContext, spec: &str) -> Option<PathBu
 pub fn managed_venv_entries_for_base(
     ctx: &AppContext,
     base_version: &str,
-) -> Result<Vec<(String, PathBuf)>, PyenvError> {
+) -> Result<Vec<(String, PathBuf)>, EnchiError> {
     let base_dir = managed_venvs_root(ctx).join(base_version);
     if !base_dir.is_dir() {
         return Ok(Vec::new());
@@ -68,6 +68,6 @@ pub fn managed_venv_entries_for_base(
     Ok(results)
 }
 
-fn io_error(error: std::io::Error) -> PyenvError {
-    PyenvError::Io(format!("enchi: {error}"))
+fn io_error(error: std::io::Error) -> EnchiError {
+    EnchiError::Io(format!("enchi: {error}"))
 }

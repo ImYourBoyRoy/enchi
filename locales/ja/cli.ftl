@@ -38,7 +38,7 @@ cli-version-file-read-about = .python-version ファイルの内容を読み取�
 cli-self-install-about = リリースバンドルから Enchi をインストールまたは修復する
 cli-self-uninstall-about = システムから Enchi をアンインストールする
 cli-agent-skills-about = コーディングアシスタント向けに Enchi のスキルをインストールする
-cli-migrate-about = pyenv のルートを ~/.enchi に移行する（最初に計画を表示）
+cli-migrate-about = pyenv-native または pyenv のインストールを取り込みます（先に計画を表示）
 cli-help-about = コマンドのヘルプを表示する
 cli-commands-about = 利用できるすべての enchi コマンドを一覧表示する
 cli-hooks-about = 指定コマンドの実行可能なフックを一覧表示する
@@ -93,6 +93,6 @@ cli-help-concepts =
       Versions: `enchi install` でインストールした Python 環境。場所は `$(enchi root)/versions`。
       Managed envs: `$(enchi root)/venvs/<runtime>/<name>` にある名前付き仮想環境。`enchi venv create` と `enchi venv use` を推奨します。
       Discovery: `enchi install --list 3.13` または `enchi available 3.13`。
-      Selection: PYENV_VERSION、次に `.python-version`、次にグローバルバージョンファイルの順。
+      Selection: ENCHI_VERSION、次に `.python-version`、次にグローバルバージョンファイルの順。
     
     詳細は `enchi help <command>` を実行してください。ドキュメント: https://github.com/imyourboyroy/enchi

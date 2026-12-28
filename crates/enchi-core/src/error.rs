@@ -7,7 +7,7 @@ use std::fmt;
 use crate::i18n;
 
 #[derive(Debug)]
-pub enum PyenvError {
+pub enum EnchiError {
     MissingHome,
     InvalidDirectory(String),
     InvalidVersion(String, String),
@@ -22,7 +22,6 @@ pub enum PyenvError {
     UnknownVersion(String),
     UnsupportedInstallTarget(String),
     MissingInstallVersion,
-    MissingPythonBuildBackend,
     ChecksumMismatch {
         url: String,
         algorithm: String,
@@ -33,7 +32,7 @@ pub enum PyenvError {
     Io(String),
 }
 
-impl PyenvError {
+impl EnchiError {
     pub fn message_id(&self) -> &'static str {
         match self {
             Self::MissingHome => "error-missing-home",
@@ -47,7 +46,6 @@ impl PyenvError {
             Self::UnknownVersion(_) => "error-unknown-version",
             Self::UnsupportedInstallTarget(_) => "error-unsupported-install-target",
             Self::MissingInstallVersion => "error-missing-install-version",
-            Self::MissingPythonBuildBackend => "error-missing-python-build",
             Self::ChecksumMismatch { .. } => "error-checksum-mismatch",
             Self::MissingChecksum(_) => "error-missing-checksum",
             Self::Io(_) => "error-io",
@@ -93,13 +91,13 @@ impl PyenvError {
     }
 }
 
-impl fmt::Display for PyenvError {
+impl fmt::Display for EnchiError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(&self.localized_message())
     }
 }
 
-impl std::error::Error for PyenvError {}
+impl std::error::Error for EnchiError {}
 
 fn map_args(pairs: &[(&str, &str)]) -> HashMap<String, String> {
     pairs

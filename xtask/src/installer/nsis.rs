@@ -64,8 +64,9 @@ VIAddVersionKey "LegalCopyright" "MIT License"
 !insertmacro MUI_LANGUAGE "English"
 
 ; Upgrade the existing install instead of creating a second one. An explicit /D= wins.
-; Order: Apps & features (Enchi, then pyenv-native), ENCHI_ROOT, PYENV_ROOT, then an existing
-; root directory (.enchi, else .pyenv); a fresh machine gets the default .enchi.
+; Order: Apps & features (Enchi, then pyenv-native), ENCHI_ROOT, then a pyenv-native folder
+; (PYENV_ROOT or .pyenv) that was never moved; a fresh machine gets the default .enchi.
+; pyenv-native had bin\pyenv.exe there. pyenv-win has no such file, so its folder is never used.
 Function .onInit
   StrCmp $INSTDIR "$PROFILE\.enchi" 0 done
   ReadRegStr $0 HKCU "${ARP_KEY}" "InstallLocation"
@@ -76,11 +77,14 @@ Function .onInit
     ReadEnvStr $0 ENCHI_ROOT
   ${EndIf}
   ${If} $0 == ""
-    ReadEnvStr $0 PYENV_ROOT
-  ${EndIf}
-  ${If} $0 == ""
     ${IfNot} ${FileExists} "$PROFILE\.enchi\*.*"
-      ${If} ${FileExists} "$PROFILE\.pyenv\*.*"
+      ReadEnvStr $1 PYENV_ROOT
+      ${If} $1 != ""
+      ${AndIf} ${FileExists} "$1\bin\pyenv.exe"
+        StrCpy $0 $1
+      ${ElseIf} ${FileExists} "$PROFILE\.pyenv\bin\pyenv.exe"
+        StrCpy $0 "$PROFILE\.pyenv"
+      ${ElseIf} ${FileExists} "$PROFILE\.pyenv\bin\enchi.exe"
         StrCpy $0 "$PROFILE\.pyenv"
       ${EndIf}
     ${EndIf}
@@ -274,7 +278,7 @@ mod tests {
             "self-install --install-root \"$INSTDIR\" --source-dir \"$PLUGINSDIR\\bundle\""
         ));
         assert!(text.contains("\"$PLUGINSDIR\\bundle\\enchi.exe\" self-install"));
-        assert!(!text.contains("pyenv.exe"));
+        assert!(!text.contains("$PLUGINSDIR\\bundle\\pyenv.exe"));
         assert!(text.contains("--yes --force"));
         assert!(text.contains("--install-powershell7 false"));
     }
@@ -287,7 +291,7 @@ mod tests {
         assert!(text.contains("Uninstall\\enchi\"\n"));
         assert!(text.contains("Uninstall\\pyenv-native\"\n"));
         assert!(text.contains("ReadEnvStr $0 ENCHI_ROOT"));
-        assert!(text.contains("ReadEnvStr $0 PYENV_ROOT"));
+        assert!(text.contains("ReadEnvStr $1 PYENV_ROOT"));
         assert!(text.contains("InstallDir \"$PROFILE\\.enchi\""));
         assert!(text.contains("StrCpy $0 \"$PROFILE\\.pyenv\""));
     }

@@ -102,6 +102,7 @@ pub fn migrate_plan_response(
     no_compat_link: bool,
 ) -> Result<JsonForwardResponse> {
     let options = enchi_core::MigrateOptions {
+        from: None,
         to: to.clone(),
         skip,
         no_cache,
@@ -199,10 +200,9 @@ fn build_ensure_runtime_response(
     outcome: Option<&InstallOutcome>,
     already_installed: bool,
 ) -> EnsureRuntimeResponse {
-    let receipt_path = outcome.map(|value| value.receipt_path.clone()).or_else(|| {
-        let candidate = plan.install_dir.join(".pyenv-install.json");
-        candidate.is_file().then_some(candidate)
-    });
+    let receipt_path = outcome
+        .map(|value| value.receipt_path.clone())
+        .or_else(|| enchi_core::install_receipt(&plan.install_dir));
 
     EnsureRuntimeResponse {
         requested_version: requested_version.to_string(),

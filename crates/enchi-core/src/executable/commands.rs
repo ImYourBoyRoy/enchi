@@ -57,22 +57,22 @@ pub fn cmd_which(
         ctx,
         "which",
         &[
-            ("PYENV_COMMAND", command.to_string()),
+            ("ENCHI_COMMAND", command.to_string()),
             (
-                "PYENV_COMMAND_PATH",
+                "ENCHI_COMMAND_PATH",
                 found_path
                     .as_ref()
                     .map(|path| path.display().to_string())
                     .unwrap_or_default(),
             ),
-            ("PYENV_VERSION", selected_value),
+            ("ENCHI_VERSION", selected_value),
             (
-                "PYENV_VERSION_RESOLVED",
+                "ENCHI_VERSION_RESOLVED",
                 resolved_version_name
                     .clone()
                     .unwrap_or_else(|| "system".to_string()),
             ),
-            ("PYENV_VERSION_ORIGIN", origin.clone()),
+            ("ENCHI_VERSION_ORIGIN", origin.clone()),
         ],
     ) {
         Ok(results) => results,

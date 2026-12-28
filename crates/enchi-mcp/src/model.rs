@@ -157,8 +157,7 @@ pub struct InstallInstructionParams {
     pub install_root: Option<PathBuf>,
     pub server_name: Option<String>,
     pub mcp_command: Option<String>,
-    /// Install root. `pyenv_root` is the name pyenv-native used and is still accepted.
-    #[serde(alias = "pyenv_root")]
+    /// Install root.
     pub enchi_root: Option<PathBuf>,
 }
 

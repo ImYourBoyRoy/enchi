@@ -15,8 +15,8 @@ fn pyenv(home: &Path, args: &[&str]) -> Output {
         // An empty PATH keeps `enchi-gui`, `enchi-mcp` and any other `pyenv-*` program on the
         // developer's machine from being picked up as plugin commands that have help.
         .env("PATH", home)
-        .env_remove("PYENV_VERSION")
-        .env_remove("PYENV_LANG")
+        .env_remove("ENCHI_VERSION")
+        .env_remove("ENCHI_LANG")
         .output()
         .expect("run pyenv")
 }

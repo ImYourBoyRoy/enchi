@@ -208,7 +208,7 @@
           <button type="button" class="status-card glass" data-action="navigate" data-target="view-settings" title="Open settings." data-i18n-title="gui-open-settings">
             <div class="stat-header">
               <span class="status-dot" aria-hidden="true"></span>
-              <span class="stat-label" data-i18n="gui-pyenv-root">{ $brand } Root</span>
+              <span class="stat-label" data-i18n="gui-enchi-root">{ $brand } Root</span>
             </div>
             <div class="stat-value small-path" id="sys-root">Checking...</div>
             <div class="stat-sub" data-i18n="gui-storage-cache">Storage &amp; Cache</div>
@@ -240,7 +240,7 @@
           </div>
         </div>
 
-        <!-- MOVE: optional move of a classic ~/.pyenv root (maintenance.js) -->
+        <!-- MOVE: optional migration from pyenv-native or pyenv (maintenance.js) -->
         <div id="move-panel" class="maint-panel" hidden aria-live="polite"></div>
 
         <!-- WHICH: where does a command resolve from? -->
@@ -467,7 +467,7 @@
             <div class="setting-row">
               <div>
                 <label class="setting-label" for="config-windows.registry_mode" data-i18n="gui-registry-mode">Registry Mode</label>
-                <span class="setting-help" id="help-registry-mode" data-i18n="gui-windows-help-long">When enabled, { $brand } writes HKCU PEP-514 keys under Software\Python\PyenvNative so IDEs can find managed interpreters. Official python.org PythonCore keys are not modified. No effect on Linux or macOS.</span>
+                <span class="setting-help" id="help-registry-mode" data-i18n="gui-windows-help-long">When enabled, { $brand } writes HKCU PEP-514 keys under Software\Python\Enchi so IDEs can find managed interpreters. Official python.org PythonCore keys are not modified. No effect on Linux or macOS.</span>
               </div>
               <select id="config-windows.registry_mode" class="dropdown" aria-describedby="help-registry-mode">
                 <option value="disabled" data-i18n="gui-registry-disabled-default">Disabled (default)</option>
@@ -528,7 +528,6 @@
             <div class="setting-row cache-actions">
               <button type="button" class="btn btn-outline" id="btn-refresh-cache" title="Reload cache sizes." data-i18n="gui-refresh" data-i18n-title="gui-refresh-cache-title">Refresh</button>
               <button type="button" class="btn btn-outline" id="btn-purge-packages-cache" title="Delete cached downloads. Installed runtimes stay." data-i18n="gui-purge-downloads" data-i18n-title="gui-purge-downloads-title">Purge downloads</button>
-              <button type="button" class="btn btn-outline" id="btn-purge-build-cache" title="Delete build cache. Installed runtimes stay." data-i18n="gui-purge-build" data-i18n-title="gui-purge-build-title">Purge build cache</button>
               <button type="button" class="btn btn-danger" id="btn-purge-all-cache" title="Delete all tracked cache. Installed runtimes stay." data-i18n="gui-purge-all" data-i18n-title="gui-purge-all-title">Purge all cache</button>
             </div>
           </fieldset>
@@ -580,10 +579,10 @@
             </div>
           </div>
           <p class="sx-24" data-i18n="gui-about-blurb-1">
-            A specialized, zero-dependency cross-platform engine that brings the pyenv workflow to Linux, macOS, and Windows — fast shims, managed virtual environments, and a unified GUI.
+            A specialized, zero-dependency cross-platform engine for managing Python on Linux, macOS, and Windows — fast shims, managed virtual environments, and a unified GUI.
           </p>
           <p class="sx-25" data-i18n="gui-about-blurb-2">
-            Written in pure, deeply typed Rust, { $brand } bridges classic pyenv workflows with modern packaging, shell integration, and (on Windows) PEP-514 IDE discovery when enabled. Manage Python versions, virtual environments, and system configurations — all from one place.
+            Written in pure, deeply typed Rust, { $brand }, inspired by pyenv, brings version switching together with modern packaging, shell integration, and (on Windows) PEP-514 IDE discovery when enabled. Manage Python versions, virtual environments, and system configurations — all from one place.
           </p>
           <div class="sx-26">
             <div class="sx-27"

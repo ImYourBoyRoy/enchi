@@ -4,7 +4,7 @@
 use std::fs;
 use std::path::Path;
 
-use crate::PyenvError;
+use crate::EnchiError;
 use crate::context::AppContext;
 
 use super::paths::{
@@ -17,7 +17,7 @@ pub(super) fn write_shim_artifacts(
     ctx: &AppContext,
     shims_dir: &Path,
     command: &str,
-) -> Result<bool, PyenvError> {
+) -> Result<bool, EnchiError> {
     let launcher = ctx.cli_exe_path();
     if !cfg!(windows) {
         let shim_path = shim_posix_path(shims_dir, command);
@@ -38,7 +38,7 @@ pub(super) fn write_shim_artifacts(
     Ok(changed)
 }
 
-fn write_if_different(path: &Path, contents: &[u8]) -> Result<bool, PyenvError> {
+fn write_if_different(path: &Path, contents: &[u8]) -> Result<bool, EnchiError> {
     if fs::read(path).is_ok_and(|existing| existing == contents) && is_executable(path) {
         return Ok(false);
     }
@@ -47,7 +47,7 @@ fn write_if_different(path: &Path, contents: &[u8]) -> Result<bool, PyenvError> 
 }
 
 /// Swap in a complete file, so another terminal never runs a shim that is half written.
-pub(super) fn replace_file(path: &Path, contents: &[u8]) -> Result<(), PyenvError> {
+pub(super) fn replace_file(path: &Path, contents: &[u8]) -> Result<(), EnchiError> {
     let staged = leftover_path(path);
     fs::write(&staged, contents)
         .map_err(io_error)
@@ -58,7 +58,7 @@ pub(super) fn replace_file(path: &Path, contents: &[u8]) -> Result<(), PyenvErro
         })
 }
 
-fn swap_in(staged: &Path, path: &Path) -> Result<(), PyenvError> {
+fn swap_in(staged: &Path, path: &Path) -> Result<(), EnchiError> {
     match fs::rename(staged, path) {
         Ok(()) => Ok(()),
         // The old shim is running (Windows): move it out of the way first.
@@ -122,7 +122,7 @@ fn shebang_interpreter() -> String {
         )
 }
 
-fn create_windows_native_shim(source: &Path, destination: &Path) -> Result<bool, PyenvError> {
+fn create_windows_native_shim(source: &Path, destination: &Path) -> Result<bool, EnchiError> {
     if destination.exists() && files_match(source, destination)? {
         return Ok(false);
     }
@@ -150,7 +150,7 @@ fn is_executable(path: &Path) -> bool {
     }
 }
 
-fn files_match(lhs: &Path, rhs: &Path) -> Result<bool, PyenvError> {
+fn files_match(lhs: &Path, rhs: &Path) -> Result<bool, EnchiError> {
     let lhs_meta = fs::metadata(lhs).map_err(io_error)?;
     let rhs_meta = fs::metadata(rhs).map_err(io_error)?;
     if lhs_meta.len() != rhs_meta.len() {
@@ -181,7 +181,7 @@ fn files_match(lhs: &Path, rhs: &Path) -> Result<bool, PyenvError> {
     }
 }
 
-pub(super) fn make_executable(path: &Path) -> Result<(), PyenvError> {
+pub(super) fn make_executable(path: &Path) -> Result<(), EnchiError> {
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
@@ -204,6 +204,6 @@ fn sh_single_quote(value: &str) -> String {
     value.replace('\'', "'\\''")
 }
 
-fn io_error(error: std::io::Error) -> PyenvError {
-    PyenvError::Io(format!("enchi: {error}"))
+fn io_error(error: std::io::Error) -> EnchiError {
+    EnchiError::Io(format!("enchi: {error}"))
 }

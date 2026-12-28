@@ -4,7 +4,7 @@
 use std::fs;
 
 use crate::context::AppContext;
-use crate::error::PyenvError;
+use crate::error::EnchiError;
 
 use super::super::archive::{download_package, extract_archive, move_directory, validate_python};
 use super::super::report::io_error;
@@ -24,7 +24,7 @@ pub(super) fn install_runtime_via_archive(
     plan: &InstallPlan,
     force: bool,
     on_progress: Option<&mut dyn FnMut(&str)>,
-) -> Result<InstallOutcome, PyenvError> {
+) -> Result<InstallOutcome, EnchiError> {
     remove_existing_install_dir(plan, force)?;
     run_before_install_hooks(ctx, plan)?;
     let versions_dir = versions_dir(plan)?;

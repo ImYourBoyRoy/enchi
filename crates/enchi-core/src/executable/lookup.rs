@@ -36,6 +36,7 @@ fn find_system_command_exact(ctx: &AppContext, command: &str) -> Option<PathBuf>
             .iter()
             .any(|target| paths_equal(entry, target))
             && !holds_enchi_shim(entry, command)
+            && !crate::pyenv::is_pyenv_shims_dir(entry)
     });
 
     search_path_entries(&path_entries, command, ctx.path_ext.as_deref())
@@ -86,7 +87,7 @@ fn program_specific_shim_paths_env(command: &str) -> String {
             }
         })
         .collect::<String>();
-    format!("_PYENV_SHIM_PATHS_{sanitized}")
+    format!("_ENCHI_SHIM_PATHS_{sanitized}")
 }
 
 fn paths_equal(lhs: &Path, rhs: &Path) -> bool {

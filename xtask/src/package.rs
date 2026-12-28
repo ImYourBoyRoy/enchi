@@ -3,8 +3,7 @@
 //!
 //! Consumes the release bundles and their `.sha256` sidecars produced by `cargo xtask bundle`;
 //! it submits nothing anywhere. The formula carries url/sha256 blocks per detected Linux/macOS
-//! bundle, taken from the current `enchi-<os>-<arch>.tar.gz` assets (never the legacy
-//! `pyenv-native-*` copies).
+//! bundle, taken from the `enchi-<os>-<arch>.tar.gz` assets.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -55,10 +54,7 @@ pub struct HomebrewArgs {
     output: Option<PathBuf>,
     #[arg(long, default_value = brand::PACKAGE)]
     formula_name: String,
-    #[arg(
-        long,
-        default_value = "Python Runtime & Environment Manager (formerly pyenv-native)"
-    )]
+    #[arg(long, default_value = "Python Runtime & Environment Manager")]
     description: String,
     #[arg(long)]
     homepage: Option<String>,
@@ -183,9 +179,8 @@ const FORMULA_TAIL: &str = r##"  def install
 
   def caveats
     <<~EOS
-      Enchi (formerly pyenv-native) keeps managed Python runtimes under ~/.enchi for new
-      installs; an existing ~/.pyenv root keeps working and can be pointed at with ENCHI_ROOT
-      (PYENV_ROOT is still honoured).
+      Enchi keeps managed Python runtimes under ~/.enchi. A ~/.pyenv folder made by
+      pyenv-native keeps working until you move it with `enchi migrate`.
 
       Add it to your shell manually:
         eval "$("#{bin}/enchi" init - bash)"

@@ -14,7 +14,7 @@ use serde::Serialize;
 use crate::catalog::{compare_version_names, installed_version_names};
 use crate::command::CommandReport;
 use crate::context::AppContext;
-use crate::error::PyenvError;
+use crate::error::EnchiError;
 use crate::install::{install_runtime_plan_with_progress, resolve_install_plan};
 use crate::manage::cmd_uninstall;
 use crate::venv::{carry_runtime_packages, cmd_venv_upgrade_noninteractive, list_managed_venvs};
@@ -131,7 +131,7 @@ fn target_matches(targets: &[String], installed: &str) -> bool {
 pub fn plan_upgrades(
     ctx: &AppContext,
     targets: &[String],
-) -> Result<Vec<RuntimeUpgrade>, PyenvError> {
+) -> Result<Vec<RuntimeUpgrade>, EnchiError> {
     let mut items = Vec::new();
     for installed in installed_version_names(ctx)? {
         if !target_matches(targets, &installed) {
@@ -183,7 +183,7 @@ pub fn run_upgrades(
     ctx: &AppContext,
     options: &UpgradeOptions,
     on_progress: &mut dyn FnMut(&str),
-) -> Result<UpgradeReport, PyenvError> {
+) -> Result<UpgradeReport, EnchiError> {
     let mut items = plan_upgrades(ctx, &options.targets)?;
     if options.dry_run {
         return Ok(UpgradeReport {

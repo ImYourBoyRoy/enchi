@@ -8,7 +8,7 @@ use std::sync::OnceLock;
 
 use crate::brand;
 use crate::config::{AppConfig, load_config, resolve_cache_dir, resolve_versions_dir};
-use crate::error::PyenvError;
+use crate::error::EnchiError;
 
 #[derive(Debug, Clone)]
 pub struct AppContext {
@@ -23,7 +23,7 @@ pub struct AppContext {
 }
 
 impl AppContext {
-    pub fn from_system() -> Result<Self, PyenvError> {
+    pub fn from_system() -> Result<Self, EnchiError> {
         let exe_path = crate::current_exe().unwrap_or_else(|_| PathBuf::from(brand::CLI));
         let root = resolve_root(
             brand::root_from_env(),
@@ -31,12 +31,12 @@ impl AppContext {
             env::var_os("HOME"),
             Some(&exe_path),
         )?;
-        let dir = resolve_dir(env::var_os("PYENV_DIR"))?;
-        let env_version = env::var("PYENV_VERSION")
+        let dir = resolve_dir(env::var_os("ENCHI_DIR"))?;
+        let env_version = env::var("ENCHI_VERSION")
             .ok()
             .map(crate::text::trim_env_value)
             .filter(|value| !value.is_empty());
-        let env_shell = env::var("PYENV_SHELL")
+        let env_shell = env::var("ENCHI_SHELL")
             .ok()
             .map(crate::text::trim_env_value)
             .filter(|value| !value.is_empty());
@@ -76,7 +76,7 @@ impl AppContext {
         resolve_cli_exe_path(&self.root, &self.exe_path)
     }
 
-    /// Directory containing the pyenv CLI binary (`PYENV_ROOT/bin` in managed installs).
+    /// Directory containing the pyenv CLI binary (`ENCHI_ROOT/bin` in managed installs).
     pub fn bin_dir(&self) -> PathBuf {
         self.cli_exe_path()
             .parent()
@@ -116,7 +116,7 @@ pub fn path_with_managed_entries(current: &OsStr, extra: &[PathBuf]) -> OsString
     env::join_paths(&prefix).unwrap_or_else(|_| current.to_os_string())
 }
 
-/// Put `PYENV_ROOT/shims` and `PYENV_ROOT/bin` at the front of this process PATH.
+/// Put `ENCHI_ROOT/shims` and `ENCHI_ROOT/bin` at the front of this process PATH.
 ///
 /// Snapshots the launch PATH on first call. Updates `ctx.path_env` to the live value so
 /// doctor checks in this context see the synthesized PATH.
@@ -135,15 +135,6 @@ pub fn ensure_managed_path(ctx: &mut AppContext) {
     ctx.path_env = env::var_os("PATH");
 }
 
-/// Command-line binary names to look for, current first. A pyenv-native install that has not been
-/// refreshed yet only has the legacy one.
-fn cli_binary_names() -> [String; 2] {
-    [
-        brand::exe_name(brand::CLI),
-        brand::exe_name(brand::LEGACY_CLI),
-    ]
-}
-
 fn is_cli_executable(path: &Path) -> bool {
     path.file_stem()
         .and_then(|stem| stem.to_str())
@@ -157,29 +148,24 @@ fn is_companion_executable(path: &Path) -> bool {
 }
 
 fn resolve_cli_exe_path(root: &Path, current_exe: &Path) -> PathBuf {
-    // `ENCHI` points at a specific binary; `PYENV` is the classic equivalent.
-    for variable in ["ENCHI", "PYENV"] {
-        if let Ok(value) = env::var(variable) {
-            let explicit = PathBuf::from(value);
-            if explicit.is_file() && is_cli_executable(&explicit) {
-                return explicit;
-            }
+    // `ENCHI` points at a specific binary.
+    if let Ok(value) = env::var("ENCHI") {
+        let explicit = PathBuf::from(value);
+        if explicit.is_file() && is_cli_executable(&explicit) {
+            return explicit;
         }
     }
 
-    for name in cli_binary_names() {
-        let candidate = root.join("bin").join(&name);
-        if candidate.is_file() {
-            return candidate;
-        }
+    let name = brand::exe_name(brand::CLI);
+    let candidate = root.join("bin").join(&name);
+    if candidate.is_file() {
+        return candidate;
     }
 
     if let Some(parent) = current_exe.parent() {
-        for name in cli_binary_names() {
-            let sibling = parent.join(&name);
-            if sibling.is_file() {
-                return sibling;
-            }
+        let sibling = parent.join(&name);
+        if sibling.is_file() {
+            return sibling;
         }
     }
 
@@ -188,7 +174,7 @@ fn resolve_cli_exe_path(root: &Path, current_exe: &Path) -> PathBuf {
     }
 
     if is_companion_executable(current_exe) {
-        return root.join("bin").join(&cli_binary_names()[0]);
+        return root.join("bin").join(name);
     }
 
     current_exe.to_path_buf()
@@ -199,21 +185,9 @@ pub fn resolve_root(
     user_profile: Option<OsString>,
     home: Option<OsString>,
     exe_path: Option<&PathBuf>,
-) -> Result<PathBuf, PyenvError> {
+) -> Result<PathBuf, EnchiError> {
     if let Some(root) = explicit_root.filter(|value| !value.is_empty()) {
-        let explicit = PathBuf::from(&root);
-
-        // When PYENV_ROOT was set by pyenv-win (typically ending in `pyenv-win`),
-        // the native binary should prefer its own exe-inferred root if available.
-        // This lets Enchi coexist without manual env-var cleanup.
-        if is_pyenv_win_root(&explicit)
-            && let Some(inferred) = exe_path.and_then(infer_root_from_exe)
-            && !paths_equivalent(&inferred, &explicit)
-        {
-            return Ok(inferred);
-        }
-
-        return Ok(explicit);
+        return Ok(PathBuf::from(root));
     }
 
     if let Some(inferred) = exe_path.and_then(infer_root_from_exe) {
@@ -224,35 +198,20 @@ pub fn resolve_root(
         return Ok(default_root(Path::new(&home_dir)));
     }
 
-    Err(PyenvError::MissingHome)
+    Err(EnchiError::MissingHome)
 }
 
-/// Where the root lives when nothing says otherwise. Fresh installs use `~/.enchi`. An existing
-/// `~/.pyenv` (a pyenv-native install, or a classic pyenv whose versions we share) is kept, because
-/// venvs contain absolute paths and nothing is moved automatically. `~/.enchi` wins if both exist.
+/// Where the root lives when nothing says otherwise: `~/.enchi`. A pyenv-native install keeps its
+/// `~/.pyenv` until `enchi migrate` moves it, because venvs contain absolute paths. The folder of
+/// any other pyenv is never used.
 pub fn default_root(home: &Path) -> PathBuf {
     let current = home.join(brand::ROOT_DIR);
-    let legacy = home.join(brand::LEGACY_ROOT_DIR);
-    if !current.is_dir() && legacy.is_dir() {
-        legacy
+    let previous = home.join(crate::pyenv::DEFAULT_ROOT_DIR);
+    if !current.is_dir() && crate::pyenv::is_enchi_root(&previous) {
+        previous
     } else {
         current
     }
-}
-
-/// Returns `true` when the env-supplied root looks like it was set by pyenv-win.
-///
-/// Checks whether the final path component is `pyenv-win` (case-insensitive)
-/// which is the layout pyenv-win uses: `~/.pyenv/pyenv-win/`.
-pub fn is_pyenv_win_root(root: &std::path::Path) -> bool {
-    // Trim any trailing separator so `file_name()` works on `…\pyenv-win\`.
-    let cleaned = root
-        .to_string_lossy()
-        .trim_end_matches(['/', '\\'])
-        .to_string();
-    std::path::Path::new(&cleaned)
-        .file_name()
-        .is_some_and(|name| name.eq_ignore_ascii_case("pyenv-win"))
 }
 
 fn paths_equivalent(lhs: &std::path::Path, rhs: &std::path::Path) -> bool {
@@ -270,14 +229,14 @@ fn paths_equivalent(lhs: &std::path::Path, rhs: &std::path::Path) -> bool {
     }
 }
 
-pub fn resolve_dir(explicit_dir: Option<OsString>) -> Result<PathBuf, PyenvError> {
+pub fn resolve_dir(explicit_dir: Option<OsString>) -> Result<PathBuf, EnchiError> {
     let dir = explicit_dir
         .filter(|value| !value.is_empty())
         .map(PathBuf::from)
         .unwrap_or_else(|| env::current_dir().unwrap_or_else(|_| PathBuf::from(".")));
 
     if !dir.exists() || !dir.is_dir() {
-        return Err(PyenvError::InvalidDirectory(dir.display().to_string()));
+        return Err(EnchiError::InvalidDirectory(dir.display().to_string()));
     }
 
     Ok(dir)
@@ -299,7 +258,7 @@ mod tests {
     use std::ffi::OsString;
     use std::path::PathBuf;
 
-    use super::{is_pyenv_win_root, resolve_root};
+    use super::resolve_root;
 
     #[test]
     fn resolve_root_prefers_explicit_root() {
@@ -342,56 +301,6 @@ mod tests {
         };
         let root = resolve_root(None, Some(sample_home), None, Some(&sample_exe)).expect("root");
         assert_eq!(root, expected_root);
-    }
-
-    #[test]
-    fn resolve_root_overrides_pyenv_win_root_when_native_exe_available() {
-        let pyenv_win_root = if cfg!(windows) {
-            OsString::from("C:\\Users\\Roy\\.pyenv\\pyenv-win\\")
-        } else {
-            OsString::from("/home/roy/.pyenv/pyenv-win/")
-        };
-        let native_exe = if cfg!(windows) {
-            PathBuf::from("C:\\Users\\Roy\\.pyenv\\bin\\pyenv.exe")
-        } else {
-            PathBuf::from("/home/roy/.pyenv/bin/pyenv")
-        };
-        let expected_root = if cfg!(windows) {
-            PathBuf::from("C:\\Users\\Roy\\.pyenv")
-        } else {
-            PathBuf::from("/home/roy/.pyenv")
-        };
-
-        let root = resolve_root(Some(pyenv_win_root), None, None, Some(&native_exe)).expect("root");
-        assert_eq!(root, expected_root);
-    }
-
-    #[test]
-    fn resolve_root_keeps_explicit_root_when_not_pyenv_win() {
-        let custom_root = OsString::from("D:\\my-pyenv-root");
-        let native_exe = if cfg!(windows) {
-            PathBuf::from("C:\\Users\\Roy\\.pyenv\\bin\\pyenv.exe")
-        } else {
-            PathBuf::from("/home/roy/.pyenv/bin/pyenv")
-        };
-
-        let root =
-            resolve_root(Some(custom_root.clone()), None, None, Some(&native_exe)).expect("root");
-        assert_eq!(root, PathBuf::from("D:\\my-pyenv-root"));
-    }
-
-    #[test]
-    fn is_pyenv_win_root_detects_pyenv_win_paths() {
-        let base_path = std::path::PathBuf::from("myDir");
-        assert!(is_pyenv_win_root(&base_path.join("pyenv-win")));
-        assert!(is_pyenv_win_root(&base_path.join("PYENV-WIN")));
-
-        let mut with_sep = base_path.join("pyenv-win").to_string_lossy().to_string();
-        with_sep.push(std::path::MAIN_SEPARATOR);
-        assert!(is_pyenv_win_root(std::path::Path::new(&with_sep)));
-
-        assert!(!is_pyenv_win_root(&base_path));
-        assert!(!is_pyenv_win_root(std::path::Path::new("custom-root")));
     }
 
     #[test]
@@ -454,45 +363,18 @@ mod tests {
         );
     }
 
-    fn ctx_with_exe(root: &std::path::Path, exe: PathBuf) -> super::AppContext {
-        super::AppContext {
-            root: root.to_path_buf(),
-            dir: root.join("work"),
-            exe_path: exe,
-            env_version: None,
-            env_shell: None,
-            path_env: None,
-            path_ext: None,
-            config: crate::config::AppConfig::default(),
-        }
-    }
-
     #[test]
-    fn cli_exe_path_falls_back_to_the_legacy_binary_until_refreshed() {
-        let temp = tempfile::TempDir::new().expect("tempdir");
-        let root = temp.path().join(".pyenv");
-        let bin = root.join("bin");
-        std::fs::create_dir_all(&bin).expect("bin dir");
-        let legacy = bin.join(crate::brand::exe_name("pyenv"));
-        std::fs::write(&legacy, "old").expect("legacy");
-        let ctx = ctx_with_exe(&root, legacy.clone());
-        assert_eq!(ctx.cli_exe_path(), legacy);
-
-        let current = bin.join(crate::brand::exe_name("enchi"));
-        std::fs::write(&current, "new").expect("current");
-        assert_eq!(
-            ctx.cli_exe_path(),
-            current,
-            "the current name wins over its alias"
-        );
-    }
-
-    #[test]
-    fn default_root_is_enchi_for_fresh_homes_and_keeps_an_existing_pyenv_dir() {
+    fn default_root_is_enchi_unless_a_pyenv_native_install_is_there() {
         let home = tempfile::TempDir::new().expect("tempdir");
         assert_eq!(super::default_root(home.path()), home.path().join(".enchi"));
 
-        std::fs::create_dir_all(home.path().join(".pyenv")).unwrap();
+        // Another pyenv's folder is never used.
+        std::fs::create_dir_all(home.path().join(".pyenv/libexec")).unwrap();
+        assert_eq!(super::default_root(home.path()), home.path().join(".enchi"));
+
+        let receipt = home.path().join(".pyenv/versions/3.12.1");
+        std::fs::create_dir_all(&receipt).unwrap();
+        std::fs::write(receipt.join(".pyenv-install.json"), "{}").unwrap();
         assert_eq!(super::default_root(home.path()), home.path().join(".pyenv"));
 
         std::fs::create_dir_all(home.path().join(".enchi")).unwrap();

@@ -237,12 +237,20 @@ function readBooleanPreference(storageKey, mediaQuery) {
     return stored === 'true';
 }
 
+// Settings saved by pyenv-native are renamed once, so nobody loses them.
+['a11y-high-contrast', 'a11y-reduced-motion', 'a11y-strong-focus', 'a11y-large-text', 'workspace-dir'].forEach((name) => {
+    const saved = localStorage.getItem(`pyenv-${name}`);
+    if (saved === null) return;
+    if (localStorage.getItem(`enchi-${name}`) === null) localStorage.setItem(`enchi-${name}`, saved);
+    localStorage.removeItem(`pyenv-${name}`);
+});
+
 function applyAccessibilityPreferences() {
     const prefs = {
-        highContrast: readBooleanPreference('pyenv-a11y-high-contrast'),
-        reducedMotion: readBooleanPreference('pyenv-a11y-reduced-motion', '(prefers-reduced-motion: reduce)'),
-        strongFocus: readBooleanPreference('pyenv-a11y-strong-focus'),
-        largeText: readBooleanPreference('pyenv-a11y-large-text'),
+        highContrast: readBooleanPreference('enchi-a11y-high-contrast'),
+        reducedMotion: readBooleanPreference('enchi-a11y-reduced-motion', '(prefers-reduced-motion: reduce)'),
+        strongFocus: readBooleanPreference('enchi-a11y-strong-focus'),
+        largeText: readBooleanPreference('enchi-a11y-large-text'),
     };
     document.documentElement.toggleAttribute('data-high-contrast', prefs.highContrast);
     document.documentElement.toggleAttribute('data-reduced-motion', prefs.reducedMotion);
@@ -263,10 +271,10 @@ function applyAccessibilityPreferences() {
 
 function resetAccessibilityPreferences() {
     [
-        'pyenv-a11y-high-contrast',
-        'pyenv-a11y-reduced-motion',
-        'pyenv-a11y-strong-focus',
-        'pyenv-a11y-large-text',
+        'enchi-a11y-high-contrast',
+        'enchi-a11y-reduced-motion',
+        'enchi-a11y-strong-focus',
+        'enchi-a11y-large-text',
     ].forEach((key) => localStorage.removeItem(key));
     applyAccessibilityPreferences();
     showToast(t('gui-a11y-reset-toast', null, 'Accessibility preferences reset'));
@@ -275,10 +283,10 @@ function resetAccessibilityPreferences() {
 
 function bindAccessibilityPreferenceControls() {
     const bindings = [
-        ['a11y-high-contrast', 'pyenv-a11y-high-contrast'],
-        ['a11y-reduced-motion', 'pyenv-a11y-reduced-motion'],
-        ['a11y-strong-focus', 'pyenv-a11y-strong-focus'],
-        ['a11y-large-text', 'pyenv-a11y-large-text'],
+        ['a11y-high-contrast', 'enchi-a11y-high-contrast'],
+        ['a11y-reduced-motion', 'enchi-a11y-reduced-motion'],
+        ['a11y-strong-focus', 'enchi-a11y-strong-focus'],
+        ['a11y-large-text', 'enchi-a11y-large-text'],
     ];
     bindings.forEach(([id, key]) => {
         const input = document.getElementById(id);
@@ -381,7 +389,7 @@ function bindDelegatedActions() {
 }
 
 // Workspace context logic
-let currentWorkspaceDir = localStorage.getItem('pyenv-workspace-dir') || '';
+let currentWorkspaceDir = localStorage.getItem('enchi-workspace-dir') || '';
 
 function getWorkspaceDir() {
     return currentWorkspaceDir || null;
@@ -435,7 +443,7 @@ document.addEventListener('DOMContentLoaded', () => {
             const selectedDir = await invoke('select_directory');
             if (selectedDir) {
                 currentWorkspaceDir = selectedDir;
-                localStorage.setItem('pyenv-workspace-dir', selectedDir);
+                localStorage.setItem('enchi-workspace-dir', selectedDir);
                 updateWorkspaceUI();
                 // A command lookup answers for one folder; do not leave it showing for another.
                 document.getElementById('which-result')?.setAttribute('hidden', '');
@@ -450,7 +458,7 @@ document.addEventListener('DOMContentLoaded', () => {
             showAlert(t('gui-error', null, 'Error'), t('gui-workspace-change-failed', null, 'Failed to change workspace directory:') + '\n' + escapeHtml(err));
         }
     });
-    window.addEventListener('pyenv-i18n-changed', () => {
+    window.addEventListener('enchi-i18n-changed', () => {
         updateWorkspaceUI();
         if (lastFooterStatus.kind) {
             setFooterAppStatus(lastFooterStatus.kind, lastFooterStatus.detail);
@@ -894,7 +902,6 @@ function doctorIssueStatus(status) {
 }
 
 const MANUAL_ONLY_DOCTOR_CHECKS = new Set([
-    'pyenv-win-root-conflict',
     'pyenv-win-path-conflict',
 ]);
 
@@ -1227,7 +1234,7 @@ async function detectSystemPython() {
         // If the active version resolves to something and origin isn't 'system',
         // we can't determine from status alone — check if system is in the root
         if (status.root) {
-            // The system Python is considered "available" if pyenv can find a
+            // The system Python is considered "available" if Enchi can find a
             // real python.exe outside of WindowsApps (the MS Store alias).
             // This is already handled by the core's find_system_python_command.
             // If "system" is in the installed versions list from the core, it means
@@ -1867,7 +1874,6 @@ async function loadCacheStats() {
             const cacheIds = {
                 all: 'gui-cache-all',
                 packages: 'gui-cache-packages',
-                'python-build': 'gui-cache-python-build',
                 metadata: 'gui-cache-metadata',
                 pip: 'gui-cache-pip',
             };
@@ -2074,7 +2080,7 @@ async function checkInstallation() {
             const normalize = (value) => String(value).replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase();
             if (normalize(currentWorkspaceDir) === normalize(status.root)) {
                 currentWorkspaceDir = '';
-                localStorage.removeItem('pyenv-workspace-dir');
+                localStorage.removeItem('enchi-workspace-dir');
                 updateWorkspaceUI();
             }
         }
@@ -2109,7 +2115,7 @@ document.getElementById('btn-run-setup-banner')?.addEventListener('click', async
     if (progress) progress.style.display = 'flex';
 
     try {
-        const result = await invoke('install_local_pyenv');
+        const result = await invoke('install_local_enchi');
         if (statusText) statusText.textContent = t('gui-setup-done', null, 'Done! Environment refreshed.');
         showAlert(
             t('gui-setup-complete', null, 'Setup Complete'),
@@ -3201,7 +3207,6 @@ if (btnScanImports) {
 
 document.getElementById('btn-refresh-cache')?.addEventListener('click', () => loadCacheStats());
 document.getElementById('btn-purge-packages-cache')?.addEventListener('click', () => purgeCacheTarget('packages', t('gui-cache-packages', null, 'Python downloads / packages')));
-document.getElementById('btn-purge-build-cache')?.addEventListener('click', () => purgeCacheTarget('python-build', t('gui-cache-python-build', null, 'python-build cache')));
 document.getElementById('btn-purge-all-cache')?.addEventListener('click', () => purgeCacheTarget('all', t('gui-cache-all', null, `All ${Brand.name} cache`)));
 
 if (btnInstallMissingImports) {

@@ -109,7 +109,7 @@ pub(super) const CORE_COMMAND_DOCS: &[CommandDoc] = &[
         summary: "Set or show the shell-specific Python version",
         usage: "Usage: enchi shell [--unset|-] [version ...]",
         help: &[
-            "Sets the PYENV_VERSION environment variable for the current shell session.",
+            "Sets the ENCHI_VERSION environment variable for the current shell session.",
             "This takes the highest priority and overrides both local and global settings.",
             "",
             "Requires shell integration from `enchi init`. Run `enchi init` for setup instructions.",

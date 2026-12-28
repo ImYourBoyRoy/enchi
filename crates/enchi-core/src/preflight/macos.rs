@@ -4,7 +4,7 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use crate::process::PyenvCommandExt;
+use crate::process::EnchiCommandExt;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct MacosToolchainState {

@@ -263,13 +263,16 @@
         }
     }
 
-    // ── moving a classic root (~/.pyenv -> ~/.enchi) ───────────
-    // Optional and never automatic: the panel only appears for a classic root, or while a move is
-    // unfinished or its backup is still around. Plan first, confirm, then apply with progress.
+    // ── migrating from pyenv-native or pyenv ───────────
+    // Optional and never automatic: the panel only appears when there is something to bring over,
+    // or while a move is unfinished or its backup is still around. A 'move' takes a pyenv-native
+    // folder to ~/.enchi; an 'import' only reads another pyenv. Plan first, confirm, then apply.
     let moveDismissed = false;
 
-    function moveTitle() {
-        return t('gui-move-title', null, 'Move to the Enchi folder');
+    function moveTitle(kind) {
+        return kind === 'import'
+            ? t('gui-import-title', null, 'Import from pyenv')
+            : t('gui-move-title', null, 'Move to the Enchi folder');
     }
 
     function moveArgs() {
@@ -297,14 +300,17 @@
         return button;
     }
 
-    function moveError(panel, error) {
-        panelShell(panel, moveTitle());
+    function moveError(panel, error, kind) {
+        panelShell(panel, moveTitle(kind));
         panel.appendChild(h('p', 'maint-note maint-error', String(error).split('\n')[0]));
     }
 
     function renderMoveOffer(panel, status) {
-        panelShell(panel, moveTitle());
-        panel.appendChild(h('p', 'maint-note', t('gui-move-offer', { from: status.from, to: status.to }, `Your Python runtimes live in ${status.from}. Enchi can move them to ${status.to}. This is optional, and nothing changes until you confirm.`)));
+        panelShell(panel, moveTitle(status.kind));
+        const offer = status.kind === 'import'
+            ? t('gui-import-offer', { from: status.from, to: status.to }, `pyenv in ${status.from} has Python versions. Enchi can install the same versions in ${status.to}. pyenv is only read, never changed.`)
+            : t('gui-move-offer', { from: status.from, to: status.to }, `Your Python runtimes live in ${status.from}. Enchi can move them to ${status.to}. This is optional, and nothing changes until you confirm.`);
+        panel.appendChild(h('p', 'maint-note', offer));
         const bar = h('div', 'maint-actions maint-buttons');
         bar.append(
             moveButton(t('gui-move-later', null, 'Not now'), 'btn-outline', () => {
@@ -323,7 +329,8 @@
     }
 
     function renderMovePlan(panel, status, plan) {
-        panelShell(panel, moveTitle());
+        const importing = plan.kind === 'import';
+        panelShell(panel, moveTitle(plan.kind));
         const rows = h('div', 'maint-rows');
         plan.items.forEach((item) => {
             const el = h('div', 'maint-row');
@@ -341,13 +348,15 @@
         }
         plan.warnings.forEach((text) => panel.appendChild(h('p', 'maint-note', t('gui-move-warning', { text }, `Warning: ${text}`))));
         plan.blockers.forEach((reason) => panel.appendChild(h('p', 'maint-note maint-error', t('gui-move-blocked', { reason }, `Cannot start: ${reason}`))));
-        const note = plan.compat_link
+        const note = importing
+            ? t('gui-import-plan-note', null, 'Nothing has been changed yet. pyenv and its folder are only read.')
+            : plan.compat_link
             ? t('gui-move-plan-note', null, 'Nothing has been changed yet. The old folder is kept as a backup, and its old path becomes a link to the new folder.')
             : t('gui-move-plan-note-nolink', null, 'Nothing has been changed yet. The old folder stays where it is.');
         const bar = h('div', 'maint-actions');
         bar.appendChild(h('p', 'maint-note', note));
         const buttons = h('div', 'maint-buttons');
-        const start = moveButton(t('gui-move-start', null, 'Move now'), 'btn-primary', (button) => confirmMove(button, status, plan));
+        const start = moveButton(startLabel(plan.kind), 'btn-primary', (button) => confirmMove(button, status, plan));
         start.disabled = plan.blockers.length > 0;
         buttons.append(
             moveButton(t('gui-move-later', null, 'Not now'), 'btn-outline', () => {
@@ -359,6 +368,12 @@
         bar.appendChild(buttons);
         panel.appendChild(bar);
         panel.scrollIntoView({ block: 'nearest' });
+    }
+
+    function startLabel(kind) {
+        return kind === 'import'
+            ? t('gui-import-start', null, 'Import now')
+            : t('gui-move-start', null, 'Move now');
     }
 
     function humanBytes(bytes) {
@@ -374,26 +389,31 @@
 
     async function reviewMove(button, status) {
         const panel = movePanel();
-        panelShell(panel, moveTitle());
+        panelShell(panel, moveTitle(status.kind));
         panel.appendChild(h('p', 'maint-note', t('gui-move-checking', null, 'Working out what would move…')));
         try {
             const plan = await busy(button, async () => parseReport(await invoke('plan_migration', moveArgs())));
             renderMovePlan(panel, status, plan);
         } catch (error) {
-            moveError(panel, error);
+            moveError(panel, error, status.kind);
         }
     }
 
     async function confirmMove(button, status, plan) {
+        const importing = plan.kind === 'import';
         const ok = await showModal(
-            t('gui-move-confirm-title', { to: plan.to }, `Move to ${plan.to}?`),
-            t('gui-move-confirm-body', null, 'This installs your runtimes again and rebuilds your virtual environments in the new folder, which can take several minutes. Your old folder is kept as a backup.'),
+            importing
+                ? t('gui-import-confirm-title', { from: plan.from }, `Import from ${plan.from}?`)
+                : t('gui-move-confirm-title', { to: plan.to }, `Move to ${plan.to}?`),
+            importing
+                ? t('gui-import-confirm-body', null, 'This installs your Python versions and rebuilds your virtual environments in Enchi, which can take several minutes. pyenv is not changed.')
+                : t('gui-move-confirm-body', null, 'This installs your runtimes again and rebuilds your virtual environments in the new folder, which can take several minutes. Your old folder is kept as a backup.'),
             [
-                { label: t('gui-move-start', null, 'Move now'), style: 'btn-primary', primary: true },
+                { label: startLabel(plan.kind), style: 'btn-primary', primary: true },
                 { label: t('gui-cancel', null, 'Cancel'), style: 'btn-outline' },
             ],
         );
-        if (ok) runMove(button, 'apply');
+        if (ok) runMove(button, 'apply', plan.kind);
     }
 
     function renderMoveRecord(panel, record) {
@@ -442,10 +462,12 @@
         if (ok) runMove(button, 'cleanup');
     }
 
-    async function runMove(button, action) {
+    async function runMove(button, action, kind) {
         const panel = movePanel();
         const labels = {
-            apply: ['gui-move-running', 'Moving to the new folder', 'gui-move-done', 'Move complete'],
+            apply: kind === 'import'
+                ? ['gui-import-running', 'Importing from pyenv', 'gui-import-done', 'Import complete']
+                : ['gui-move-running', 'Moving to the new folder', 'gui-move-done', 'Move complete'],
             rollback: ['gui-move-rolling-back', 'Rolling back the move', 'gui-move-rolled-back', 'Move rolled back'],
             cleanup: ['gui-move-cleaning', 'Removing the backup', 'gui-move-cleaned', 'Backup removed'],
         }[action];
@@ -469,7 +491,7 @@
         try {
             await busy(button, work);
         } catch (error) {
-            moveError(panel, error);
+            moveError(panel, error, kind);
         }
     }
 

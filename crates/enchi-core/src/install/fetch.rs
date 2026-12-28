@@ -8,7 +8,7 @@ use std::time::SystemTime;
 use crate::catalog::is_cpython_version;
 use crate::config::RuntimeArch;
 use crate::context::AppContext;
-use crate::error::PyenvError;
+use crate::error::EnchiError;
 use crate::http::build_blocking_client;
 
 use super::platform::{pypy_manifest_arches, pypy_manifest_platform};
@@ -25,7 +25,7 @@ pub(super) fn is_cpython_runtime_version(version: &str) -> bool {
 pub(super) fn load_or_fetch_nuget_package_versions(
     ctx: &AppContext,
     package_name: &str,
-) -> Result<Vec<String>, PyenvError> {
+) -> Result<Vec<String>, EnchiError> {
     let cache_path = nuget_index_cache_path(ctx, package_name);
     if cache_path.is_file() && cache_is_fresh_with_ttl(&cache_path, NUGET_INDEX_TTL_SECS) {
         return read_nuget_index_cache(&cache_path);
@@ -43,7 +43,7 @@ pub(super) fn load_or_fetch_nuget_package_versions(
 fn fetch_nuget_package_versions(
     ctx: &AppContext,
     package_name: &str,
-) -> Result<Vec<String>, PyenvError> {
+) -> Result<Vec<String>, EnchiError> {
     let base_url = ctx
         .config
         .install
@@ -57,17 +57,17 @@ fn fetch_nuget_package_versions(
         package_name.to_ascii_lowercase()
     );
     let client = build_blocking_client()
-        .map_err(|error| PyenvError::Io(format!("enchi: failed to build HTTP client: {error}")))?;
+        .map_err(|error| EnchiError::Io(format!("enchi: failed to build HTTP client: {error}")))?;
 
     let response_body = client
         .get(&url)
         .send()
         .and_then(|response| response.error_for_status())
-        .map_err(|error| PyenvError::Io(format!("enchi: failed to query {url}: {error}")))?
+        .map_err(|error| EnchiError::Io(format!("enchi: failed to query {url}: {error}")))?
         .text()
-        .map_err(|error| PyenvError::Io(format!("enchi: failed to read {url}: {error}")))?;
+        .map_err(|error| EnchiError::Io(format!("enchi: failed to read {url}: {error}")))?;
     let index = serde_json::from_str::<NugetPackageIndex>(&response_body)
-        .map_err(|error| PyenvError::Io(format!("enchi: failed to parse {url}: {error}")))?;
+        .map_err(|error| EnchiError::Io(format!("enchi: failed to parse {url}: {error}")))?;
 
     Ok(index.versions)
 }
@@ -87,10 +87,10 @@ pub(super) fn cache_is_fresh_with_ttl(path: &Path, ttl_secs: u64) -> bool {
         .is_some_and(|age| age.as_secs() <= ttl_secs)
 }
 
-fn read_nuget_index_cache(path: &Path) -> Result<Vec<String>, PyenvError> {
+fn read_nuget_index_cache(path: &Path) -> Result<Vec<String>, EnchiError> {
     let contents = fs::read_to_string(path).map_err(io_error)?;
     let index = serde_json::from_str::<NugetPackageIndex>(&contents).map_err(|error| {
-        PyenvError::Io(format!(
+        EnchiError::Io(format!(
             "enchi: failed to parse cached package index {}: {error}",
             path.display()
         ))
@@ -98,7 +98,7 @@ fn read_nuget_index_cache(path: &Path) -> Result<Vec<String>, PyenvError> {
     Ok(index.versions)
 }
 
-pub(super) fn write_nuget_index_cache(path: &Path, versions: &[String]) -> Result<(), PyenvError> {
+pub(super) fn write_nuget_index_cache(path: &Path, versions: &[String]) -> Result<(), EnchiError> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent).map_err(io_error)?;
     }
@@ -106,7 +106,7 @@ pub(super) fn write_nuget_index_cache(path: &Path, versions: &[String]) -> Resul
         versions: versions.to_vec(),
     })
     .map_err(|error| {
-        PyenvError::Io(format!("enchi: failed to serialize package index: {error}"))
+        EnchiError::Io(format!("enchi: failed to serialize package index: {error}"))
     })?;
     fs::write(path, payload).map_err(io_error)
 }
@@ -185,7 +185,7 @@ fn normalize_pypy_provider_name(python_version: &str, pypy_version: &str) -> Str
 
 pub(super) fn load_or_fetch_pypy_releases(
     ctx: &AppContext,
-) -> Result<Vec<PypyReleaseManifest>, PyenvError> {
+) -> Result<Vec<PypyReleaseManifest>, EnchiError> {
     let cache_path = pypy_index_cache_path(ctx);
     if cache_path.is_file() && cache_is_fresh_with_ttl(&cache_path, PYPY_INDEX_TTL_SECS) {
         return read_pypy_index_cache(&cache_path);
@@ -200,30 +200,30 @@ pub(super) fn load_or_fetch_pypy_releases(
     }
 }
 
-fn fetch_pypy_releases() -> Result<Vec<PypyReleaseManifest>, PyenvError> {
+fn fetch_pypy_releases() -> Result<Vec<PypyReleaseManifest>, EnchiError> {
     let client = build_blocking_client()
-        .map_err(|error| PyenvError::Io(format!("enchi: failed to build HTTP client: {error}")))?;
+        .map_err(|error| EnchiError::Io(format!("enchi: failed to build HTTP client: {error}")))?;
 
     let response = client.get(PYPY_VERSIONS_URL).send().map_err(|error| {
-        PyenvError::Io(format!(
+        EnchiError::Io(format!(
             "enchi: failed to query {PYPY_VERSIONS_URL}: {error}"
         ))
     })?;
 
     let response = response.error_for_status().map_err(|error| {
-        PyenvError::Io(format!(
+        EnchiError::Io(format!(
             "enchi: failed to query {PYPY_VERSIONS_URL}: {error}"
         ))
     })?;
 
     let response_body = response.text().map_err(|error| {
-        PyenvError::Io(format!(
+        EnchiError::Io(format!(
             "enchi: failed to read {PYPY_VERSIONS_URL}: {error}"
         ))
     })?;
 
     serde_json::from_str::<Vec<PypyReleaseManifest>>(&response_body).map_err(|error| {
-        PyenvError::Io(format!(
+        EnchiError::Io(format!(
             "enchi: failed to parse {PYPY_VERSIONS_URL}: {error}"
         ))
     })
@@ -236,10 +236,10 @@ pub(super) fn pypy_index_cache_path(ctx: &AppContext) -> PathBuf {
         .join("versions.json")
 }
 
-fn read_pypy_index_cache(path: &Path) -> Result<Vec<PypyReleaseManifest>, PyenvError> {
+fn read_pypy_index_cache(path: &Path) -> Result<Vec<PypyReleaseManifest>, EnchiError> {
     let contents = fs::read_to_string(path).map_err(io_error)?;
     serde_json::from_str::<Vec<PypyReleaseManifest>>(&contents).map_err(|error| {
-        PyenvError::Io(format!(
+        EnchiError::Io(format!(
             "enchi: failed to parse cached PyPy index {}: {error}",
             path.display()
         ))
@@ -249,12 +249,12 @@ fn read_pypy_index_cache(path: &Path) -> Result<Vec<PypyReleaseManifest>, PyenvE
 pub(super) fn write_pypy_index_cache(
     path: &Path,
     releases: &[PypyReleaseManifest],
-) -> Result<(), PyenvError> {
+) -> Result<(), EnchiError> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent).map_err(io_error)?;
     }
     let payload = serde_json::to_string_pretty(releases).map_err(|error| {
-        PyenvError::Io(format!("enchi: failed to serialize PyPy index: {error}"))
+        EnchiError::Io(format!("enchi: failed to serialize PyPy index: {error}"))
     })?;
     fs::write(path, payload).map_err(io_error)
 }

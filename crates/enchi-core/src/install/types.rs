@@ -7,7 +7,17 @@ use serde::{Deserialize, Serialize};
 
 pub(super) const DEFAULT_NUGET_BASE_URL: &str = "https://api.nuget.org/v3-flatcontainer";
 pub(super) const DEFAULT_CPYTHON_SOURCE_BASE_URL: &str = "https://www.python.org/ftp/python";
-pub(super) const INSTALL_RECEIPT_FILE: &str = ".pyenv-install.json";
+pub(super) const INSTALL_RECEIPT_FILE: &str = ".enchi-install.json";
+/// Written by releases before 1.0.
+const PREVIOUS_INSTALL_RECEIPT_FILE: &str = ".pyenv-install.json";
+
+/// The record Enchi left in a runtime it installed, if `dir` has one.
+pub fn install_receipt(dir: &std::path::Path) -> Option<std::path::PathBuf> {
+    [INSTALL_RECEIPT_FILE, PREVIOUS_INSTALL_RECEIPT_FILE]
+        .iter()
+        .map(|name| dir.join(name))
+        .find(|path| path.is_file())
+}
 pub(super) const NUGET_INDEX_TTL_SECS: u64 = 60 * 60 * 24;
 pub(super) const PYPY_VERSIONS_URL: &str = "https://downloads.python.org/pypy/versions.json";
 pub(super) const PYPY_INDEX_TTL_SECS: u64 = 60 * 60 * 24;

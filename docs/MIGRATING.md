@@ -1,74 +1,105 @@
-# Migrating from pyenv-native to Enchi
+# Coming from pyenv-native or pyenv
 
-pyenv-native is now **Enchi**. The tool, its behaviour, and its pyenv compatibility are the same; the names changed.
+Enchi is the new name of pyenv-native. **Enchi 1.0 no longer installs, ships, or calls anything named
+`pyenv`.** What remains is the way in: `enchi migrate` brings an existing pyenv-native or pyenv setup
+across, after showing you a plan.
+
+## Updating from pyenv-native
+
+A pyenv-native install updates through version 0.10.0, which still publishes the old file names:
+
+```text
+pyenv self-update --tag v0.10.0
+enchi self-update
+```
+
+- **Run both commands.** Releases from 1.0.0 publish only `enchi-*` files, so a plain
+  `pyenv self-update` on an old install reports that it cannot find its download.
+- **macOS `.pkg` installs** cannot update themselves: open `enchi-macos-<arch>.pkg` from the latest
+  release. It removes the old `pyenv` commands and `Pyenv Native.app`.
+- **`.deb` / `.rpm` installs:** install the `enchi` package; it replaces `pyenv-native`.
+- **Windows:** run `enchi-windows-<arch>-setup.exe`; it upgrades the install it finds.
+- **PyPI:** `pip install enchi`, then `enchi-bootstrap install --github-repo imyourboyroy/enchi`.
+  The `pyenv-native` package stops at 0.10.0.
+
+## What changes in 1.0
+
+Update anything of your own that uses the left column.
 
 | Before | Now |
 | --- | --- |
-| `pyenv` (CLI) | `enchi` (`pyenv` stays as an alias) |
-| `pyenv-mcp` | `enchi-mcp` (`pyenv-mcp` stays as an alias) |
-| `pyenv-gui`, `pyenv gui` | `enchi-gui`, `enchi gui` |
-| `PYENV_ROOT` | `ENCHI_ROOT` (`PYENV_ROOT` is still honoured) |
-| `PYENV_NATIVE_RELEASE_BASE_URL` | `ENCHI_RELEASE_BASE_URL` (the old name is still read) |
-| `~/.pyenv` for new installs | `~/.enchi` for **fresh** installs only |
+| `pyenv ...` | `enchi ...` (there is no `pyenv` command, shell function or alias) |
+| `pyenv-mcp` in MCP configs | `enchi-mcp` (run `enchi-mcp print-config`) |
+| `pyenv shell` / `activate` in CMD | `enchi-shell` / `enchi-activate` |
+| `PYENV_ROOT`, `PYENV_VERSION`, `PYENV_*` | `ENCHI_ROOT`, `ENCHI_VERSION`, `ENCHI_*` |
+| `PYENV_NATIVE_RELEASE_BASE_URL` | `ENCHI_RELEASE_BASE_URL` |
+| `PYENV_NATIVE_BOOTSTRAP_*` | `ENCHI_BOOTSTRAP_*` |
+| Plugin commands `pyenv-<name>` | `enchi-<name>` |
+| Hook folders `pyenv.d` | `enchi.d` (the update renames `<root>/pyenv.d`) |
+| `install.python_build_path` | removed (see below) |
 
-The GitHub repository was renamed from `imyourboyroy/pyenv-native` to `imyourboyroy/enchi` in 0.9.0. GitHub redirects the old web, API, raw and release-download URLs, so already-installed 0.7.x and 0.8.x builds keep updating themselves (verified with the published 0.7.2 binary). Update bookmarks, clones (`git remote set-url origin https://github.com/imyourboyroy/enchi.git`) and scripts when convenient. The release asset names `pyenv-native-<platform>-<arch>` are unchanged on purpose: older updaters download exactly those.
+- **Hooks** run as plain scripts. Calls to the old helper functions (`before_install`,
+  `after_install`, `before_uninstall`, `after_uninstall`) must be removed from them.
+- **Enchi installs CPython and PyPy.** It no longer drives pyenv's `python-build`, so other
+  families (Anaconda, GraalPy, Jython and so on) cannot be installed. Ones you already have keep
+  working.
+- **Shell profile:** `enchi init` writes the new block. Delete any `pyenv init` lines of your own.
 
-## If you already have pyenv-native installed
+## Your pyenv-native folder (`~/.pyenv`)
 
-Update the way you always did. You end up with `enchi` and keep working.
-
-- **Script, Windows setup, or portable installs:** run `pyenv self-update` (or re-run `install.sh` / `install.ps1`). The old binary downloads the release asset it has always used, `pyenv-native-<platform>-<arch>`, and runs the `pyenv` binary inside it. Every release therefore also publishes those legacy archives: same contents as the `enchi-<platform>-<arch>` archives plus a `pyenv` copy of the CLI. The upgrade installs `enchi`, `enchi-mcp` (and `enchi-gui` where it ships) and keeps `pyenv` / `pyenv-mcp` / `pyenv-gui` as aliases in the install's `bin/` directory.
-- **Package managers:** the package is now called `enchi` and replaces `pyenv-native` (see the table below), so the normal upgrade command swaps one for the other.
-- **Your root stays where it is.** An existing `~/.pyenv` (Windows `%USERPROFILE%\.pyenv`) keeps being used: installed Pythons, managed venvs, shims, and config are untouched, and nothing is moved automatically. You never have to move it; only fresh installs default to `~/.enchi`. If you want the move, `enchi migrate` does it (see below), and the GUI offers the same thing on its Dashboard. `enchi doctor` mentions it too, as information only.
-- **Environment variables.** Set `ENCHI_ROOT` to choose a root. `PYENV_ROOT` is still accepted as a fallback (classic-pyenv compatibility). `PYENV_VERSION`, `PYENV_SHELL`, `PYENV_DIR`, `PYENV_LANG`, and the other `PYENV_*` variables keep their names. Set `ENCHI_RELEASE_BASE_URL` for mirrors and offline tests; `PYENV_NATIVE_RELEASE_BASE_URL` still works.
-- **MCP configs** that launch `pyenv-mcp` keep working. To move to the new name, run `enchi-mcp print-config` and replace the old entry (the server is called `enchi`). The tools are the same.
-- **Agent skills:** run `enchi agent-skills --agent all`. The skill is now named `enchi`; the Claude Code plugin is `enchi@enchi-skills` (`/plugin install enchi@enchi-skills`).
-- **Scripts and CI** that call `pyenv ...` keep working through the alias. Prefer `enchi ...` in new code.
-
-## Moving an existing root to `~/.enchi` (`enchi migrate`)
-
-Optional and never automatic. It prints a plan first and changes nothing until you add `--apply`:
+An install that lives in `~/.pyenv` keeps working there. Nothing moves until you ask.
+`enchi doctor` reminds you, and the desktop app offers it on the Dashboard.
 
 ```text
 enchi migrate                 # the plan: what is reinstalled, rebuilt, copied or left behind, and why
 enchi migrate --apply         # do it
-enchi migrate --rollback      # undo it: restore the old root and point the shell back at it
-enchi migrate --cleanup       # delete the backup of the old root once you are happy
+enchi migrate --rollback      # undo it: restore the old folder and point the shell back at it
+enchi migrate --cleanup       # delete the backup of the old folder once you are happy
 ```
 
-- **Runtimes are installed again** in the new root (a source build bakes its install path into itself, so it cannot be moved). **Managed venvs are rebuilt** from a snapshot of their packages and must pass `pip check` before they count; a venv's scripts hold absolute paths, so it cannot be moved either. `config.toml` and the download cache are copied (`--no-cache` skips the cache). The shell profile and shims are pointed at the new root last.
-- **Nothing is deleted.** The old root is moved to `<root>.pre-enchi` and the old path becomes a link (a junction on Windows) to the new root, so scripts, editors and services that hard-code `~/.pyenv/...` keep working. `--no-compat-link` leaves the old root where it is instead.
-- **What it will not do for you:** a venv holding something a rebuild cannot reproduce (a CUDA build of PyTorch from another index, an editable or VCS install), a classic pyenv checkout, classic `pyenv-virtualenv` environments and aliases are left in the old root and reported, and then the old root is **not** moved aside. `--skip <runtime or venv>` leaves things behind on purpose.
-- **Safe to interrupt.** Progress is journaled in the new root, so running `enchi migrate --apply` again resumes. If any item fails, the old root and your shell profile are untouched. On Windows, if the running program lives in the old root, the last step (moving it aside) is finished by running `enchi migrate --apply` once more from the new location.
-- Running shells and processes keep the old paths until restarted. Project `.venv` folders you made yourself are not touched.
+- **Runtimes are installed again** in `~/.enchi` (a source build bakes its path into itself) and
+  **managed venvs are rebuilt** from a snapshot of their packages; each must pass `pip check`.
+  `config.toml`, hooks and the download cache are copied (`--no-cache` skips the cache). The shell
+  profile and shims are pointed at the new folder last.
+- **Nothing is deleted.** The old folder is renamed to `~/.pyenv.pre-enchi` and `~/.pyenv` becomes a
+  link (a junction on Windows) to `~/.enchi`, so hard-coded paths keep working.
+  `--no-compat-link` leaves the old folder where it is instead.
+- **What cannot be rebuilt stays.** A venv with a package from another index (a CUDA build of
+  PyTorch, say) or an editable or VCS install is reported and left, and then the old folder is not
+  renamed. `--skip <runtime or venv>` leaves things behind on purpose.
+- **Safe to interrupt.** Running `enchi migrate --apply` again resumes. If an item fails, the old
+  folder and your shell profile are untouched.
 
-## If you came from classic (bash) pyenv
+## Importing from pyenv or pyenv-win
 
-- Classic plugins (`pyenv-virtualenv`, `pyenv-update`, `pyenv-doctor`, `python-build`) are not needed: Enchi has `venv`, `self-update`, `doctor` and a native installer. They are harmless to leave in `$PYENV_ROOT/plugins`. A classic `.bash` hook may call `before_install`, `after_install`, `before_uninstall` or `after_uninstall`; Enchi accepts those calls and ignores them (it installs, uninstalls and removes dependent venvs itself), so such a hook no longer aborts the command. Any other failure in a hook still does.
-- Classic `pyenv-virtualenv` environments under `versions/<runtime>/envs/<name>` are not managed by Enchi. To adopt one, copy it to `venvs/<runtime>/<name>` and run `enchi venv upgrade <runtime>/envs/<name> <runtime>` (it rebuilds the environment from a package snapshot and only replaces it if `pip check` passes).
+If you have pyenv (bash) or pyenv-win, Enchi can make the same Python versions and virtual
+environments of its own. **It only reads the other install**: nothing there is moved, edited or
+deleted, and nothing happens until you confirm.
 
-## What changed for each distribution
+```text
+enchi migrate                  # the plan
+enchi migrate --apply          # do it
+enchi migrate --from <dir>     # if your pyenv is somewhere unusual
+```
 
-| Channel | Before | Now | Notes |
-| --- | --- | --- | --- |
-| Release archives | `pyenv-native-<platform>-<arch>.tar.gz\|zip` | `enchi-<platform>-<arch>.tar.gz\|zip` | The legacy names are still published (with a `pyenv` copy of the CLI) so existing installs can update; they may be dropped in a later release. |
-| Debian / Ubuntu / Termux | `pyenv-native_<version>_<arch>.deb` | `enchi_<version>_<arch>.deb` | `Replaces`, `Provides`, and `Conflicts: pyenv-native`; also `Conflicts: pyenv` (the unrelated classic package). `/usr/bin/pyenv` and `/usr/bin/pyenv-mcp` are symlinks. The install marker is `share/enchi/install-source`. |
-| Fedora / RHEL / openSUSE | `pyenv-native-<version>-1.<arch>.rpm` | `enchi-<version>-1.<arch>.rpm` | `Obsoletes` and `Provides: pyenv-native`, so `dnf` / `zypper` upgrades replace the old package. Same `pyenv` symlinks. |
-| macOS | `pyenv-native-macos-<arch>.pkg` / `.dmg`, `Pyenv Native.app` | `enchi-macos-<arch>.pkg` / `.dmg`, `Enchi.app` | New receipt identifier `com.imyourboyroy.enchi.pkg`; `pyenv` / `pyenv-mcp` are links in `/usr/local/bin`. Opening it over a pyenv-native package upgrades in place. A pyenv-native 0.7.x package install cannot update itself and tells you to download `pyenv-native-macos-<arch>.pkg`, so each release also publishes that exact name: the same package, byte for byte. `sudo enchi self-uninstall --system` removes the old package's receipt and `Pyenv Native.app` along with Enchi's. |
-| Windows | `pyenv-native-windows-<arch>-setup.exe` | `enchi-windows-<arch>-setup.exe` | Upgrades an existing install in place (it finds the root from Apps & features, `ENCHI_ROOT` / `PYENV_ROOT`, or an existing root directory). |
-| Linux desktop entry / Tauri id | `com.pyenv-native.gui` | `com.imyourboyroy.enchi` | |
-| PyPI | `pyenv-native` (script `pyenv-native`) | `enchi` (script `enchi-bootstrap`) | The script is not called `enchi`, so it never shadows the real binary. `pyenv-native` becomes a final thin release that depends on `enchi` and forwards to `enchi-bootstrap` with a one-line notice. |
-| Homebrew | formula `pyenv-native` (generated, no public tap) | formula `enchi` (generated, no public tap) | Installs `enchi` and `enchi-mcp`. |
-| SBOM | `pyenv-native.cdx.json` | `enchi.cdx.json` | |
+- CPython and PyPy versions are installed again, with the packages you had added to them.
+- pyenv-virtualenv environments are rebuilt as managed venvs. A `.python-version` file that names
+  one needs the form `<runtime>/envs/<name>`.
+- Your global version is taken over if Enchi does not have one yet.
+- Remove pyenv yourself once you are happy, including its lines in your shell profile.
 
-## What did not change
+`enchi self-install` never installs into a pyenv folder.
 
-- Version selection: shell, then local `.python-version`, then parent directories, then global, then system.
-- `.python-version` files, shims, managed venv layout, hook directories, and the `PYENV_*` variables the shell integration uses.
-- Compatibility with classic pyenv workflows, and the rule that CPython catalogs come live from python.org.
-- Checksums (`.sha256` for every asset, `SHA256SUMS` for the release) and build-provenance attestations.
+## What stays the same
+
+- Version selection: shell, then local `.python-version`, then parent directories, then global, then
+  system. Your `.python-version` files work as they are.
+- Shims, the managed venv layout, and live CPython catalogs from python.org.
+- Checksums (`.sha256` for every file, `SHA256SUMS` for the release) and build-provenance
+  attestations.
 
 ## Troubleshooting
 
-- `enchi: command not found` right after an update: open a new terminal so the shell picks up the new shims, or run `pyenv doctor` (the alias still works).
-- Two roots, `~/.pyenv` and `~/.enchi`: set `ENCHI_ROOT` to the one you want and run `enchi doctor`.
+- `enchi: command not found` after an update: open a new terminal.
+- `pyenv: command not found`: that is expected in 1.0; use `enchi`.
+- Two folders, `~/.pyenv` and `~/.enchi`: `enchi migrate` shows what is only in the old one.

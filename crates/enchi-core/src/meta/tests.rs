@@ -25,7 +25,7 @@ fn test_context() -> (TempDir, AppContext) {
     let ctx = AppContext {
         root,
         dir,
-        exe_path: std::path::PathBuf::from("pyenv"),
+        exe_path: std::path::PathBuf::from("enchi"),
         env_version: None,
         env_shell: None,
         path_env: Some(OsString::from("C:\\Windows\\System32")),
@@ -41,7 +41,7 @@ fn commands_lists_core_and_plugin_commands() {
     let (_temp, ctx) = test_context();
     let plugin_bin = ctx.root.join("plugins").join("demo").join("bin");
     fs::create_dir_all(&plugin_bin).expect("plugin bin");
-    fs::write(plugin_bin.join("pyenv-hello.cmd"), "@echo off").expect("plugin");
+    fs::write(plugin_bin.join("enchi-hello.cmd"), "@echo off").expect("plugin");
 
     let report = cmd_commands(&ctx, false, false);
     assert_eq!(report.exit_code, 0);
@@ -56,7 +56,7 @@ fn commands_detect_path_plugins_in_directories_with_spaces() {
     let (_temp, mut ctx) = test_context();
     let path_dir = ctx.root.join("path plugins");
     fs::create_dir_all(&path_dir).expect("path dir");
-    fs::write(path_dir.join("pyenv-sh-hello.cmd"), "@echo off").expect("plugin");
+    fs::write(path_dir.join("enchi-sh-hello.cmd"), "@echo off").expect("plugin");
     let existing_path = ctx.path_env.clone().expect("path env");
     let mut joined = env::split_paths(&existing_path).collect::<Vec<_>>();
     joined.insert(0, path_dir);
@@ -87,8 +87,8 @@ fn help_parses_external_plugin_doc_headers() {
     let plugin_bin = ctx.root.join("plugins").join("demo").join("bin");
     fs::create_dir_all(&plugin_bin).expect("plugin bin");
     fs::write(
-        plugin_bin.join("pyenv-hello"),
-        "#!/usr/bin/env sh\n# Usage: pyenv hello <world>\n#        pyenv hi [everybody]\n# Summary: Says hello to you.\n# This is extended help.\n#\n# And paragraphs.\nexit 0\n",
+        plugin_bin.join("enchi-hello"),
+        "#!/usr/bin/env sh\n# Usage: enchi hello <world>\n#        enchi hi [everybody]\n# Summary: Says hello to you.\n# This is extended help.\n#\n# And paragraphs.\nexit 0\n",
     )
     .expect("plugin");
 
@@ -97,7 +97,7 @@ fn help_parses_external_plugin_doc_headers() {
     assert_eq!(
         report.stdout,
         vec![
-            "Usage: pyenv hello <world>\n       pyenv hi [everybody]".to_string(),
+            "Usage: enchi hello <world>\n       enchi hi [everybody]".to_string(),
             String::new(),
             "This is extended help.".to_string(),
             String::new(),
@@ -112,8 +112,8 @@ fn help_falls_back_to_plugin_summary_without_extended_text() {
     let plugin_bin = ctx.root.join("plugins").join("demo").join("bin");
     fs::create_dir_all(&plugin_bin).expect("plugin bin");
     fs::write(
-        plugin_bin.join("pyenv-hello"),
-        "#!/usr/bin/env sh\n# Usage: pyenv hello <world>\n# Summary: Says hello to you.\nexit 0\n",
+        plugin_bin.join("enchi-hello"),
+        "#!/usr/bin/env sh\n# Usage: enchi hello <world>\n# Summary: Says hello to you.\nexit 0\n",
     )
     .expect("plugin");
 
@@ -121,7 +121,7 @@ fn help_falls_back_to_plugin_summary_without_extended_text() {
     assert_eq!(
         report.stdout,
         vec![
-            "Usage: pyenv hello <world>".to_string(),
+            "Usage: enchi hello <world>".to_string(),
             String::new(),
             "Says hello to you.".to_string(),
         ]
@@ -130,7 +130,7 @@ fn help_falls_back_to_plugin_summary_without_extended_text() {
     let usage_only = cmd_help(&ctx, Some("hello"), true);
     assert_eq!(
         usage_only.stdout,
-        vec!["Usage: pyenv hello <world>".to_string()]
+        vec!["Usage: enchi hello <world>".to_string()]
     );
 }
 
@@ -140,7 +140,7 @@ fn shims_prefers_primary_launcher_per_command() {
     fs::write(ctx.shims_dir().join("python.exe"), "").expect("python exe");
     fs::write(ctx.shims_dir().join("python.cmd"), "").expect("python cmd");
     fs::write(ctx.shims_dir().join("pip.cmd"), "").expect("pip cmd");
-    fs::write(ctx.shims_dir().join(".pyenv-shims.json"), "{}").expect("manifest");
+    fs::write(ctx.shims_dir().join(".enchi-shims.json"), "{}").expect("manifest");
 
     let short = cmd_shims(&ctx, true);
     assert_eq!(short.exit_code, 0);

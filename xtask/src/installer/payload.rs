@@ -80,18 +80,9 @@ pub(crate) struct PayloadFile {
     pub config: bool,
 }
 
-/// A symbolic link the package installs (`path` -> `target`, relative to the link's directory).
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct PayloadLink {
-    /// Absolute path of the link inside the package.
-    pub path: String,
-    pub target: String,
-}
-
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub(crate) struct Payload {
     pub files: Vec<PayloadFile>,
-    pub links: Vec<PayloadLink>,
 }
 
 impl Payload {
@@ -120,11 +111,7 @@ impl Payload {
     /// Every directory that must exist for the files, shallowest first (deduplicated).
     pub(crate) fn directories(&self) -> Vec<String> {
         let mut dirs = BTreeSet::new();
-        let paths = self
-            .files
-            .iter()
-            .map(|file| &file.path)
-            .chain(self.links.iter().map(|link| &link.path));
+        let paths = self.files.iter().map(|file| &file.path);
         for path in paths {
             let mut current = String::new();
             let parts: Vec<&str> = path.trim_start_matches('/').split('/').collect();
@@ -174,18 +161,23 @@ pub(crate) fn max_glibc_minor(binary: &[u8]) -> Option<u32> {
     best
 }
 
-/// The install root for the login-shell PATH entry: an explicit `ENCHI_ROOT`, else the classic
-/// `PYENV_ROOT`, else whichever of `~/.enchi` (fresh installs) and `~/.pyenv` (pyenv-native installs
-/// that were never moved) exists, else `~/.enchi`.
+/// The install root for the login-shell PATH entry: an explicit `ENCHI_ROOT`, else `~/.enchi`, or a
+/// pyenv-native folder that has not been moved yet. Enchi's shim manifest is what tells that folder
+/// (or the one `PYENV_ROOT` names) apart from another pyenv's, whose shims are never put on PATH.
 const PROFILE_D: &str = "\
-# Enchi: put the shims for Python versions managed in ~/.enchi (or ~/.pyenv) on PATH.
+# Enchi: put the shims for Python versions managed by Enchi on PATH.
 # Installed by the enchi package; delete this file to opt out.
-_enchi_root=\"${ENCHI_ROOT:-${PYENV_ROOT:-}}\"
+_enchi_root=\"${ENCHI_ROOT:-}\"
 if [ -z \"$_enchi_root\" ]; then
-  if [ -d \"$HOME/.enchi\" ] || [ ! -d \"$HOME/.pyenv\" ]; then
-    _enchi_root=\"$HOME/.enchi\"
-  else
-    _enchi_root=\"$HOME/.pyenv\"
+  _enchi_root=\"$HOME/.enchi\"
+  if [ ! -d \"$_enchi_root\" ]; then
+    for _enchi_old in \"${PYENV_ROOT:-}\" \"$HOME/.pyenv\"; do
+      if [ -f \"$_enchi_old/shims/.enchi-shims.json\" ] || [ -f \"$_enchi_old/shims/.pyenv-shims.json\" ]; then
+        _enchi_root=\"$_enchi_old\"
+        break
+      fi
+    done
+    unset _enchi_old
   fi
 fi
 case \":$PATH:\" in
@@ -306,19 +298,7 @@ pub(crate) fn system_payload(bundle: &Bundle, layout: &Layout) -> Result<Payload
     }
 
     files.sort_by(|a, b| a.path.cmp(&b.path));
-    // Compatibility links so scripts and MCP configs written for pyenv-native keep resolving; the
-    // real executables are the `enchi*` ones above.
-    let links = [
-        (brand::LEGACY_CLI, brand::CLI),
-        (brand::LEGACY_MCP, brand::MCP),
-    ]
-    .into_iter()
-    .map(|(link, target)| PayloadLink {
-        path: format!("{prefix}/bin/{link}"),
-        target: target.to_string(),
-    })
-    .collect();
-    Ok(Payload { files, links })
+    Ok(Payload { files })
 }
 
 #[cfg(test)]
@@ -357,7 +337,6 @@ mod tests {
                 exe("/usr/bin/enchi-gui", b"GLIBC_2.35"),
                 exe("/usr/share/doc/x", b"GLIBC_2.99"),
             ],
-            links: vec![],
         };
         assert_eq!(payload.glibc_floor(), Some(35));
         assert_eq!(Payload::default().glibc_floor(), None);
@@ -367,17 +346,12 @@ mod tests {
     fn directories_are_listed_parents_first_without_duplicates() {
         let payload = Payload {
             files: vec![file("/usr/bin/enchi"), file("/usr/share/doc/x/README")],
-            links: vec![PayloadLink {
-                path: "/usr/sbin/pyenv".into(),
-                target: "enchi".into(),
-            }],
         };
         assert_eq!(
             payload.directories(),
             [
                 "/usr",
                 "/usr/bin",
-                "/usr/sbin",
                 "/usr/share",
                 "/usr/share/doc",
                 "/usr/share/doc/x"
@@ -389,7 +363,6 @@ mod tests {
     fn installed_size_rounds_up_to_kib() {
         let payload = Payload {
             files: vec![file("/a"), file("/b")],
-            links: vec![],
         };
         assert_eq!(payload.installed_size_kib(), 4);
     }
@@ -411,7 +384,8 @@ mod tests {
 
     #[test]
     fn profile_snippet_is_posix_and_guards_against_duplicates() {
-        assert!(PROFILE_D.contains("${ENCHI_ROOT:-${PYENV_ROOT:-}}"));
+        assert!(PROFILE_D.contains("${ENCHI_ROOT:-}"));
+        assert!(PROFILE_D.contains(".pyenv-shims.json"));
         assert!(PROFILE_D.contains("$HOME/.enchi"));
         assert!(PROFILE_D.contains("$HOME/.pyenv"));
         assert!(PROFILE_D.contains("case \":$PATH:\" in"));
@@ -435,7 +409,7 @@ mod tests {
     }
 
     #[test]
-    fn system_payload_installs_enchi_and_legacy_compat_links() {
+    fn system_payload_installs_enchi_and_nothing_named_after_pyenv() {
         let payload = system_payload(&fake_bundle(), &Layout::debian()).unwrap();
         let paths: Vec<&str> = payload.files.iter().map(|f| f.path.as_str()).collect();
         for expected in [
@@ -453,19 +427,7 @@ mod tests {
         }
         assert!(
             paths.iter().all(|path| !path.contains("pyenv")),
-            "no regular file keeps the old name: {paths:?}"
-        );
-        let links: Vec<(&str, &str)> = payload
-            .links
-            .iter()
-            .map(|l| (l.path.as_str(), l.target.as_str()))
-            .collect();
-        assert_eq!(
-            links,
-            [
-                ("/usr/bin/pyenv", "enchi"),
-                ("/usr/bin/pyenv-mcp", "enchi-mcp")
-            ]
+            "nothing keeps the old name: {paths:?}"
         );
         let marker = payload
             .files

@@ -8,14 +8,16 @@
 //! `remove_pep514_registration` during uninstall.
 //! Inputs: install plan / version name and the configured registry mode.
 //! Outputs: Ok when applied, skipped, or not applicable (non-Windows).
-//! Notes: company is always `PyenvNative`. Writes are HKCU-only.
+//! Notes: company is always `Enchi`. Writes are HKCU-only.
 
 use crate::config::RegistryMode;
 use crate::context::AppContext;
-use crate::error::PyenvError;
+use crate::error::EnchiError;
 use crate::install::InstallPlan;
 
-pub const PEP514_COMPANY: &str = "PyenvNative";
+pub const PEP514_COMPANY: &str = "Enchi";
+/// What releases before 1.0 registered under; their entries are removed as they are replaced.
+const PREVIOUS_PEP514_COMPANY: &str = "PyenvNative";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Pep514Spec {
@@ -104,7 +106,7 @@ fn pep514_sys_architecture(architecture: &str) -> String {
 pub fn apply_pep514_registration(
     ctx: &AppContext,
     plan: &InstallPlan,
-) -> Result<String, PyenvError> {
+) -> Result<String, EnchiError> {
     if ctx.config.windows.registry_mode != RegistryMode::Pep514 {
         return Ok("PEP-514 registration skipped (windows.registry_mode=disabled)".to_string());
     }
@@ -117,6 +119,10 @@ pub fn apply_pep514_registration(
     {
         let spec = Pep514Spec::from_plan(plan);
         write_pep514(&spec)?;
+        delete_pep514_key(&format!(
+            r"Software\Python\{PREVIOUS_PEP514_COMPANY}\{}",
+            spec.tag
+        ))?;
         Ok(format!(
             "registered PEP-514 interpreter at HKCU\\{}",
             spec.key_path()
@@ -124,16 +130,17 @@ pub fn apply_pep514_registration(
     }
 }
 
-pub fn remove_pep514_registration(version: &str) -> Result<(), PyenvError> {
+pub fn remove_pep514_registration(version: &str) -> Result<(), EnchiError> {
     let tag = version.trim();
     if tag.is_empty() {
         return Ok(());
     }
+    delete_pep514_key(&format!(r"Software\Python\{PREVIOUS_PEP514_COMPANY}\{tag}"))?;
     delete_pep514_key(&format!(r"Software\Python\{PEP514_COMPANY}\{tag}"))
 }
 
 #[cfg(windows)]
-fn write_pep514(spec: &Pep514Spec) -> Result<(), PyenvError> {
+fn write_pep514(spec: &Pep514Spec) -> Result<(), EnchiError> {
     use winreg::RegKey;
     use winreg::enums::{HKEY_CURRENT_USER, KEY_WRITE};
 
@@ -167,7 +174,7 @@ fn write_pep514(spec: &Pep514Spec) -> Result<(), PyenvError> {
 }
 
 #[cfg(windows)]
-fn delete_pep514_key(key_path: &str) -> Result<(), PyenvError> {
+fn delete_pep514_key(key_path: &str) -> Result<(), EnchiError> {
     use winreg::RegKey;
     use winreg::enums::HKEY_CURRENT_USER;
 
@@ -180,13 +187,13 @@ fn delete_pep514_key(key_path: &str) -> Result<(), PyenvError> {
 }
 
 #[cfg(not(windows))]
-fn delete_pep514_key(_key_path: &str) -> Result<(), PyenvError> {
+fn delete_pep514_key(_key_path: &str) -> Result<(), EnchiError> {
     Ok(())
 }
 
 #[cfg(windows)]
-fn registry_io(error: std::io::Error) -> PyenvError {
-    PyenvError::Io(format!("enchi: PEP-514 registry update failed: {error}"))
+fn registry_io(error: std::io::Error) -> EnchiError {
+    EnchiError::Io(format!("enchi: PEP-514 registry update failed: {error}"))
 }
 
 #[cfg(test)]
@@ -206,7 +213,7 @@ mod tests {
         assert_eq!(spec.tag, "3.14.7t");
         assert_eq!(spec.sys_version, "3.14");
         assert_eq!(spec.sys_architecture, "64bit");
-        assert_eq!(spec.key_path(), r"Software\Python\PyenvNative\3.14.7t");
+        assert_eq!(spec.key_path(), r"Software\Python\Enchi\3.14.7t");
         assert!(spec.windowed_executable.ends_with("pythonw.exe"));
     }
 

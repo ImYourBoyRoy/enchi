@@ -8,6 +8,7 @@ use std::path::PathBuf;
 use crate::catalog::{compare_version_names, latest_installed_version};
 use crate::context::AppContext;
 use crate::error::EnchiError;
+use crate::install::is_incomplete;
 use crate::path_safety::{is_safe_relative_path, path_stays_under};
 use crate::venv_paths::{
     managed_venv_dir, managed_venv_entries_for_base, managed_venv_spec, managed_venvs_root,
@@ -147,7 +148,7 @@ pub fn resolve_installed_runtime_version(
         )));
     }
 
-    if version_dir.is_dir() {
+    if version_dir.is_dir() && !is_incomplete(&version_dir) {
         return Ok(normalized.to_string());
     }
 

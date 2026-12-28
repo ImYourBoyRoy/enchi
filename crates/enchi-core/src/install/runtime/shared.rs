@@ -9,10 +9,16 @@ use crate::error::EnchiError;
 use crate::plugin::run_hook_scripts;
 use crate::shim::rehash_shims;
 
-use super::super::archive::{ensure_pip_wrappers, run_python, write_install_receipt};
+use super::super::archive::{
+    ensure_pip_wrappers, run_python, validate_python, write_install_receipt,
+};
 use super::super::report::{io_error, progress_step, sanitize_for_fs, unique_suffix};
-use super::super::runtime_support::{ensure_pip_available, upgrade_pip_latest};
-use super::super::types::{InstallOutcome, InstallPlan};
+#[cfg(windows)]
+use super::super::runtime_support::ensure_windows_runtime_aliases;
+use super::super::runtime_support::{
+    ensure_pip_available, ensure_unix_runtime_aliases, upgrade_pip_latest,
+};
+use super::super::types::{InstallOutcome, InstallPlan, install_receipt};
 
 pub(super) struct ProgressTracker<'a> {
     steps: Vec<String>,
@@ -35,8 +41,8 @@ impl<'a> ProgressTracker<'a> {
         self.steps.push(step);
     }
 
-    pub(super) fn finish(self) -> Vec<String> {
-        self.steps
+    pub(super) fn take_steps(&mut self) -> Vec<String> {
+        std::mem::take(&mut self.steps)
     }
 }
 
@@ -49,6 +55,10 @@ pub(super) fn remove_existing_install_dir(
     }
 
     if force {
+        // The receipt goes first: what is left after an interruption must not look installed.
+        if let Some(receipt) = install_receipt(&plan.install_dir) {
+            fs::remove_file(receipt).map_err(io_error)?;
+        }
         fs::remove_dir_all(&plan.install_dir).map_err(io_error)
     } else {
         Err(EnchiError::VersionAlreadyInstalled(
@@ -77,6 +87,8 @@ pub(super) fn versions_dir(plan: &InstallPlan) -> Result<&Path, EnchiError> {
         .ok_or_else(|| EnchiError::Io("enchi: invalid install directory".to_string()))
 }
 
+/// The leading dot keeps the folder out of `installed_version_names`, so it is never listed or
+/// given shims, even when an interrupted install leaves it behind.
 pub(super) fn staging_dir(versions_dir: &Path, plan: &InstallPlan, label: &str) -> PathBuf {
     versions_dir.join(format!(
         ".{label}-{}-{}",
@@ -100,7 +112,7 @@ pub(super) fn seed_progress(
     tracker.push("download", download_detail);
 }
 
-pub(super) fn create_base_venv_if_requested(
+fn create_base_venv_if_requested(
     plan: &InstallPlan,
     progress: &mut ProgressTracker<'_>,
 ) -> Result<bool, EnchiError> {
@@ -116,16 +128,17 @@ pub(super) fn create_base_venv_if_requested(
             ),
         );
         let base_venv_arg = base_venv_path.display().to_string();
+        // `--clear` replaces whatever an interrupted attempt left there.
         run_python(
             &plan.python_executable,
-            &["-m", "venv", base_venv_arg.as_str()],
+            &["-m", "venv", "--clear", base_venv_arg.as_str()],
         )?;
         base_venv_created = true;
     }
     Ok(base_venv_created)
 }
 
-pub(super) fn bootstrap_pip_with_upgrade(
+fn bootstrap_pip_with_upgrade(
     plan: &InstallPlan,
     progress: &mut ProgressTracker<'_>,
 ) -> Result<bool, EnchiError> {
@@ -152,12 +165,40 @@ pub(super) fn bootstrap_pip_with_upgrade(
     Ok(pip_available)
 }
 
-pub(super) fn finalize_install(
+/// Everything that follows once a runtime's files are in place. It is safe to run again after an
+/// interruption.
+pub(super) fn complete_install(
+    ctx: &AppContext,
+    plan: &InstallPlan,
+    progress: &mut ProgressTracker<'_>,
+) -> Result<InstallOutcome, EnchiError> {
+    // `cfg!` rather than `#[cfg]`, so that Windows still compiles the Unix helper it tests.
+    if cfg!(unix) {
+        ensure_unix_runtime_aliases(&plan.install_dir, &plan.runtime_version)?;
+    }
+    #[cfg(windows)]
+    ensure_windows_runtime_aliases(&plan.install_dir)?;
+    progress.push("aliases", "ensured python/pip aliases exist in the runtime");
+    validate_python(&plan.python_executable)?;
+    progress.push(
+        "verify",
+        format!(
+            "validated interpreter at {}",
+            plan.python_executable.display()
+        ),
+    );
+
+    let pip_bootstrapped = bootstrap_pip_with_upgrade(plan, progress)?;
+    let base_venv_created = create_base_venv_if_requested(plan, progress)?;
+    finalize_install(ctx, plan, pip_bootstrapped, base_venv_created, progress)
+}
+
+fn finalize_install(
     ctx: &AppContext,
     plan: &InstallPlan,
     pip_bootstrapped: bool,
     base_venv_created: bool,
-    mut progress: ProgressTracker<'_>,
+    progress: &mut ProgressTracker<'_>,
 ) -> Result<InstallOutcome, EnchiError> {
     let receipt_path = write_install_receipt(plan)?;
     progress.push(
@@ -174,7 +215,7 @@ pub(super) fn finalize_install(
         receipt_path,
         pip_bootstrapped,
         base_venv_created,
-        progress_steps: progress.finish(),
+        progress_steps: progress.take_steps(),
     })
 }
 

@@ -545,6 +545,15 @@ Runtime archives from native providers are checksum-verified against **publisher
 
 On Linux, macOS and Termux, CPython is compiled from the official source tarball, which must match python.org's checksum. That is the SHA-256 in its release metadata or, where that is blank, the SHA-256 recorded in the release's Sigstore bundle (the signature itself is not verified). python.org has neither for 3.8.0–3.8.13, 3.9.0–3.9.13 and 3.10.0–3.10.6, so those are checked against its MD5, which still catches a damaged or swapped download but is a weaker hash; the install says so. Enchi installs CPython and PyPy only.
 
+### Interrupted installs
+
+An install that is stopped part way (Ctrl-C, a closed terminal, a power cut) is never listed or given shims.
+
+- **Stopped after the files were in place** (during checks, pip or the base venv): `enchi install <version>` runs only the remaining steps, without downloading or building again. After installing something else, `enchi install` offers to finish it.
+- **Stopped earlier:** the partial runtime and its working folders are removed by the next `enchi install`, or by `enchi doctor --fix`. Installing the version again reuses the downloaded archive. A half-compiled build is not resumed, because a compiler stopped mid-write can leave files that link into a broken Python.
+
+`enchi versions` and `enchi doctor` say which of these applies. Leftovers of an older release, which kept no record, are removed too; if a runtime sits beside them and may be partial, Enchi leaves it and suggests `enchi install --force <version>`.
+
 ### Preview an install plan before downloading or building
 
 ```powershell

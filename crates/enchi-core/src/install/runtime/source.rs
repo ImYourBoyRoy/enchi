@@ -7,21 +7,22 @@ use crate::context::AppContext;
 use crate::error::EnchiError;
 use crate::preflight::ensure_source_build_ready;
 
-use super::super::archive::{download_package, extract_archive, validate_python};
+use super::super::archive::{download_package, extract_archive};
+use super::super::pending::{Claim, Stage};
 use super::super::report::io_error;
-use super::super::runtime_support::{build_cpython_source_install, ensure_unix_runtime_aliases};
+use super::super::runtime_support::build_cpython_source_install;
 use super::super::types::{InstallOutcome, InstallPlan};
 use super::shared::{
-    ProgressTracker, bootstrap_pip_with_upgrade, cleanup_paths, create_base_venv_if_requested,
-    finalize_install, remove_existing_install_dir, run_before_install_hooks, seed_progress,
-    staging_dir, versions_dir,
+    ProgressTracker, cleanup_paths, complete_install, remove_existing_install_dir,
+    run_before_install_hooks, seed_progress, staging_dir, versions_dir,
 };
 
 pub(super) fn install_runtime_via_cpython_source(
     ctx: &AppContext,
     plan: &InstallPlan,
     force: bool,
-    on_progress: Option<&mut dyn FnMut(&str)>,
+    claim: &Claim,
+    progress: &mut ProgressTracker<'_>,
 ) -> Result<InstallOutcome, EnchiError> {
     // Before anything is removed or downloaded.
     ensure_source_build_ready()?;
@@ -29,12 +30,10 @@ pub(super) fn install_runtime_via_cpython_source(
     run_before_install_hooks(ctx, plan)?;
 
     let versions_dir = versions_dir(plan)?;
-    fs::create_dir_all(versions_dir).map_err(io_error)?;
     let source_dir = staging_dir(versions_dir, plan, "building-source");
     let build_dir = staging_dir(versions_dir, plan, "building-work");
-    let mut progress = ProgressTracker::new(on_progress);
     seed_progress(
-        &mut progress,
+        progress,
         plan,
         format!("fetching source archive from {}", plan.download_url),
     );
@@ -66,6 +65,7 @@ pub(super) fn install_runtime_via_cpython_source(
             &ctx.root.join("logs"),
             Some(&mut build_progress),
         )?;
+        claim.record(Stage::Placed, plan)?;
         progress.push(
             "install",
             format!(
@@ -73,24 +73,7 @@ pub(super) fn install_runtime_via_cpython_source(
                 plan.install_dir.display()
             ),
         );
-        ensure_unix_runtime_aliases(&plan.install_dir, &plan.runtime_version)?;
-        progress.push(
-            "aliases",
-            "ensured python/pip aliases exist in the runtime bin directory",
-        );
-        validate_python(&plan.python_executable)?;
-        progress.push(
-            "verify",
-            format!(
-                "validated interpreter at {}",
-                plan.python_executable.display()
-            ),
-        );
-
-        let pip_bootstrapped = bootstrap_pip_with_upgrade(plan, &mut progress)?;
-
-        let base_venv_created = create_base_venv_if_requested(plan, &mut progress)?;
-        finalize_install(ctx, plan, pip_bootstrapped, base_venv_created, progress)
+        complete_install(ctx, plan, progress)
     })();
 
     cleanup_paths(&[source_dir.as_path(), build_dir.as_path()]);

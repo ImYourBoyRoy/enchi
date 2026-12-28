@@ -60,3 +60,6 @@ doctor-fix-openssl-brew = TLS 対応の CPython ビルドに必要な Homebrew O
 doctor-fix-build-packages = Python のビルドに必要なシステムパッケージをインストール ({ $packages })
 doctor-fix-source-deps = { $platform } で必要なネイティブソースビルド前提条件をインストールする
 doctor-fix-missing-venv = 欠けている管理対象 venv の選択 `{ $value }` を再作成または再指定する
+doctor-interrupted-installs = 中断されたインストール: { $versions }
+doctor-fix-interrupted-installs = 中断された { $versions } のインストールを完了するか削除する
+doctor-fix-unsure-install = { $versions } は一部しかインストールされていない可能性があります。再インストールすると置き換えられます

@@ -60,3 +60,6 @@ doctor-fix-openssl-brew = Install Homebrew OpenSSL headers required for TLS-capa
 doctor-fix-build-packages = Install the system packages for building Python ({ $packages })
 doctor-fix-source-deps = Install the native source-build prerequisites required on { $platform }
 doctor-fix-missing-venv = Recreate or repoint the missing managed venv selection `{ $value }`
+doctor-interrupted-installs = Interrupted installs: { $versions }
+doctor-fix-interrupted-installs = Finish or remove the interrupted installs of { $versions }
+doctor-fix-unsure-install = { $versions } may be only partly installed; installing it again replaces it

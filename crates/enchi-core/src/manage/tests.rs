@@ -98,6 +98,27 @@ mod cases {
     }
 
     #[test]
+    fn versions_leaves_out_install_staging_folders() {
+        let (_temp, ctx) = test_context();
+        for name in [
+            "3.14.1",
+            ".building-source-3.14.1-1-2",
+            ".building-work-3.14.1-1-2",
+            ".installing-3.13.2-1-2",
+        ] {
+            fs::create_dir_all(ctx.versions_dir().join(name)).expect("version");
+        }
+
+        let options = VersionsCommandOptions {
+            bare: true,
+            ..VersionsCommandOptions::default()
+        };
+        let report = cmd_versions(&ctx, &options);
+        assert_eq!(report.exit_code, 0);
+        assert_eq!(report.stdout, vec!["3.14.1".to_string()]);
+    }
+
+    #[test]
     fn versions_executables_are_deduplicated() {
         let (_temp, ctx) = test_context();
         if cfg!(windows) {

@@ -60,3 +60,6 @@ doctor-fix-openssl-brew = TLS yetenekli CPython derlemeleri için gerekli Homebr
 doctor-fix-build-packages = Python derlemek için gereken sistem paketlerini yükle ({ $packages })
 doctor-fix-source-deps = { $platform } üzerinde gereken yerel kaynak derleme önkoşullarını kur
 doctor-fix-missing-venv = Eksik yönetilen venv seçimini `{ $value }` yeniden oluştur veya yeniden işaret et
+doctor-interrupted-installs = Yarıda kesilen kurulumlar: { $versions }
+doctor-fix-interrupted-installs = Yarıda kesilen { $versions } kurulumlarını tamamla veya kaldır
+doctor-fix-unsure-install = { $versions } yalnızca kısmen kurulmuş olabilir; yeniden kurmak onun yerini alır

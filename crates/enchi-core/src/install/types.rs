@@ -33,7 +33,7 @@ pub struct InstallCommandOptions {
     pub versions: Vec<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct InstallPlan {
     pub requested_version: String,
     pub resolved_version: String,

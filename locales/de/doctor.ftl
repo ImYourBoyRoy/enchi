@@ -60,3 +60,6 @@ doctor-fix-openssl-brew = Homebrew-OpenSSL-Header installieren, die für TLS-fä
 doctor-fix-build-packages = Systempakete zum Bauen von Python installieren ({ $packages })
 doctor-fix-source-deps = Die nativen Quellbuild-Voraussetzungen installieren, die auf { $platform } erforderlich sind
 doctor-fix-missing-venv = Die fehlende verwaltete venv-Auswahl `{ $value }` neu erstellen oder neu zuweisen
+doctor-interrupted-installs = Unterbrochene Installationen: { $versions }
+doctor-fix-interrupted-installs = Unterbrochene Installationen von { $versions } abschließen oder entfernen
+doctor-fix-unsure-install = { $versions } ist möglicherweise nur teilweise installiert; eine erneute Installation ersetzt es

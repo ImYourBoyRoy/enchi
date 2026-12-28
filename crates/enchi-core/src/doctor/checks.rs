@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 
 use crate::context::AppContext;
 use crate::executable::find_system_python_command;
+use crate::install::interrupted;
 use crate::migrate::Machine;
 use crate::runtime::search_path_entries;
 use crate::version::{SelectedVersions, resolve_selected_versions};
@@ -18,6 +19,21 @@ use super::types::{DoctorCheck, DoctorOptions, DoctorStatus};
 
 fn i18n(id: &str) -> String {
     crate::i18n::lookup(id)
+}
+
+fn interrupted_install_check(versions_dir: &Path) -> Option<DoctorCheck> {
+    let versions = interrupted(versions_dir)
+        .into_iter()
+        .map(|(name, _)| name)
+        .collect::<Vec<_>>();
+    (!versions.is_empty()).then(|| DoctorCheck {
+        name: "interrupted-installs".to_string(),
+        status: DoctorStatus::Warn,
+        detail: i18n_args(
+            "doctor-interrupted-installs",
+            &[("versions", versions.join(", "))],
+        ),
+    })
 }
 
 fn i18n_args(id: &str, pairs: &[(&str, String)]) -> String {
@@ -141,6 +157,7 @@ pub(super) fn collect_checks_for_platform(
     }
 
     checks.extend(selected_env_checks(&selected));
+    checks.extend(interrupted_install_check(&versions_dir));
     checks.push(shim_launcher_integrity_check(ctx));
     checks.push(functional_shim_check(ctx, &selected));
     checks.push(plugin_path_search_check(ctx));

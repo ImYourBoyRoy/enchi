@@ -234,7 +234,7 @@ This is why `install --list` defaults to provider-backed installable versions in
 
 ### Fallback compatibility path
 
-- **Publisher checksums**: CPython source tarballs and PyPy archives are checked against publisher metadata fetched at install time (local `.digest` sidecars only if the publisher cannot be reached). NuGet SHA-512 is taken from `api.nuget.org`; a download-URL sidecar is used only when the nupkg host is nuget.org and the catalog cannot be reached.
+- **Publisher checksums**: CPython source tarballs (SHA-256 from the release metadata or the Sigstore bundle, MD5 only for old releases that have neither) and PyPy archives are checked against publisher metadata fetched at install time (local `.digest` sidecars only if the publisher cannot be reached). NuGet SHA-512 is taken from `api.nuget.org`; a download-URL sidecar is used only when the nupkg host is nuget.org and the catalog cannot be reached.
 
 This gives the project a native path for the most important cases while keeping a broader compatibility escape hatch on POSIX systems.
 

@@ -10,6 +10,7 @@ bzip2.workspace = true
 fluent-langneg.workspace = true
 fluent-templates.workspace = true
 hex.workspace = true
+md-5.workspace = true
 flate2.workspace = true
 reqwest = { workspace = true, features = ["blocking", "rustls"] }
 serde.workspace = true

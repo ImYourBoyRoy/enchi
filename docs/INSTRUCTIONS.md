@@ -541,9 +541,9 @@ enchi install 3.12
 enchi install pypy3.11
 ```
 
-Runtime archives from native providers are checksum-verified against **publisher metadata fetched at install time** (NuGet SHA-512 from `api.nuget.org` registration first, python.org release-file SHA-256, pypy.org checksums page). Download-URL `.sha512` sidecars are used for NuGet only when the nupkg host is `nuget.org` and the catalog cannot be reached. Hashes are not hardcoded per version. A failed verify deletes the cached download and aborts.
+Runtime archives from native providers are checksum-verified against **publisher metadata fetched at install time** (NuGet SHA-512 from `api.nuget.org` registration first, python.org release-file SHA-256 or the SHA-256 recorded in the release's Sigstore bundle, pypy.org checksums page). Download-URL `.sha512` sidecars are used for NuGet only when the nupkg host is `nuget.org` and the catalog cannot be reached. Hashes are not hardcoded per version. A failed verify deletes the cached download and aborts.
 
-On Linux, macOS and Termux, CPython is compiled from the official source tarball, which must match the publisher SHA-256. Enchi installs CPython and PyPy only.
+On Linux, macOS and Termux, CPython is compiled from the official source tarball, which must match python.org's checksum. That is the SHA-256 in its release metadata or, where that is blank, the SHA-256 recorded in the release's Sigstore bundle (the signature itself is not verified). python.org has neither for 3.8.0–3.8.13, 3.9.0–3.9.13 and 3.10.0–3.10.6, so those are checked against its MD5, which still catches a damaged or swapped download but is a weaker hash; the install says so. Enchi installs CPython and PyPy only.
 
 ### Preview an install plan before downloading or building
 

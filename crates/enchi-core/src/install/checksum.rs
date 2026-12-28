@@ -7,8 +7,11 @@
 //! before reusing a cached file.
 //! Inputs: install plan URL/provider, optional cached sidecar, live HTTP metadata.
 //! Outputs: Ok when the file matches; ChecksumMismatch / MissingChecksum otherwise.
-//! Notes: NuGet SHA-512 comes from the registration catalog; CPython source SHA-256
-//! from python.org's release-file API; PyPy SHA-256 from pypy.org/checksums.html.
+//! Notes: NuGet SHA-512 comes from the registration catalog; PyPy SHA-256 from
+//! pypy.org/checksums.html. CPython source SHA-256 comes from python.org's release-file API,
+//! or, for the many releases where that field is blank, from the release's Sigstore bundle
+//! (its recorded digest; the signature itself is not verified). The oldest releases have
+//! neither, only an MD5.
 
 use std::fs;
 use std::io::Read;
@@ -19,6 +22,7 @@ use crate::error::EnchiError;
 use crate::http::build_blocking_client;
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD as BASE64;
+use md5::Md5;
 use serde::Deserialize;
 use sha2::{Digest, Sha256, Sha512};
 
@@ -34,6 +38,7 @@ const NUGET_REGISTRATION_BASE: &str = "https://api.nuget.org/v3/registration5-se
 pub(super) enum DigestAlg {
     Sha256,
     Sha512,
+    Md5,
 }
 
 impl DigestAlg {
@@ -41,6 +46,7 @@ impl DigestAlg {
         match self {
             Self::Sha256 => "sha256",
             Self::Sha512 => "sha512",
+            Self::Md5 => "md5",
         }
     }
 
@@ -48,6 +54,7 @@ impl DigestAlg {
         match value.trim().to_ascii_lowercase().as_str() {
             "sha256" | "sha-256" => Some(Self::Sha256),
             "sha512" | "sha-512" => Some(Self::Sha512),
+            "md5" => Some(Self::Md5),
             _ => None,
         }
     }
@@ -64,7 +71,7 @@ pub(super) fn verify_package_digest(
     ctx: &AppContext,
     plan: &InstallPlan,
     path: &Path,
-) -> Result<(), EnchiError> {
+) -> Result<DigestAlg, EnchiError> {
     let expected = resolve_expected_digest(ctx, plan)?;
     let actual = hash_file(path, expected.alg)?;
     if actual != expected.bytes {
@@ -77,7 +84,7 @@ pub(super) fn verify_package_digest(
     }
 
     write_digest_sidecar(path, &expected)?;
-    Ok(())
+    Ok(expected.alg)
 }
 
 pub(super) fn resolve_expected_digest(
@@ -129,6 +136,17 @@ pub(super) fn hash_file(path: &Path, alg: DigestAlg) -> Result<Vec<u8>, EnchiErr
         }
         DigestAlg::Sha512 => {
             let mut hasher = Sha512::new();
+            loop {
+                let read = file.read(&mut buffer).map_err(io_error)?;
+                if read == 0 {
+                    break;
+                }
+                hasher.update(&buffer[..read]);
+            }
+            Ok(hasher.finalize().to_vec())
+        }
+        DigestAlg::Md5 => {
+            let mut hasher = Md5::new();
             loop {
                 let read = file.read(&mut buffer).map_err(io_error)?;
                 if read == 0 {
@@ -317,18 +335,71 @@ fn fetch_python_org_source_digest(plan: &InstallPlan) -> Result<ExpectedDigest, 
                 plan.download_url
             ))
         })?;
-    let sha = file.sha256_sum.trim();
-    if sha.len() != 64 || !sha.chars().all(|ch| ch.is_ascii_hexdigit()) {
-        return Err(EnchiError::MissingChecksum(format!(
-            "{} (python.org sha256_sum missing)",
-            plan.download_url
-        )));
+    python_org_file_digest(file, &plan.download_url, &files_url, http_get_text)
+}
+
+/// The strongest digest python.org publishes for one release file.
+fn python_org_file_digest(
+    file: &PythonReleaseFile,
+    download_url: &str,
+    files_url: &str,
+    fetch: impl Fn(&str) -> Result<String, EnchiError>,
+) -> Result<ExpectedDigest, EnchiError> {
+    let missing = |why: &str| EnchiError::MissingChecksum(format!("{download_url} ({why})"));
+
+    if let Some(bytes) = hex_digest(file.sha256_sum.as_deref(), 32) {
+        return Ok(ExpectedDigest {
+            alg: DigestAlg::Sha256,
+            bytes,
+            source: files_url.to_string(),
+        });
     }
+
+    // A listed bundle that cannot be used is an error: never drop to MD5 because of it.
+    let bundle_url = file.sigstore_bundle_file.as_deref().unwrap_or("").trim();
+    if !bundle_url.is_empty() {
+        if !is_python_org_https(bundle_url) {
+            return Err(missing("its Sigstore bundle is not on python.org"));
+        }
+        let bytes = sigstore_bundle_sha256(&fetch(bundle_url)?)
+            .ok_or_else(|| missing("its Sigstore bundle holds no SHA-256"))?;
+        return Ok(ExpectedDigest {
+            alg: DigestAlg::Sha256,
+            bytes,
+            source: bundle_url.to_string(),
+        });
+    }
+
+    let bytes = hex_digest(file.md5_sum.as_deref(), 16)
+        .ok_or_else(|| missing("python.org publishes no checksum for it"))?;
     Ok(ExpectedDigest {
-        alg: DigestAlg::Sha256,
-        bytes: hex::decode(sha).map_err(io_error_from_hex)?,
-        source: files_url,
+        alg: DigestAlg::Md5,
+        bytes,
+        source: files_url.to_string(),
     })
+}
+
+fn hex_digest(value: Option<&str>, length: usize) -> Option<Vec<u8>> {
+    hex::decode(value?.trim())
+        .ok()
+        .filter(|bytes| bytes.len() == length)
+}
+
+fn is_python_org_https(url: &str) -> bool {
+    reqwest::Url::parse(url)
+        .is_ok_and(|url| url.scheme() == "https" && url.host_str() == Some("www.python.org"))
+}
+
+fn sigstore_bundle_sha256(body: &str) -> Option<Vec<u8>> {
+    let bundle = serde_json::from_str::<SigstoreBundle>(body).ok()?;
+    let digest = bundle.message_signature?.message_digest;
+    if digest.algorithm != "SHA2_256" {
+        return None;
+    }
+    BASE64
+        .decode(digest.digest)
+        .ok()
+        .filter(|bytes| bytes.len() == 32)
 }
 
 fn fetch_pypy_digest(ctx: &AppContext, plan: &InstallPlan) -> Result<ExpectedDigest, EnchiError> {
@@ -449,10 +520,6 @@ fn http_get_text(url: &str) -> Result<String, EnchiError> {
         .map_err(|error| EnchiError::Io(format!("enchi: failed to read {url}: {error}")))
 }
 
-fn io_error_from_hex(error: hex::FromHexError) -> EnchiError {
-    EnchiError::Io(format!("enchi: invalid hex digest: {error}"))
-}
-
 #[derive(Debug, Deserialize)]
 struct NugetRegistration {
     #[serde(rename = "catalogEntry")]
@@ -483,7 +550,29 @@ struct PythonRelease {
 struct PythonReleaseFile {
     url: String,
     #[serde(default)]
-    sha256_sum: String,
+    sha256_sum: Option<String>,
+    #[serde(default)]
+    sigstore_bundle_file: Option<String>,
+    #[serde(default)]
+    md5_sum: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+struct SigstoreBundle {
+    #[serde(rename = "messageSignature")]
+    message_signature: Option<SigstoreMessageSignature>,
+}
+
+#[derive(Debug, Deserialize)]
+struct SigstoreMessageSignature {
+    #[serde(rename = "messageDigest")]
+    message_digest: SigstoreMessageDigest,
+}
+
+#[derive(Debug, Deserialize)]
+struct SigstoreMessageDigest {
+    algorithm: String,
+    digest: String,
 }
 
 #[cfg(test)]
@@ -622,6 +711,87 @@ mod tests {
         let plan = sample_plan(&cache, "https://example.invalid/Python-3.14.0.tgz");
         let error = verify_package_digest(&ctx, &plan, &cache).expect_err("mismatch");
         assert!(matches!(error, EnchiError::ChecksumMismatch { .. }));
+    }
+
+    const BLANK_SHA256_BUNDLE: &str =
+        "https://www.python.org/ftp/python/3.13.1/Python-3.13.1.tgz.sigstore";
+    const ABC_SHA256: &str = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+    const ABC_MD5: &str = "900150983cd24fb0d6963f7d28e17f72";
+
+    fn release_file(sha256: &str, bundle: &str, md5: &str) -> super::PythonReleaseFile {
+        serde_json::from_value(serde_json::json!({
+            "url": "https://www.python.org/ftp/python/3.13.1/Python-3.13.1.tgz",
+            "sha256_sum": sha256,
+            "sigstore_bundle_file": bundle,
+            "md5_sum": md5,
+        }))
+        .expect("release file")
+    }
+
+    fn digest_of(
+        file: &super::PythonReleaseFile,
+        bundle_body: Option<&str>,
+    ) -> Result<super::ExpectedDigest, crate::error::EnchiError> {
+        super::python_org_file_digest(file, "download", "files", |url| {
+            bundle_body
+                .map(ToOwned::to_owned)
+                .ok_or_else(|| crate::error::EnchiError::Io(format!("cannot fetch {url}")))
+        })
+    }
+
+    fn bundle(algorithm: &str) -> String {
+        use base64::Engine;
+        let digest = super::BASE64.encode(hex::decode(ABC_SHA256).expect("hex"));
+        format!(
+            r#"{{"mediaType":"x","messageSignature":{{"messageDigest":{{"algorithm":"{algorithm}","digest":"{digest}"}},"signature":"c2ln"}}}}"#
+        )
+    }
+
+    #[test]
+    fn the_published_sha256_is_preferred() {
+        let file = release_file(ABC_SHA256, BLANK_SHA256_BUNDLE, ABC_MD5);
+        let digest = digest_of(&file, None).expect("digest");
+        assert_eq!(digest.alg, DigestAlg::Sha256);
+        assert_eq!(digest.source, "files");
+    }
+
+    #[test]
+    fn a_blank_sha256_is_read_from_the_sigstore_bundle() {
+        let file = release_file("", BLANK_SHA256_BUNDLE, ABC_MD5);
+        let digest = digest_of(&file, Some(&bundle("SHA2_256"))).expect("digest");
+        assert_eq!(digest.alg, DigestAlg::Sha256);
+        assert_eq!(hex::encode(digest.bytes), ABC_SHA256);
+        assert_eq!(digest.source, BLANK_SHA256_BUNDLE);
+    }
+
+    #[test]
+    fn a_listed_bundle_that_cannot_be_used_never_falls_back_to_md5() {
+        let file = release_file("", BLANK_SHA256_BUNDLE, ABC_MD5);
+        assert!(digest_of(&file, None).is_err());
+        assert!(digest_of(&file, Some("<html>")).is_err());
+        assert!(digest_of(&file, Some(&bundle("SHA2_512"))).is_err());
+
+        let elsewhere = release_file("", "https://evil.example/x.sigstore", ABC_MD5);
+        assert!(digest_of(&elsewhere, Some(&bundle("SHA2_256"))).is_err());
+    }
+
+    #[test]
+    fn only_a_release_with_neither_is_checked_by_md5() {
+        let file = release_file("", "", ABC_MD5);
+        let digest = digest_of(&file, None).expect("digest");
+        assert_eq!(digest.alg, DigestAlg::Md5);
+        assert!(digest_of(&release_file("", "", ""), None).is_err());
+
+        let mut data = NamedTempFile::new().expect("temp");
+        data.write_all(b"abc").expect("write");
+        assert_eq!(
+            hash_file(data.path(), DigestAlg::Md5).expect("md5"),
+            digest.bytes
+        );
+
+        super::write_digest_sidecar(data.path(), &digest).expect("sidecar");
+        assert_eq!(super::read_digest_sidecar(data.path()), Some(digest));
+        let _ = std::fs::remove_file(super::digest_sidecar_path(data.path()));
     }
 
     #[test]

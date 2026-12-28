@@ -18,7 +18,7 @@ use crate::error::EnchiError;
 use crate::http::build_blocking_client;
 use crate::process::EnchiCommandExt;
 
-use super::checksum::{read_digest_sidecar, verify_package_digest};
+use super::checksum::{DigestAlg, read_digest_sidecar, verify_package_digest};
 use super::report::{io_error, pip_wrapper_names, sanitize_for_fs};
 use super::types::{INSTALL_RECEIPT_FILE, InstallPlan, InstallReceipt};
 
@@ -29,7 +29,8 @@ pub(super) fn download_package(
 ) -> Result<(), EnchiError> {
     if plan.cache_path.is_file() {
         match verify_package_digest(ctx, plan, &plan.cache_path) {
-            Ok(()) => {
+            Ok(alg) => {
+                report_weak_digest(alg, &mut on_progress);
                 if let Some(callback) = on_progress.as_mut() {
                     callback(format!(
                         "using cached package at {}",
@@ -134,11 +135,25 @@ pub(super) fn download_package(
             plan.cache_path.display()
         ));
     }
-    if let Err(error) = verify_package_digest(ctx, plan, &plan.cache_path) {
-        let _ = fs::remove_file(&plan.cache_path);
-        return Err(error);
+    match verify_package_digest(ctx, plan, &plan.cache_path) {
+        Ok(alg) => {
+            report_weak_digest(alg, &mut on_progress);
+            Ok(())
+        }
+        Err(error) => {
+            let _ = fs::remove_file(&plan.cache_path);
+            Err(error)
+        }
     }
-    Ok(())
+}
+
+/// Says so when a download could only be checked by MD5.
+fn report_weak_digest(alg: DigestAlg, on_progress: &mut Option<&mut dyn FnMut(String)>) {
+    if alg == DigestAlg::Md5
+        && let Some(callback) = on_progress.as_mut()
+    {
+        callback("python.org publishes only an MD5 for this old release; it matched".to_string());
+    }
 }
 
 pub(super) fn extract_archive(plan: &InstallPlan, destination: &Path) -> Result<(), EnchiError> {

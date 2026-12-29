@@ -23,6 +23,12 @@ pub(crate) fn is_link(path: &Path) -> bool {
     }
 }
 
+/// Remove `dir` if it is an empty folder. A link is never taken for one: Windows would remove a
+/// junction here whatever it leads to.
+pub(crate) fn remove_if_empty(dir: &Path) -> bool {
+    !is_link(dir) && fs::remove_dir(dir).is_ok()
+}
+
 /// Remove a link itself. What it points at is not touched.
 pub(crate) fn remove_link(link: &Path) -> io::Result<()> {
     // A Windows directory link or junction is removed as a directory, a file link as a file.

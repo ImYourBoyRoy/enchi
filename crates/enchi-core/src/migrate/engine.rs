@@ -217,7 +217,7 @@ fn finish_building(marker: &Path, target: &Path, succeeded: bool) {
 /// Remove what an interrupted attempt left at `target`. A folder this migration did not start,
 /// such as an environment the person made there themselves, is never deleted.
 fn clear_half_built(boundary: &Path, target: &Path, marker: &Path) -> Result<(), String> {
-    if !target.exists() || fs::remove_dir(target).is_ok() {
+    if !target.exists() || crate::removal::remove_if_empty(target) {
         return Ok(());
     }
     if !marker.is_file() {
@@ -557,7 +557,11 @@ fn has_every_package(old: &Path, new: &Path) -> bool {
 /// The names of the distributions in the `site-packages` of the Python at `prefix`.
 fn installed_packages(prefix: &Path) -> std::collections::BTreeSet<String> {
     let entries = |dir: PathBuf| fs::read_dir(dir).into_iter().flatten().flatten();
-    let mut folders = vec![prefix.join("Lib").join("site-packages")];
+    let mut folders = vec![
+        prefix.join("Lib").join("site-packages"),
+        // PyPy 2.7 and 3.7 on Linux and macOS.
+        prefix.join("site-packages"),
+    ];
     for lib in ["lib", "lib64"] {
         folders.extend(entries(prefix.join(lib)).map(|entry| entry.path().join("site-packages")));
     }

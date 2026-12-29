@@ -326,6 +326,17 @@ pub(super) fn plan(
         else {
             continue;
         };
+        // A leading dot marks an install's working folders and set-aside copies.
+        if name.starts_with('.') {
+            add(
+                &mut plan,
+                ItemKind::Runtime,
+                &name,
+                Action::Leave,
+                "left over from an interrupted install".to_string(),
+            );
+            continue;
+        }
         if super::engine::is_link(&path) {
             add(
                 &mut plan,
@@ -405,6 +416,16 @@ pub(super) fn plan(
     }
     for (runtime, name, path) in venv_paths {
         let spec = format!("{runtime}/envs/{name}");
+        if name.starts_with(".replaced-") {
+            add(
+                &mut plan,
+                ItemKind::Venv,
+                &spec,
+                Action::Leave,
+                "left over from an interrupted replacement".to_string(),
+            );
+            continue;
+        }
         if skipped(&spec) || skipped(&name) {
             add(
                 &mut plan,

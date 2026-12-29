@@ -96,6 +96,30 @@ fn a_runtime_the_install_did_not_make_is_never_removed() {
 }
 
 #[test]
+fn a_forced_reinstall_cut_short_gives_the_old_runtime_back() {
+    let temp = tempfile::tempdir().unwrap();
+    let ctx = context(temp.path());
+    // Cut off during the download, and then during the build.
+    for built in [false, true] {
+        let (runtime, staging) = interrupted_at(&ctx, "3.14.1", Stage::Building);
+        if !built {
+            fs::remove_dir_all(&runtime).unwrap();
+            fs::remove_dir_all(&staging).unwrap();
+        }
+        let parked = ctx
+            .versions_dir()
+            .join(format!(".replaced-3.14.1-{}-1", std::process::id()));
+        fs::create_dir_all(&parked).unwrap();
+        fs::write(parked.join("installed-by-hand"), "keep").unwrap();
+
+        assert_eq!(discard_interrupted(&ctx.versions_dir()), ["3.14.1"]);
+        assert!(runtime.join("installed-by-hand").is_file());
+        assert!(!parked.exists() && !has_record(&ctx, "3.14.1"));
+        fs::remove_dir_all(&runtime).unwrap();
+    }
+}
+
+#[test]
 fn an_install_that_is_still_running_is_left_alone() {
     let temp = tempfile::tempdir().unwrap();
     let ctx = context(temp.path());

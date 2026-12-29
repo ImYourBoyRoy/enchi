@@ -18,7 +18,7 @@ use crate::error::EnchiError;
 use crate::fs_util::process_exists;
 use crate::removal;
 
-use super::report::io_error;
+use super::report::{io_error, sanitize_for_fs};
 use super::types::{InstallPlan, install_receipt};
 
 const RECORD_PREFIX: &str = ".install-";
@@ -205,11 +205,18 @@ impl Claim {
     }
 
     /// Remove what was left behind. The runtime folder goes only when it carries the mark of an
-    /// install that made it and never completed it.
+    /// install that made it and never completed it. A runtime that install had moved out of the
+    /// way to replace is put back.
     pub(super) fn discard(&self) -> Result<(), EnchiError> {
         let install_dir = self.versions_dir.join(&self.name);
         if is_incomplete(&install_dir) && !removal::has_nested_envs(&install_dir) {
             removal::remove_tree(&self.versions_dir, &install_dir).map_err(io_error)?;
+        }
+        if let Some(record) = read_record(&self.versions_dir, &self.name)
+            && !install_dir.exists()
+            && let Some(parked) = set_aside_by(&self.versions_dir, &self.name, record.pid)
+        {
+            fs::rename(parked, &install_dir).map_err(io_error)?;
         }
         self.forget();
         Ok(())
@@ -231,13 +238,14 @@ fn classify(versions_dir: &Path, name: &str, trust_pid: bool) -> Leftover {
 
     let path = record_path(versions_dir, name);
     if path.is_file() {
-        let record = fs::read(&path)
-            .ok()
-            .and_then(|bytes| serde_json::from_slice::<Record>(&bytes).ok());
+        let record = read_record(versions_dir, name);
         if trust_pid && record.as_ref().is_some_and(|r| process_exists(r.pid)) {
             return Leftover::Running;
         }
-        if completed || (!install_dir.exists() && staging.is_empty()) {
+        let set_aside = record
+            .as_ref()
+            .is_some_and(|r| set_aside_by(versions_dir, name, r.pid).is_some());
+        if completed || (!install_dir.exists() && staging.is_empty() && !set_aside) {
             return Leftover::None;
         }
         // A folder without the mark is not the one the recorded install made: a migration or the
@@ -267,6 +275,22 @@ fn classify(versions_dir: &Path, name: &str, trust_pid: bool) -> Leftover {
     } else {
         Leftover::Discardable
     }
+}
+
+fn read_record(versions_dir: &Path, name: &str) -> Option<Record> {
+    let bytes = fs::read(record_path(versions_dir, name)).ok()?;
+    serde_json::from_slice(&bytes).ok()
+}
+
+/// The copy of this version that process `pid` set aside to replace it.
+fn set_aside_by(versions_dir: &Path, version: &str, pid: u32) -> Option<PathBuf> {
+    let prefix = format!(".replaced-{}-{pid}-", sanitize_for_fs(version));
+    entry_names(versions_dir)
+        .find(|name| {
+            name.strip_prefix(&prefix)
+                .is_some_and(|millis| millis.parse::<u128>().is_ok())
+        })
+        .map(|name| versions_dir.join(name))
 }
 
 /// Every version with a record or working folders.

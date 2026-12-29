@@ -468,7 +468,7 @@ fn create_managed_venv(
 
     // An empty folder holds nothing to lose.
     let mut replaced = SetAside::nothing(&venv_path);
-    if venv_path.exists() && fs::remove_dir(&venv_path).is_err() {
+    if venv_path.exists() && !removal::remove_if_empty(&venv_path) {
         if !force {
             let spec = managed_venv_spec(&resolved_version, name);
             return Err(EnchiError::Io(format!(
@@ -1035,7 +1035,7 @@ pub fn rebuild_venv_in_root(
         resolve_installed_runtime_version(dest, runtime).map_err(|error| error.to_string())?;
     let destination = managed_venv_dir(dest, &runtime_version, name);
     // Whatever is already there is somebody's environment: only an empty folder gives way.
-    if destination.exists() && fs::remove_dir(&destination).is_err() {
+    if destination.exists() && !removal::remove_if_empty(&destination) {
         return Err(format!(
             "{} already exists; move it elsewhere or remove it with `enchi venv delete`",
             destination.display()

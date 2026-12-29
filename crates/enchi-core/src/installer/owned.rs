@@ -168,7 +168,7 @@ pub(crate) fn data_items(layout: &InstallLayout) -> Vec<Item> {
             && (working_folder || removal::has_receipt(&path) || removal::is_incomplete(&path))
             && !removal::has_nested_envs(&path)
         {
-            items.push(tree(&versions, path));
+            items.push(tree(&versions, path.clone()));
         }
         // The record and lock of an install that was cut off.
         let record = name.starts_with(".install-")

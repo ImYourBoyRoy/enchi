@@ -55,7 +55,7 @@ pub(super) fn set_aside_existing_install(
 ) -> Result<SetAside, EnchiError> {
     let install_dir = &plan.install_dir;
     // An empty folder holds nothing to lose.
-    if !install_dir.exists() || fs::remove_dir(install_dir).is_ok() {
+    if !install_dir.exists() || removal::remove_if_empty(install_dir) {
         return Ok(SetAside::nothing(install_dir));
     }
     if !force {

@@ -8,7 +8,7 @@ use crate::command::CommandReport;
 use crate::context::AppContext;
 use crate::error::EnchiError;
 use crate::install::interrupted_notes;
-use crate::path_safety::{is_safe_relative_path, path_stays_under};
+use crate::path_safety::is_safe_relative_path;
 use crate::plugin::run_hook_scripts;
 use crate::removal;
 use crate::runtime::{collect_shim_names_from_prefix, inventory_roots_for_version};

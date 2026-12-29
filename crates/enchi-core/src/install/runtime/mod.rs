@@ -9,6 +9,7 @@ use std::fs;
 
 use crate::context::AppContext;
 use crate::error::EnchiError;
+use crate::removal;
 
 use super::pending::{Claim, Leftover, Stage, discard_interrupted};
 use super::report::io_error;
@@ -61,7 +62,7 @@ pub(super) fn install_runtime(
         claim.discard()?;
     }
     // An empty folder holds nothing, and is what a cut between creating and marking it leaves.
-    if plan.install_dir.exists() && !force && fs::remove_dir(&plan.install_dir).is_err() {
+    if plan.install_dir.exists() && !force && !removal::remove_if_empty(&plan.install_dir) {
         return Err(EnchiError::VersionAlreadyInstalled(
             plan.resolved_version.clone(),
         ));

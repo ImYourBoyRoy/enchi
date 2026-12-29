@@ -14,12 +14,8 @@ error-version-already-installed = enchi: نسخهٔ `{ $version }` از قبل �
 error-unknown-version = enchi: هیچ نسخهٔ شناخته‌شده‌ای با `{ $version }` مطابقت ندارد
 error-unsupported-install-target = enchi: نصب `{ $version }` روی این سکو ممکن نیست؛ Enchi فقط CPython و PyPy را نصب می‌کند
 error-missing-install-version = enchi: عملیات نصب دست‌کم به یک آرگومان نسخه نیاز دارد
-error-checksum-mismatch =
-    enchi: عدم تطابق چک‌سام برای `{ $url }` ({ $algorithm }): مقدار مورد انتظار { $expected } بود، اما { $actual } دریافت شد
-    راهنمایی: چیزی نصب نشد. یک بار دیگر تلاش کنید؛ اگر تکرار شد، نسخهٔ دیگری از `enchi install --list` انتخاب کنید (چک‌سام‌های python.org برای بسیاری از نسخه‌ها تا 3.3 با فایل‌ها یکی نیست)
-error-missing-checksum =
-    enchi: دریافت چک‌سام ناشر برای `{ $source }` ممکن نیست
-    راهنمایی: Enchi هرگز دانلودی را که نتواند تأیید کند نصب نمی‌کند؛ نسخهٔ دیگری از `enchi install --list` انتخاب کنید
+error-checksum-mismatch = enchi: عدم تطابق چک‌سام برای `{ $url }` ({ $algorithm }): مقدار مورد انتظار { $expected } بود، اما { $actual } دریافت شد
+error-missing-checksum = enchi: دریافت چک‌سام ناشر برای `{ $source }` ممکن نیست
 error-io = { $message }
 error-self-update-portable = enchi: خودبه‌روزرسانی فقط از نصب‌های قابل‌حمل پشتیبانی می‌کند که از `{ $expected }` اجرا شده باشند؛ فایل اجرایی فعلی `{ $current }` است
 error-self-update-managed = enchi: این نصب توسط یک مدیر بسته ({ $source }) مدیریت می‌شود؛ با این دستور به‌روزرسانی کنید: { $command }

@@ -14,12 +14,8 @@ error-version-already-installed = enchi: `{ $version }` 버전이 이미 설치�
 error-unknown-version = enchi: `{ $version }` 와 일치하는 알려진 버전이 없습니다
 error-unsupported-install-target = enchi: 이 플랫폼에는 `{ $version }`을(를) 설치할 수 없습니다. Enchi는 CPython과 PyPy를 설치합니다
 error-missing-install-version = enchi: 설치 작업에는 버전 인수가 하나 이상 필요합니다
-error-checksum-mismatch =
-    enchi: `{ $url }` 체크섬이 일치하지 않습니다({ $algorithm }): 기대값 { $expected }, 실제 { $actual }
-    힌트: 아무것도 설치되지 않았습니다. 한 번 다시 시도하고, 또 발생하면 `enchi install --list`에서 다른 릴리스를 선택하세요 (3.3까지의 많은 릴리스는 python.org의 체크섬이 파일과 일치하지 않습니다)
-error-missing-checksum =
-    enchi: `{ $source }` 의 게시자 체크섬을 가져올 수 없습니다
-    힌트: Enchi는 검증할 수 없는 다운로드를 설치하지 않습니다. `enchi install --list`에서 다른 릴리스를 선택하세요
+error-checksum-mismatch = enchi: `{ $url }` 체크섬이 일치하지 않습니다({ $algorithm }): 기대값 { $expected }, 실제 { $actual }
+error-missing-checksum = enchi: `{ $source }` 의 게시자 체크섬을 가져올 수 없습니다
 error-io = { $message }
 error-self-update-portable = enchi: 자체 업데이트는 `{ $expected }`에서 실행된 포터블 설치만 지원합니다. 현재 실행 파일은 `{ $current }`입니다
 error-self-update-managed = enchi: 이 설치는 패키지 관리자({ $source })가 관리합니다. 다음 명령으로 업데이트하세요: { $command }

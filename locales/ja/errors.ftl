@@ -14,12 +14,8 @@ error-version-already-installed = enchi: バージョン `{ $version }` はす�
 error-unknown-version = enchi: `{ $version }` に一致する既知のバージョンがありません
 error-unsupported-install-target = enchi: このプラットフォームでは `{ $version }` をインストールできません。Enchi がインストールするのは CPython と PyPy です
 error-missing-install-version = enchi: インストール操作には少なくとも 1 つのバージョン引数が必要です
-error-checksum-mismatch =
-    enchi: `{ $url }` のチェックサムが一致しません（{ $algorithm }）: 期待値 { $expected }、実際 { $actual }
-    ヒント: 何もインストールされていません。一度だけ再試行し、再び発生する場合は `enchi install --list` から別のリリースを選んでください（3.3 までの多くのリリースでは python.org のチェックサムがファイルと一致しません）
-error-missing-checksum =
-    enchi: `{ $source }` の公開元チェックサムを取得できません
-    ヒント: Enchi は検証できないダウンロードをインストールしません。`enchi install --list` から別のリリースを選んでください
+error-checksum-mismatch = enchi: `{ $url }` のチェックサムが一致しません（{ $algorithm }）: 期待値 { $expected }、実際 { $actual }
+error-missing-checksum = enchi: `{ $source }` の公開元チェックサムを取得できません
 error-io = { $message }
 error-self-update-portable = enchi: 自己更新は `{ $expected }` から起動したポータブルインストールのみ対応です。現在の実行ファイルは `{ $current }` です
 error-self-update-managed = enchi: このインストールはパッケージマネージャー（{ $source }）が管理しています。次のコマンドで更新してください: { $command }

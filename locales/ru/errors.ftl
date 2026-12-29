@@ -14,12 +14,8 @@ error-version-already-installed = enchi: версия `{ $version }` уже ус
 error-unknown-version = enchi: нет известных версий, соответствующих `{ $version }`
 error-unsupported-install-target = enchi: не удаётся установить `{ $version }` на этой платформе; Enchi устанавливает CPython и PyPy
 error-missing-install-version = enchi: для установки нужен хотя бы один аргумент версии
-error-checksum-mismatch =
-    enchi: несовпадение контрольной суммы для `{ $url }` ({ $algorithm }): ожидалось { $expected }, получено { $actual }
-    подсказка: ничего не установлено. Повторите один раз; если ошибка повторится, выберите другой выпуск из `enchi install --list` (для многих выпусков до 3.3 контрольные суммы python.org не совпадают с файлами)
-error-missing-checksum =
-    enchi: не удалось получить контрольную сумму издателя для `{ $source }`
-    подсказка: Enchi не устанавливает загрузку, которую не может проверить; выберите другой выпуск из `enchi install --list`
+error-checksum-mismatch = enchi: несовпадение контрольной суммы для `{ $url }` ({ $algorithm }): ожидалось { $expected }, получено { $actual }
+error-missing-checksum = enchi: не удалось получить контрольную сумму издателя для `{ $source }`
 error-io = { $message }
 error-self-update-portable = enchi: самообновление поддерживает только переносимые установки, запущенные из `{ $expected }`; текущий файл — `{ $current }`
 error-self-update-managed = enchi: эта установка управляется менеджером пакетов ({ $source }); обновите её командой: { $command }

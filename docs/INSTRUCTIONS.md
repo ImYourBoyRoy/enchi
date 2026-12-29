@@ -179,7 +179,7 @@ A per-user NSIS setup (no administrator rights). It unpacks the release bundle t
 - `enchi` and `enchi-mcp` in `/usr/local/bin` (already on every user's `PATH`) and the desktop app as `/Applications/Enchi.app`.
 - Python versions, virtual environments, and shims stay per user in `~/.enchi`. Add `eval "$(enchi init - zsh)"` to `~/.zshrc` to put the shims on `PATH`; the installer's last page says so.
 - **Upgrade** by installing a newer `.pkg` over the old one. `enchi self-update` declines on a package install (the file `/usr/local/share/enchi/install-source` says `pkg`) and prints that instruction.
-- **Uninstall** with `sudo enchi self-uninstall --system`, which removes exactly what the installer receipt lists and forgets the receipt (`pkgutil --forget`). Run `enchi self-uninstall` first (no sudo) if you also want `~/.enchi` and the shell integration gone.
+- **Uninstall** with `sudo enchi self-uninstall --system`, which removes exactly what the installer receipt lists and forgets the receipt (`pkgutil --forget`). Run `enchi self-uninstall --remove-data` first (no sudo) if you also want your Pythons, environments and shell integration gone.
 - **Signing.** Packages are ad-hoc signed unless the maintainer supplies Apple identities (`APPLE_CODESIGN_IDENTITY`, `APPLE_INSTALLER_IDENTITY`); they are not notarized, so a package downloaded in a browser may need Control-click → Open the first time. Downloading with `curl` does not trigger that prompt. Verify against `SHA256SUMS` first.
 - CI installs the package, runs `enchi`, upgrades over it, mounts the `.dmg`, and uninstalls on both an Apple silicon and an Intel runner before every release.
 
@@ -203,7 +203,7 @@ pkg install ./enchi_<version>_aarch64.deb      # Termux
 - **Supported distributions.** The Linux x64 bundle is built on Ubuntu 22.04 (glibc 2.35) and the release fails if the executables ever need more (`--max-glibc 35`). The `.deb` declares `libc6 (>= 2.N)` and the `.rpm` a matching `libc.so.6(GLIBC_2.N)` requirement from the binaries' real symbol versions, so unsupported systems refuse the install. CI installs and runs the packages on Ubuntu 22.04/24.04, Debian 12/13, Rocky 9, Fedora, Amazon Linux 2023, and openSUSE Leap 15.6. The ARM64 packages are static (musl) and have no glibc requirement.
 - The packages are reproducible for a given commit (`SOURCE_DATE_EPOCH` or the commit time is used for file timestamps).
 
-**Moving from a script install to a package:** run `enchi self-uninstall --keep-data` (removes the program, shims, and shell blocks; keeps `versions/`, `venvs/`, and caches), install the package, then open a new shell. Python versions installed under `~/.enchi/versions` are picked up as they are.
+**Moving from a script install to a package:** run `enchi self-uninstall` (removes the program, shims, and shell blocks; keeps `versions/`, `venvs/`, and caches), install the package, then open a new shell. Python versions installed under `~/.enchi/versions` are picked up as they are.
 
 ### Verifying a release
 
@@ -356,12 +356,26 @@ curl -fsSL https://github.com/imyourboyroy/enchi/releases/latest/download/uninst
 ### Uninstall from the installed binary
 
 ```sh
-enchi self-uninstall                  # remove everything, including installed Pythons and venvs
-enchi self-uninstall --keep-data      # remove only Enchi and its shell integration
+enchi self-uninstall                  # remove Enchi and its shell integration; Pythons and venvs stay
+enchi self-uninstall --remove-data    # also delete Pythons, venvs, downloads and settings
+enchi self-uninstall --dry-run        # list what would be removed and what would be kept
 enchi self-uninstall --yes            # no prompt (required when not interactive)
 ```
 
-The web uninstallers (`uninstall.sh` / `uninstall.ps1`) simply run this command from the install you point them at. `self-uninstall` refuses to run against a root that does not look like an Enchi install, or against `/`, your home directory, or any parent of it.
+#### What Enchi will and will not delete
+
+Enchi deletes only what it can identify as its own, and names what it leaves behind.
+
+- **Your Pythons and environments stay** unless you add `--remove-data`, which asks you to type `delete`.
+- **Only Enchi's own files go.** The root folder is never deleted as a whole. With `--remove-data`, a runtime is deleted only if Enchi installed it, and an environment only if it has a `pyvenv.cfg`. Your hooks, plugins and any other file stay, and the root folder stays while they are in it.
+- **Links are removed, never followed.** What a symlink or junction points at is not touched.
+- **`enchi uninstall` and `enchi venv delete`** refuse a folder that is not a Python runtime or a virtual environment. Deleting the environments built on a runtime takes `--remove-venvs`.
+- **An environment with other files in it is kept.** If a venv's folder holds anything besides the environment (a project, a data file), it is not deleted, replaced or recreated until you move those out. A runtime with environments inside it (`versions/<v>/envs`) is kept the same way.
+- **`--force` skips prompts.** Replacing another venv during `venv upgrade` takes `--replace`.
+- **Shared folders are left alone.** A `storage.cache_dir` that also holds other files is not purged, and a shell profile block or launcher that starts a different install stays.
+- **A forced reinstall or recreate** sets the old folder aside and brings it back if the new one fails.
+
+The web uninstallers (`uninstall.sh` / `uninstall.ps1`) simply run this command from the install you point them at; they refuse an Enchi older than 1.0.0, which could delete more than it installed. `self-uninstall` refuses to run against a root that does not look like an Enchi install, against the folder a system package installed into, or against `/`, your home directory, or any parent of it.
 
 ### Uninstall behavior
 
@@ -369,9 +383,9 @@ The uninstall helpers can remove:
 
 - installer-added PATH changes,
 - installer-added shell/profile blocks,
-- the portable install root itself.
+- Enchi's programs and shims (and, with `--remove-root`, the Pythons and environments Enchi made).
 
-When the installer-created profile block was the only content in a profile file, the uninstall flow removes the empty file rather than leaving a blank stub behind.
+A shell profile file is never deleted: only the Enchi block is taken out of it.
 
 ---
 
@@ -571,7 +585,7 @@ enchi local 3.14.7/envs/api
 enchi venv upgrade api 3.15
 ```
 
-`venv upgrade` requires the target runtime to be installed first. It snapshots `pip freeze --all`, creates a replacement under the target runtime, and first restores the original requirement lines. If ordinary exact version pins are incompatible with the target Python, it recreates the staging environment and retries those pins as lower bounds (`>=`) so pip can choose a compatible release; direct URLs, VCS, editable, marker, and option lines remain unchanged. `pip check` is a hard gate. The original environment is not deleted if inventory, restoration, compatibility resolution, verification, or activation fails. With `--force`, an existing target venv is moved to a rollback path until the new environment is active. This command migrates Enchi managed venvs; it does not adopt an arbitrary standalone `.venv` directory.
+`venv upgrade` requires the target runtime to be installed first. It snapshots `pip freeze --all`, creates a replacement under the target runtime, and first restores the original requirement lines. If ordinary exact version pins are incompatible with the target Python, it recreates the staging environment and retries those pins as lower bounds (`>=`) so pip can choose a compatible release; direct URLs, VCS, editable, marker, and option lines remain unchanged. `pip check` is a hard gate. The original environment is not deleted if inventory, restoration, compatibility resolution, verification, or activation fails. With `--replace`, an existing target venv is moved to a rollback path until the new environment is active; `--force` only skips the prompt. This command migrates Enchi managed venvs; it does not adopt an arbitrary standalone `.venv` directory.
 
 Managed envs live under `ENCHI_ROOT/venvs/<runtime>/<name>`.
 That gives you predictable names, avoids hidden project-specific duplication, and lets
@@ -622,7 +636,8 @@ enchi shims --short
 ### Remove runtimes
 
 ```powershell
-enchi uninstall -f 3.12.10
+enchi uninstall -f 3.12.10                  # no confirmation prompt
+enchi uninstall 3.12.10 --remove-venvs      # also delete the venvs built on it
 ```
 
 ---
@@ -932,7 +947,7 @@ enchi install --list [--known] [--family <family>] [--json] [pattern]
 enchi available [--known] [--family <family>] [--json] [pattern]
 enchi install [--dry-run] [--force] [--json] <version>...
 enchi venv <list|info|create|delete|rename|use|upgrade> [options]
-enchi uninstall [-f] <version>...
+enchi uninstall [-f] [--remove-venvs] <version>...
 enchi which [--nosystem] [--skip-advice] <command>
 enchi whence [--path] <command>
 enchi exec <command> [args...]
@@ -955,7 +970,7 @@ enchi status [--json]
 enchi gui
 enchi prompt
 enchi self-update [--check] [--yes] [--force]
-enchi self-uninstall [--yes]
+enchi self-uninstall [--yes] [--remove-data] [--dry-run]
 enchi pip list|outdated|check|precheck|analyze|install|update ...
 enchi config path|show|get|set
 ```

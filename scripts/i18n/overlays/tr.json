@@ -34,6 +34,7 @@
   "doctor-root-missing": "kök henüz { $path } konumunda yok",
   "doctor-bin-on-path": "PATH üzerinde { $path } bekleniyor",
   "doctor-bin-on-path-desktop": "masaüstü uygulamaları kabuk PATH değerini devralmaz. { $path } enchi init sonrası yeni terminaller için yapılandırılır",
+  "doctor-set-aside-copies": "yarıda kesilen bir yeniden kurulum önceki bir kopyayı bıraktı: { $paths }. Adını geri verin ya da gerekmiyorsa silin",
   "doctor-shims-on-path": "PATH üzerinde { $path } bekleniyor",
   "doctor-shims-on-path-desktop": "masaüstü uygulamaları kabuk PATH değerini devralmaz. { $path } enchi init sonrası yeni terminaller için yapılandırılır",
   "doctor-versions-dir": "yönetilen çalışma zamanları { $path } altında durur",

@@ -10,6 +10,7 @@ use crate::command::CommandReport;
 use crate::context::AppContext;
 use crate::error::EnchiError;
 use crate::fs_util::{prune_empty_parents, remove_dir_all_with_retry, rename_with_retry};
+use crate::removal::{self, SetAside};
 use crate::shim::rehash_after_change;
 use crate::venv_paths::{managed_venv_dir, managed_venv_spec, managed_venvs_root};
 use crate::version::{cmd_global, cmd_local, installed_version_dir};
@@ -166,6 +167,16 @@ pub fn plan_venv_create(
             1,
         );
     }
+    if path.exists()
+        && let Some(why) = removal::venv_blocker(&path)
+    {
+        return CommandReport::failure(
+            vec![format!(
+                "enchi: the existing environment will not be replaced: {why}"
+            )],
+            1,
+        );
+    }
     let mut stdout = vec![format!(
         "Would create managed venv {exact_spec} from runtime {resolved} at {}",
         path.display()
@@ -180,6 +191,13 @@ pub fn plan_venv_create(
 /// What `enchi venv delete <spec>` would remove, without removing it (`--dry-run`).
 pub fn plan_venv_delete(ctx: &AppContext, spec: &str) -> CommandReport {
     match resolve_managed_venv(ctx, spec) {
+        Ok(info) if removal::venv_blocker(&info.path).is_some() => CommandReport::failure(
+            vec![format!(
+                "enchi: refusing to delete: {}",
+                removal::venv_blocker(&info.path).unwrap_or_default()
+            )],
+            1,
+        ),
         Ok(info) => CommandReport::success(vec![
             format!(
                 "Would remove managed venv {} ({})",
@@ -234,7 +252,7 @@ pub fn plan_venv_upgrade(
     ctx: &AppContext,
     spec: &str,
     new_runtime: &str,
-    force: bool,
+    replace_existing: bool,
 ) -> CommandReport {
     let info = match resolve_managed_venv(ctx, spec) {
         Ok(info) => info,
@@ -263,12 +281,11 @@ pub fn plan_venv_upgrade(
         );
     }
     let destination = managed_venv_dir(ctx, &resolved, &info.name);
-    if destination.exists() && !force {
+    if let Some(why) = replacement_blocker(&info.path, &destination, replace_existing) {
         return CommandReport::failure(
             vec![format!(
-                "enchi: target managed venv `{}` already exists at {}; use --force to replace it",
-                managed_venv_spec(&resolved, &info.name),
-                destination.display()
+                "enchi: cannot migrate to `{}`: {why}",
+                managed_venv_spec(&resolved, &info.name)
             )],
             1,
         );
@@ -299,8 +316,8 @@ pub fn cmd_venv_delete(ctx: &AppContext, spec: &str, force: bool) -> CommandRepo
         );
     }
 
-    match fs::remove_dir_all(&info.path) {
-        Ok(_) => {
+    match removal::remove_venv(&managed_venvs_root(ctx), &info.path) {
+        Ok(()) => {
             prune_empty_parents(&info.path, &managed_venvs_root(ctx));
             let mut stdout = vec![
                 format!("Removed managed venv {}", info.spec),
@@ -449,7 +466,9 @@ fn create_managed_venv(
         fs::create_dir_all(parent).map_err(io_error)?;
     }
 
-    if venv_path.exists() {
+    // An empty folder holds nothing to lose.
+    let mut replaced = SetAside::nothing(&venv_path);
+    if venv_path.exists() && fs::remove_dir(&venv_path).is_err() {
         if !force {
             let spec = managed_venv_spec(&resolved_version, name);
             return Err(EnchiError::Io(format!(
@@ -457,9 +476,17 @@ fn create_managed_venv(
                 spec
             )));
         }
-        fs::remove_dir_all(&venv_path).map_err(io_error)?;
+        if let Some(why) = removal::venv_blocker(&venv_path) {
+            return Err(EnchiError::Io(format!(
+                "enchi: the existing environment will not be replaced: {why}"
+            )));
+        }
+        // Set aside, not deleted: if creating the new one fails, this one comes back.
+        // Beside the old one, so that the rename stays on one disk.
+        let parked = venv_path.with_file_name(format!(".replaced-{name}-{}", std::process::id()));
+        replaced = SetAside::park(&venv_path, parked).map_err(io_error)?;
         progress_steps.push(format!(
-            "cleanup: removed existing managed env at {}",
+            "cleanup: replacing the existing managed env at {}",
             venv_path.display()
         ));
     }
@@ -488,6 +515,7 @@ fn create_managed_venv(
             status.code()
         )));
     }
+    replaced.discard();
     progress_steps.push(format!("venv: created managed env {}", venv_path.display()));
 
     let info = build_managed_venv_info(resolved_version.clone(), name.to_string(), venv_path);
@@ -535,12 +563,14 @@ enum UpgradeConfirmation {
 
 /// Upgrade (migrate) a managed venv onto another installed runtime.
 ///
-/// `force` skips the confirmation prompt and permits replacing an existing target venv.
+/// `force` only skips the confirmation prompt. `replace_existing` permits replacing a venv that
+/// is already at the target, with every package in it.
 pub fn cmd_venv_upgrade(
     ctx: &AppContext,
     spec: &str,
     new_runtime: &str,
     force: bool,
+    replace_existing: bool,
     set_local: bool,
 ) -> CommandReport {
     let confirmation = if force {
@@ -550,7 +580,14 @@ pub fn cmd_venv_upgrade(
     };
     refresh_after(
         ctx,
-        venv_upgrade_impl(ctx, spec, new_runtime, force, set_local, confirmation),
+        venv_upgrade_impl(
+            ctx,
+            spec,
+            new_runtime,
+            replace_existing,
+            set_local,
+            confirmation,
+        ),
     )
 }
 
@@ -580,6 +617,25 @@ pub fn cmd_venv_upgrade_noninteractive(
 fn refresh_after(ctx: &AppContext, mut report: CommandReport) -> CommandReport {
     report.stdout.extend(rehash_after_change(ctx));
     report
+}
+
+/// Why the environment already at `destination` cannot make way for the one moving there.
+fn replacement_blocker(source: &Path, destination: &Path, replace: bool) -> Option<String> {
+    if !destination.exists() {
+        return None;
+    }
+    if let (Ok(a), Ok(b)) = (fs::canonicalize(source), fs::canonicalize(destination))
+        && a == b
+    {
+        return Some("the source and the target are the same folder".to_string());
+    }
+    if !replace {
+        return Some(format!(
+            "there is already an environment at {}; delete it first, or add `--replace` to replace it and its packages",
+            destination.display()
+        ));
+    }
+    removal::venv_blocker(destination)
 }
 
 fn venv_upgrade_impl(
@@ -619,6 +675,18 @@ fn venv_upgrade_impl(
         );
     }
 
+    let destination = managed_venv_dir(ctx, &resolved_new_version, &info.name);
+    let destination_exists = destination.exists();
+    if let Some(why) = replacement_blocker(&info.path, &destination, replace_existing) {
+        return CommandReport::failure(
+            vec![format!(
+                "enchi: cannot migrate to `{}`: {why}",
+                managed_venv_spec(&resolved_new_version, &info.name)
+            )],
+            1,
+        );
+    }
+
     let snapshot = match snapshot_packages(info.python_path.as_deref()) {
         Ok(snapshot) => snapshot,
         Err(error) => {
@@ -636,19 +704,6 @@ fn venv_upgrade_impl(
     let exact_package_requirements = snapshot.exact_requirements;
     let compatible_package_requirements = snapshot.compatible_requirements;
     let package_count = snapshot.package_count;
-
-    let destination = managed_venv_dir(ctx, &resolved_new_version, &info.name);
-    let destination_exists = destination.exists();
-    if destination_exists && !replace_existing {
-        return CommandReport::failure(
-            vec![format!(
-                "enchi: target managed venv `{}` already exists at {}; use --force to replace it",
-                managed_venv_spec(&resolved_new_version, &info.name),
-                destination.display()
-            )],
-            1,
-        );
-    }
 
     if confirmation == UpgradeConfirmation::Prompt {
         let msg = format!(
@@ -851,7 +906,7 @@ fn venv_upgrade_impl(
     // Cleanup is best-effort: failures are reported as warnings, not as a failed migration.
     let mut warnings = Vec::new();
     stdout.push("  - cleanup: removing old virtual environment...".to_string());
-    match remove_dir_all_with_retry(&info.path) {
+    match removal::remove_venv(&managed_venvs_root(ctx), &info.path) {
         Ok(()) => {
             prune_empty_parents(&info.path, &managed_venvs_root(ctx));
             stdout.push(format!(
@@ -861,7 +916,7 @@ fn venv_upgrade_impl(
         }
         Err(error) => {
             warnings.push(format!(
-                "the old venv at {} could not be fully removed ({error}); close anything using it (editors, shells, language servers) and run `enchi venv delete {} --force`",
+                "the old venv at {} was kept ({error}). Move out anything you want to keep, close what is using it (editors, shells, language servers), then run `enchi venv delete {}`",
                 info.path.display(),
                 info.spec
             ));
@@ -979,13 +1034,12 @@ pub fn rebuild_venv_in_root(
     let runtime_version =
         resolve_installed_runtime_version(dest, runtime).map_err(|error| error.to_string())?;
     let destination = managed_venv_dir(dest, &runtime_version, name);
-    if destination.exists() {
-        remove_dir_all_with_retry(&destination).map_err(|error| {
-            format!(
-                "cannot clear a previous attempt at {}: {error}",
-                destination.display()
-            )
-        })?;
+    // Whatever is already there is somebody's environment: only an empty folder gives way.
+    if destination.exists() && fs::remove_dir(&destination).is_err() {
+        return Err(format!(
+            "{} already exists; move it elsewhere or remove it with `enchi venv delete`",
+            destination.display()
+        ));
     }
 
     let build = |dest: &AppContext| -> Result<super::types::ManagedVenvInfo, String> {
@@ -1100,6 +1154,16 @@ pub fn carry_packages_into(
             flagged.join("; ")
         ));
     }
+    // What the newer runtime already has stays as it is: it is neither replaced by the old
+    // version nor taken away should the rest fail.
+    let present = snapshot_packages(Some(&new_python))?.exact_requirements;
+    let snapshot = snapshot.without(&present);
+    if snapshot.package_count == 0 {
+        return Ok(RuntimeCarry {
+            packages: 0,
+            mode: None,
+        });
+    }
 
     if let Err(exact_error) = restore_packages_and_verify(
         &new_python,
@@ -1128,6 +1192,40 @@ pub fn carry_packages_into(
         packages: snapshot.package_count,
         mode: Some(RebuildMode::Exact),
     })
+}
+
+/// The package a freeze-style line is about, in the spelling that compares equal (PEP 503).
+/// `None` for an option line.
+fn requirement_name(line: &str) -> Option<String> {
+    if line.trim().starts_with('-') {
+        return None;
+    }
+    let name = line
+        .split(['=', '<', '>', '!', '~', '@', ' ', ';', '['])
+        .next()
+        .unwrap_or_default()
+        .trim();
+    (!name.is_empty()).then(|| name.to_ascii_lowercase().replace(['_', '.'], "-"))
+}
+
+impl PackageSnapshot {
+    /// The snapshot less the packages that `present` already lists.
+    fn without(mut self, present: &[String]) -> Self {
+        let present: Vec<String> = present
+            .iter()
+            .filter_map(|line| requirement_name(line))
+            .collect();
+        let wanted =
+            |line: &String| requirement_name(line).is_none_or(|name| !present.contains(&name));
+        self.exact_requirements.retain(wanted);
+        self.compatible_requirements.retain(wanted);
+        self.package_count = self
+            .exact_requirements
+            .iter()
+            .filter(|line| requirement_name(line).is_some())
+            .count();
+        self
+    }
 }
 
 /// Remove the packages named by freeze-style `requirements`, ignoring what is not installed.

@@ -15,7 +15,7 @@ use super::super::runtime_support::ensure_windows_runtime_aliases;
 use super::super::types::{InstallOutcome, InstallPlan};
 use super::shared::{
     ProgressTracker, bootstrap_pip_with_upgrade, cleanup_paths, create_base_venv_if_requested,
-    finalize_install, remove_existing_install_dir, run_before_install_hooks, seed_progress,
+    finalize_install, run_before_install_hooks, seed_progress, set_aside_existing_install,
     staging_dir, versions_dir,
 };
 
@@ -25,7 +25,7 @@ pub(super) fn install_runtime_via_archive(
     force: bool,
     on_progress: Option<&mut dyn FnMut(&str)>,
 ) -> Result<InstallOutcome, EnchiError> {
-    remove_existing_install_dir(plan, force)?;
+    let replaced = set_aside_existing_install(plan, force)?;
     run_before_install_hooks(ctx, plan)?;
     let versions_dir = versions_dir(plan)?;
     fs::create_dir_all(versions_dir).map_err(io_error)?;
@@ -71,6 +71,8 @@ pub(super) fn install_runtime_via_archive(
 
     if outcome.is_err() {
         cleanup_paths(&[staging_dir.as_path(), plan.install_dir.as_path()]);
+    } else {
+        replaced.discard();
     }
 
     outcome

@@ -34,6 +34,7 @@
   "doctor-root-missing": "ルートはまだ { $path } にありません",
   "doctor-bin-on-path": "PATH に { $path } が必要です",
   "doctor-bin-on-path-desktop": "デスクトップアプリはシェルの PATH を継承しません。{ $path } は enchi init 後の新しいターミナル向けに設定されています",
+  "doctor-set-aside-copies": "中断された再インストールで以前のコピーが残っています: { $paths }。名前を元に戻すか、不要になったら削除してください",
   "doctor-shims-on-path": "PATH に { $path } が必要です",
   "doctor-shims-on-path-desktop": "デスクトップアプリはシェルの PATH を継承しません。{ $path } は enchi init 後の新しいターミナル向けに設定されています",
   "doctor-versions-dir": "管理対象ランタイムは { $path } にあります",

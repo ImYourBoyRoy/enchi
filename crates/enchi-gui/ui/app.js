@@ -1985,7 +1985,7 @@ async function uninstallVersion(v) {
     
     try {
         await tracked('uninstall', t('gui-activity-uninstall', { version: v }, `Removing Python ${v}`),
-            () => invoke('uninstall_version', { workspaceDir: getWorkspaceDir(), version: v }));
+            () => invoke('uninstall_version', { workspaceDir: getWorkspaceDir(), version: v, removeDependentVenvs: dependents.length > 0 }));
         installedVersionsSet = installedVersionsSet.filter(x => x !== v);
         showAlert(t('gui-uninstalled-title', null, 'Uninstalled'), t('gui-uninstalled-body', { version: escapeHtml(v) }, `Python ${escapeHtml(v)} has been removed.`));
         loadInstalled();

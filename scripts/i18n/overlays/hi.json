@@ -34,6 +34,7 @@
   "doctor-root-missing": "रूट अभी { $path } पर मौजूद नहीं है",
   "doctor-bin-on-path": "PATH पर { $path } अपेक्षित है",
   "doctor-bin-on-path-desktop": "डेस्कटॉप ऐप को शेल का PATH नहीं मिलता। enchi init के बाद { $path } नए टर्मिनल के लिए कॉन्फ़िगर है",
+  "doctor-set-aside-copies": "रुके हुए पुनः इंस्टॉल ने पुरानी प्रति छोड़ दी है: { $paths }। उसका नाम वापस रखें, या ज़रूरत न होने पर हटा दें",
   "doctor-shims-on-path": "PATH पर { $path } अपेक्षित है",
   "doctor-shims-on-path-desktop": "डेस्कटॉप ऐप को शेल का PATH नहीं मिलता। enchi init के बाद { $path } नए टर्मिनल के लिए कॉन्फ़िगर है",
   "doctor-versions-dir": "प्रबंधित रनटाइम { $path } के अंतर्गत रहते हैं",

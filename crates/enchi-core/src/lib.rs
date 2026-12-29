@@ -25,6 +25,7 @@ mod plugin;
 mod preflight;
 mod process;
 mod pyenv;
+mod removal;
 mod runtime;
 mod self_update;
 mod shell;
@@ -86,7 +87,10 @@ pub use installer::{
     known_profile_paths, powershell_profile_path, profile_path, remove_profile_block,
     run_self_install, run_self_uninstall,
 };
-pub use manage::{VersionsCommandOptions, cmd_prefix, cmd_uninstall, cmd_versions, plan_uninstall};
+pub use manage::{
+    VersionsCommandOptions, cmd_prefix, cmd_uninstall, cmd_uninstall_with, cmd_versions,
+    plan_uninstall,
+};
 pub use meta::{
     EnvironmentStatus, ManagedVenvSummary, build_environment_status, cmd_commands, cmd_completions,
     cmd_help, cmd_prompt, cmd_shims, cmd_status,
@@ -108,6 +112,7 @@ pub use preflight::{
     PlatformFact, PlatformIntelligence, PreflightVerdict, build_platform_intelligence,
     cmd_environment, cmd_preflight,
 };
+pub use removal::purge_cache;
 pub use runtime::BASE_VENV_DIR_NAME;
 pub use self_update::{
     SelfUpdateCheck, SelfUpdateCheckStatus, SelfUpdateOptions, cmd_self_update, inspect_self_update,

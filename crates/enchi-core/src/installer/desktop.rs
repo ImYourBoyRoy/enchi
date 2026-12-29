@@ -13,7 +13,7 @@ use super::layout::InstallLayout;
 
 pub const APP_ID: &str = "com.imyourboyroy.enchi";
 /// The id pyenv-native used; its launcher and icons are replaced on install and removed on uninstall.
-const LEGACY_APP_ID: &str = "com.pyenv-native.gui";
+pub(super) const LEGACY_APP_ID: &str = "com.pyenv-native.gui";
 const WM_CLASS: &str = "enchi-gui";
 const ICON_SIZES: [&str; 4] = ["32x32", "128x128", "256x256", "512x512"];
 
@@ -112,14 +112,20 @@ pub(crate) fn desktop_entry_present() -> bool {
 
 /// Remove the launcher and icons written by `install_desktop_entry`. Returns whether anything
 /// was removed.
-pub(crate) fn remove_desktop_entry() -> bool {
+pub(crate) fn remove_desktop_entry(root: &Path) -> bool {
     let Some(data_home) = data_home() else {
         return false;
     };
     let applications = data_home.join("applications");
     let icons_root = data_home.join("icons").join("hicolor");
     let mut removed = false;
+    let root = root.to_string_lossy();
     for id in [APP_ID, LEGACY_APP_ID] {
+        // A launcher that starts another install stays, with its icons.
+        let launcher = fs::read_to_string(applications.join(format!("{id}.desktop")));
+        if launcher.is_ok_and(|text| !text.contains(root.as_ref())) {
+            continue;
+        }
         removed |= remove_launcher_files(id, &applications, &icons_root);
     }
     if removed {

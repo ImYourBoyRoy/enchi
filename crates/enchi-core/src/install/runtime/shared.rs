@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use crate::context::AppContext;
 use crate::error::EnchiError;
 use crate::plugin::run_hook_scripts;
+use crate::removal::{self, SetAside};
 use crate::shim::rehash_shims;
 
 use super::super::archive::{ensure_pip_wrappers, run_python, write_install_receipt};
@@ -40,21 +41,41 @@ impl<'a> ProgressTracker<'a> {
     }
 }
 
-pub(super) fn remove_existing_install_dir(
+/// A forced reinstall replaces a runtime, and with it every package installed into it, so the old
+/// one is only set aside until the new one is in place.
+pub(super) fn set_aside_existing_install(
     plan: &InstallPlan,
     force: bool,
-) -> Result<(), EnchiError> {
-    if !plan.install_dir.exists() {
-        return Ok(());
+) -> Result<SetAside, EnchiError> {
+    let install_dir = &plan.install_dir;
+    // An empty folder holds nothing to lose.
+    if !install_dir.exists() || fs::remove_dir(install_dir).is_ok() {
+        return Ok(SetAside::nothing(install_dir));
     }
-
-    if force {
-        fs::remove_dir_all(&plan.install_dir).map_err(io_error)
-    } else {
-        Err(EnchiError::VersionAlreadyInstalled(
+    if !force {
+        return Err(EnchiError::VersionAlreadyInstalled(
             plan.resolved_version.clone(),
-        ))
+        ));
     }
+    if !removal::is_link(install_dir) && !removal::is_runtime(install_dir) {
+        return Err(EnchiError::Io(format!(
+            "enchi: {} exists and is not a Python runtime, so it will not be replaced; move it yourself",
+            install_dir.display()
+        )));
+    }
+    if removal::has_nested_envs(install_dir) {
+        return Err(EnchiError::Io(format!(
+            "enchi: {} has environments inside it, which replacing it would delete; move or delete them first",
+            install_dir.join("envs").display()
+        )));
+    }
+    // The leading dot keeps the parked copy out of the list of installed versions.
+    let parked = install_dir.with_file_name(format!(
+        ".replaced-{}-{}",
+        sanitize_for_fs(&plan.resolved_version),
+        unique_suffix()
+    ));
+    SetAside::park(install_dir, parked).map_err(io_error)
 }
 
 pub(super) fn run_before_install_hooks(

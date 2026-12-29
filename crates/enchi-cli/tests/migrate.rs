@@ -60,7 +60,7 @@ impl Sandbox {
     fn seed_old_root(&self) {
         let root = self.old_root();
         for (path, text) in [
-            ("bin/pyenv", "old program"),
+            ("bin/pyenv", "old pyenv-native program"),
             ("config.toml", "[install]\narch = \"auto\"\n"),
             ("cache/packages/Python-3.15.2.tgz", "tarball"),
             ("version", "system\n"),
@@ -216,7 +216,7 @@ fn apply_then_rollback_then_apply_then_cleanup() {
     assert_eq!(fs::read_link(sb.old_root()).unwrap(), sb.new_root());
     assert_eq!(
         fs::read_to_string(sb.backup().join("bin/pyenv")).unwrap(),
-        "old program",
+        "old pyenv-native program",
         "the old root is kept as a backup"
     );
     let rc = sb.bashrc();
@@ -267,8 +267,12 @@ fn apply_then_rollback_then_apply_then_cleanup() {
     ok(&sb.run(&["migrate", "--apply"]));
     assert!(sb.backup().is_dir());
     let out = ok(&sb.run(&["migrate", "--cleanup"]));
-    assert!(out.contains("backup removed"), "{out}");
-    assert!(!sb.backup().exists());
+    // Only what was replaced goes; settings and anything unrecognised stay for the person.
+    assert!(out.contains("the rest is kept"), "{out}");
+    assert!(!sb.backup().join("bin/pyenv").exists());
+    assert!(!sb.backup().join("cache/packages").exists());
+    assert!(sb.backup().join("config.toml").is_file());
+    assert!(sb.backup().join("shims/python").is_file());
     assert!(
         sb.new_root().join("bin/enchi").is_file(),
         "cleanup never touches the new root"
@@ -285,7 +289,7 @@ fn no_compat_link_leaves_the_old_root_where_it_is() {
     assert!(!sb.backup().exists());
     assert_eq!(
         fs::read_to_string(sb.old_root().join("bin/pyenv")).unwrap(),
-        "old program"
+        "old pyenv-native program"
     );
     assert!(
         !sb.new_root()

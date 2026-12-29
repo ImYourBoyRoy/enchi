@@ -57,6 +57,11 @@ pub fn managed_venv_entries_for_base(
         .filter_map(|entry| entry.ok())
         .map(|entry| entry.path())
         .filter(|path| path.is_dir())
+        // An old environment set aside while its replacement is made.
+        .filter(|path| {
+            path.file_name()
+                .is_none_or(|name| !name.to_string_lossy().starts_with(".replaced-"))
+        })
         .filter_map(|path| {
             path.file_name()
                 .map(|value| value.to_string_lossy().to_string())

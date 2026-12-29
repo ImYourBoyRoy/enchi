@@ -60,3 +60,4 @@ doctor-fix-openssl-brew = 安装 Homebrew OpenSSL 头文件，供支持 TLS 的 
 doctor-fix-build-packages = 安装构建 Python 所需的系统软件包（{ $packages }）
 doctor-fix-source-deps = 安装 { $platform } 上源码构建所需的原生前置条件
 doctor-fix-missing-venv = 重建或重新指向缺失的托管 venv 选择 `{ $value }`
+doctor-set-aside-copies = 中断的重新安装留下了先前的副本：{ $paths }。请改回原名，或在不需要时删除

@@ -165,31 +165,37 @@ fn update_shell_profile_false_leaves_profiles_alone() {
 }
 
 #[test]
-fn keep_data_uninstall_removes_programs_and_integration_only() {
+fn uninstall_removes_programs_and_integration_but_keeps_data() {
     let sandbox = Sandbox::new();
     assert!(sandbox.install(&[]).status.success());
-    fs::create_dir_all(sandbox.root.join("versions").join("3.12.0")).unwrap();
+    let packages = sandbox.root.join("versions/3.12.0/lib/site-packages");
+    fs::create_dir_all(&packages).unwrap();
 
-    let output = sandbox.run(
-        &sandbox.installed(),
-        &["self-uninstall", "--yes", "--keep-data"],
-    );
+    // With and without the old flag: nothing the person installed goes.
+    let output = sandbox.run(&sandbox.installed(), &["self-uninstall", "--yes"]);
     assert!(output.status.success(), "{}", text(&output));
     assert!(!sandbox.root.join("bin").exists());
     assert!(!sandbox.root.join("shims").exists());
-    assert!(sandbox.root.join("versions").join("3.12.0").is_dir());
-    assert!(!sandbox.bashrc().exists(), "profile held only our block");
+    assert!(packages.is_dir());
+    assert_eq!(
+        fs::read_to_string(sandbox.bashrc()).unwrap().trim(),
+        "",
+        "the profile file stays"
+    );
 }
 
 #[test]
-fn full_uninstall_removes_the_root_and_restores_the_profile() {
+fn remove_data_uninstall_removes_the_root_and_restores_the_profile() {
     let sandbox = Sandbox::new();
     fs::write(sandbox.bashrc(), "export KEEP=1\nalias ll='ls -l'\n").unwrap();
     assert!(sandbox.install(&[]).status.success());
 
-    let output = sandbox.run(&sandbox.installed(), &["self-uninstall", "--yes"]);
+    let output = sandbox.run(
+        &sandbox.installed(),
+        &["self-uninstall", "--yes", "--remove-data"],
+    );
     assert!(output.status.success(), "{}", text(&output));
-    assert!(!sandbox.root.exists());
+    assert!(!sandbox.root.exists(), "{}", text(&output));
     let profile = fs::read_to_string(sandbox.bashrc()).unwrap();
     assert_eq!(profile.trim_end(), "export KEEP=1\nalias ll='ls -l'");
 }

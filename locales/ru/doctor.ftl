@@ -60,3 +60,4 @@ doctor-fix-openssl-brew = Установить заголовки Homebrew OpenS
 doctor-fix-build-packages = Установить системные пакеты для сборки Python ({ $packages })
 doctor-fix-source-deps = Установить нативные предварительные условия сборки из исходников, нужные на { $platform }
 doctor-fix-missing-venv = Пересоздать или заново указать отсутствующий выбор управляемого venv `{ $value }`
+doctor-set-aside-copies = прерванная переустановка оставила прежнюю копию: { $paths }. Верните ей имя или удалите, когда она не нужна

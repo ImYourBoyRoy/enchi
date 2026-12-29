@@ -101,7 +101,9 @@ Managed venvs can be migrated to another installed Python with `enchi venv upgra
 | | Windows | Linux / macOS |
 | :--- | :--- | :--- |
 | **Upgrade** | Re-run `install.ps1`, or `enchi self-update --yes` | Re-run `install.sh`, or `enchi self-update --yes` |
-| **Uninstall** | `enchi self-uninstall`, or `irm …/uninstall.ps1 \| iex` | `enchi self-uninstall`, or `curl …/uninstall.sh \| sh -s -- --remove-root` |
+| **Uninstall** | `enchi self-uninstall`, or `irm …/uninstall.ps1 \| iex` | `enchi self-uninstall`, or `curl …/uninstall.sh \| sh` |
+
+Uninstalling keeps your Python versions and virtual environments. Add `--remove-data` (scripts: `--remove-root` / `-RemoveRoot`) to delete them too.
 
 pipx: `pipx upgrade enchi` then `enchi-bootstrap install --github-repo imyourboyroy/enchi`.
 

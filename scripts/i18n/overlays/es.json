@@ -34,6 +34,7 @@
   "doctor-root-missing": "la raíz aún no existe en { $path }",
   "doctor-bin-on-path": "se esperaba { $path } en PATH",
   "doctor-bin-on-path-desktop": "las aplicaciones de escritorio no heredan el PATH del shell. { $path } está configurado para los terminales nuevos tras ejecutar enchi init",
+  "doctor-set-aside-copies": "una reinstalación interrumpida dejó una copia anterior: { $paths }. Devuélvele su nombre o bórrala cuando ya no la necesites",
   "doctor-shims-on-path": "se esperaba { $path } en PATH",
   "doctor-shims-on-path-desktop": "las aplicaciones de escritorio no heredan el PATH del shell. { $path } está configurado para los terminales nuevos tras ejecutar enchi init",
   "doctor-versions-dir": "los intérpretes gestionados están en { $path }",

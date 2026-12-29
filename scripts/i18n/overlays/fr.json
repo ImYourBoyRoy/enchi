@@ -34,6 +34,7 @@
   "doctor-root-missing": "la racine n’existe pas encore à { $path }",
   "doctor-bin-on-path": "{ $path } attendu dans PATH",
   "doctor-bin-on-path-desktop": "les applications de bureau n’héritent pas du PATH du shell. { $path } est configuré pour les nouveaux terminaux après enchi init",
+  "doctor-set-aside-copies": "une réinstallation interrompue a laissé une ancienne copie : { $paths }. Redonnez-lui son nom, ou supprimez-la quand vous n’en avez plus besoin",
   "doctor-shims-on-path": "{ $path } attendu dans PATH",
   "doctor-shims-on-path-desktop": "les applications de bureau n’héritent pas du PATH du shell. { $path } est configuré pour les nouveaux terminaux après enchi init",
   "doctor-versions-dir": "les interpréteurs gérés se trouvent sous { $path }",

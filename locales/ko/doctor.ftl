@@ -60,3 +60,4 @@ doctor-fix-openssl-brew = TLS를 지원하는 CPython 빌드에 필요한 Homebr
 doctor-fix-build-packages = Python 빌드에 필요한 시스템 패키지 설치 ({ $packages })
 doctor-fix-source-deps = { $platform }에 필요한 네이티브 소스 빌드 선행 조건을 설치합니다
 doctor-fix-missing-venv = 누락된 관리형 venv 선택 `{ $value }`를 다시 만들거나 다시 가리킵니다
+doctor-set-aside-copies = 중단된 재설치가 이전 사본을 남겼습니다: { $paths }. 이름을 되돌리거나, 필요 없으면 삭제하세요

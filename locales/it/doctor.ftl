@@ -60,3 +60,4 @@ doctor-fix-openssl-brew = Installare le intestazioni Homebrew OpenSSL richieste 
 doctor-fix-build-packages = Installa i pacchetti di sistema per compilare Python ({ $packages })
 doctor-fix-source-deps = Installare i prerequisiti nativi di compilazione da sorgente richiesti su { $platform }
 doctor-fix-missing-venv = Ricreare o riassegnare la selezione venv gestita mancante `{ $value }`
+doctor-set-aside-copies = una reinstallazione interrotta ha lasciato una copia precedente: { $paths }. Ripristina il nome o eliminala quando non ti serve più

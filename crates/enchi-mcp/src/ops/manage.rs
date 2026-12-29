@@ -9,7 +9,7 @@
 use anyhow::{Result, anyhow};
 
 use enchi_core::{
-    AppContext, CommandReport, cmd_uninstall, cmd_venv_delete, cmd_venv_rename, cmd_which,
+    AppContext, CommandReport, cmd_uninstall_with, cmd_venv_delete, cmd_venv_rename, cmd_which,
     list_managed_venvs, plan_uninstall, plan_venv_delete, plan_venv_rename,
 };
 
@@ -43,7 +43,8 @@ pub fn uninstall_runtime_response(
     apply: bool,
     remove_dependent_venvs: bool,
 ) -> Result<JsonForwardResponse> {
-    let plan = ensure_ok(plan_uninstall(ctx, &versions))?;
+    // The plan lists dependents either way; applying without the flag is refused below.
+    let plan = ensure_ok(plan_uninstall(ctx, &versions, true))?;
     if !apply {
         return Ok(plan_response(plan));
     }
@@ -63,9 +64,13 @@ pub fn uninstall_runtime_response(
         }
     }
 
-    // `force` here only suppresses the stdin confirmation; the dependents check above has
-    // already decided whether venvs may go.
-    applied_response(cmd_uninstall(ctx, &versions, true))
+    // `force` only suppresses the stdin confirmation; venvs go only when the caller asked.
+    applied_response(cmd_uninstall_with(
+        ctx,
+        &versions,
+        true,
+        remove_dependent_venvs,
+    ))
 }
 
 pub fn venv_delete_response(

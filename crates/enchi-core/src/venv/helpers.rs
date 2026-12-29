@@ -13,7 +13,7 @@ use crate::runtime::find_command_in_prefix;
 
 use super::types::ManagedVenvInfo;
 
-pub(super) fn interpreter_for_prefix(prefix: &Path) -> Option<PathBuf> {
+pub(crate) fn interpreter_for_prefix(prefix: &Path) -> Option<PathBuf> {
     for command in ["python", "python3", "pypy3"] {
         if let Some(path) = find_command_in_prefix(prefix, command, None) {
             return Some(path);

@@ -60,3 +60,4 @@ doctor-fix-openssl-brew = تثبيت ترويسات Homebrew OpenSSL اللاز�
 doctor-fix-build-packages = تثبيت حزم النظام اللازمة لبناء Python ({ $packages })
 doctor-fix-source-deps = تثبيت المتطلبات الأصلية للبناء من المصدر اللازمة على { $platform }
 doctor-fix-missing-venv = إعادة إنشاء أو إعادة توجيه اختيار venv المُدار المفقود `{ $value }`
+doctor-set-aside-copies = تركت إعادة تثبيت متوقفة نسخة سابقة: { $paths }. أعد تسميتها، أو احذفها حين لا تحتاج إليها

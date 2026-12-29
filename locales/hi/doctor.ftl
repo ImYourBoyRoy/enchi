@@ -60,3 +60,4 @@ doctor-fix-openssl-brew = TLS-सक्षम CPython बिल्ड के ल
 doctor-fix-build-packages = Python बनाने के लिए सिस्टम पैकेज इंस्टॉल करें ({ $packages })
 doctor-fix-source-deps = { $platform } पर आवश्यक मूल स्रोत-बिल्ड पूर्वापेक्षाएँ स्थापित करें
 doctor-fix-missing-venv = गुम प्रबंधित venv चयन `{ $value }` को फिर बनाएँ या फिर इंगित करें
+doctor-set-aside-copies = रुके हुए पुनः इंस्टॉल ने पुरानी प्रति छोड़ दी है: { $paths }। उसका नाम वापस रखें, या ज़रूरत न होने पर हटा दें

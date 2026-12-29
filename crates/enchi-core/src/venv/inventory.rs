@@ -9,6 +9,7 @@ use crate::catalog::{compare_version_names, latest_installed_version};
 use crate::context::AppContext;
 use crate::error::EnchiError;
 use crate::path_safety::{is_safe_relative_path, path_stays_under};
+use crate::removal;
 use crate::venv_paths::{
     managed_venv_dir, managed_venv_entries_for_base, managed_venv_spec, managed_venvs_root,
     split_managed_venv_spec,
@@ -59,6 +60,21 @@ pub fn resolve_managed_venv(ctx: &AppContext, spec: &str) -> Result<ManagedVenvI
                 "enchi: managed venv spec `{trimmed}` is not a safe path"
             )));
         }
+        // Use the names as they are spelled on disk, so that two specs are equal exactly when
+        // they mean the same environment.
+        let registry = managed_venvs_root(ctx);
+        let (base_version, name) = match removal::entry_name(&registry, &base_version) {
+            Some(base) => match removal::entry_name(&registry.join(&base), &name) {
+                Some(name) => (base, name),
+                None => (base, name),
+            },
+            None if base_version.contains(['/', '\\']) || base_version.starts_with('.') => {
+                return Err(EnchiError::Io(format!(
+                    "enchi: managed venv spec `{trimmed}` is not a safe path"
+                )));
+            }
+            None => (base_version, name),
+        };
         let path = managed_venv_dir(ctx, &base_version, &name);
         if !path_stays_under(&managed_venvs_root(ctx), &path) {
             return Err(EnchiError::Io(format!(
@@ -134,7 +150,7 @@ pub fn resolve_installed_runtime_version(
         .unwrap_or(requested_version)
         .trim();
 
-    if !is_safe_relative_path(normalized) {
+    if !is_safe_relative_path(normalized) || normalized.contains(['/', '\\']) {
         return Err(EnchiError::Io(format!(
             "enchi: refusing runtime `{normalized}` because it is not a safe version path"
         )));
@@ -147,8 +163,12 @@ pub fn resolve_installed_runtime_version(
         )));
     }
 
-    if version_dir.is_dir() {
-        return Ok(normalized.to_string());
+    if version_dir.is_dir()
+        && let Some(name) = version_dir
+            .parent()
+            .and_then(|parent| removal::entry_name(parent, normalized))
+    {
+        return Ok(name);
     }
 
     if let Some(resolved) = latest_installed_version(ctx, normalized) {

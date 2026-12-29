@@ -86,15 +86,19 @@ pub(super) fn remove_shim_file(path: &Path) -> bool {
     cfg!(windows) && path.exists() && fs::rename(path, leftover_path(path)).is_ok()
 }
 
-pub(super) fn remove_shim_artifacts(shims_dir: &Path, command: &str) -> bool {
-    let mut removed = false;
-    for path in [
+pub(super) fn shim_artifact_paths(shims_dir: &Path, command: &str) -> [PathBuf; 5] {
+    [
         shim_native_path(shims_dir, command),
         shim_cmd_path(shims_dir, command),
         shim_bat_path(shims_dir, command),
         shim_ps1_path(shims_dir, command),
         shim_posix_path(shims_dir, command),
-    ] {
+    ]
+}
+
+pub(super) fn remove_shim_artifacts(shims_dir: &Path, command: &str) -> bool {
+    let mut removed = false;
+    for path in shim_artifact_paths(shims_dir, command) {
         removed |= remove_shim_file(&path);
     }
     removed

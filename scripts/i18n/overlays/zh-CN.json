@@ -34,6 +34,7 @@
   "doctor-root-missing": "根目录尚不存在：{ $path }",
   "doctor-bin-on-path": "PATH 中应包含 { $path }",
   "doctor-bin-on-path-desktop": "桌面应用不会继承 shell 的 PATH。{ $path } 已在新终端中通过 enchi init 配置",
+  "doctor-set-aside-copies": "中断的重新安装留下了先前的副本：{ $paths }。请改回原名，或在不需要时删除",
   "doctor-shims-on-path": "PATH 中应包含 { $path }",
   "doctor-shims-on-path-desktop": "桌面应用不会继承 shell 的 PATH。{ $path } 已在新终端中通过 enchi init 配置",
   "doctor-versions-dir": "托管运行时位于 { $path }",

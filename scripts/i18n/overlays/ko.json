@@ -34,6 +34,7 @@
   "doctor-root-missing": "루트가 아직 { $path } 에 없습니다",
   "doctor-bin-on-path": "PATH에 { $path } 가 있어야 합니다",
   "doctor-bin-on-path-desktop": "데스크톱 앱은 셸 PATH를 상속하지 않습니다. { $path } 는 enchi init 이후 새 터미널에 구성됩니다",
+  "doctor-set-aside-copies": "중단된 재설치가 이전 사본을 남겼습니다: { $paths }. 이름을 되돌리거나, 필요 없으면 삭제하세요",
   "doctor-shims-on-path": "PATH에 { $path } 가 있어야 합니다",
   "doctor-shims-on-path-desktop": "데스크톱 앱은 셸 PATH를 상속하지 않습니다. { $path } 는 enchi init 이후 새 터미널에 구성됩니다",
   "doctor-versions-dir": "관리형 런타임은 { $path } 아래에 있습니다",

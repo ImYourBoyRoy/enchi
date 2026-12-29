@@ -34,6 +34,7 @@
   "doctor-root-missing": "Stammverzeichnis existiert noch nicht unter { $path }",
   "doctor-bin-on-path": "{ $path } auf PATH erwartet",
   "doctor-bin-on-path-desktop": "Desktop-Apps erben nicht den Shell-PATH. { $path } ist für neue Terminals nach enchi init konfiguriert",
+  "doctor-set-aside-copies": "eine abgebrochene Neuinstallation hat eine frühere Kopie zurückgelassen: { $paths }. Benenne sie zurück oder lösche sie, wenn du sie nicht mehr brauchst",
   "doctor-shims-on-path": "{ $path } auf PATH erwartet",
   "doctor-shims-on-path-desktop": "Desktop-Apps erben nicht den Shell-PATH. { $path } ist für neue Terminals nach enchi init konfiguriert",
   "doctor-versions-dir": "verwaltete Laufzeiten liegen unter { $path }",

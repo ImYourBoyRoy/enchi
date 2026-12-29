@@ -92,6 +92,8 @@ pub struct MigrationPlan {
     pub bytes_free: Option<u64>,
     /// Leave `from` as a link to `to` once everything has moved.
     pub compat_link: bool,
+    /// Everything has moved and only the old folder is left to set aside.
+    pub finishing: bool,
 }
 
 impl MigrationPlan {
@@ -120,6 +122,22 @@ pub struct PlanOptions {
     pub resuming: bool,
 }
 
+/// The plan for a move that has only its last step left.
+pub(super) fn plan_last_step(from: &Path, to: &Path, compat_link: bool) -> MigrationPlan {
+    MigrationPlan {
+        kind: MigrationKind::Move,
+        from: from.to_path_buf(),
+        to: to.to_path_buf(),
+        items: Vec::new(),
+        warnings: Vec::new(),
+        blockers: Vec::new(),
+        bytes_needed: 0,
+        bytes_free: None,
+        compat_link,
+        finishing: true,
+    }
+}
+
 pub(super) fn plan(
     from: &Path,
     to: &Path,
@@ -136,6 +154,7 @@ pub(super) fn plan(
         bytes_needed: 0,
         bytes_free: None,
         compat_link: options.compat_link,
+        finishing: false,
     };
 
     if let Some(source) = &options.package_managed {
@@ -199,9 +218,19 @@ pub(super) fn plan(
             &cache_dir,
         ),
     ] {
-        if configured && !resolved.starts_with(from) {
+        // `starts_with` compares spellings, so `..` has to be ruled out first.
+        let climbs = resolved
+            .components()
+            .any(|part| matches!(part, std::path::Component::ParentDir));
+        // A fixed path is copied as it is into the new settings, even one inside the old root.
+        let fixed = match setting {
+            "storage.versions_dir" => config.storage.versions_dir.as_ref(),
+            _ => config.storage.cache_dir.as_ref(),
+        }
+        .is_some_and(|path| path.is_absolute());
+        if configured && (fixed || climbs || !resolved.starts_with(from)) {
             plan.blockers.push(format!(
-                "config.toml sets {setting} to {}, outside the root. That folder is not moved, so the old and the new install would share it. Remove the setting (or move the folder inside the root) and run this again",
+                "config.toml sets {setting} to {}. A fixed or outside folder is not moved, so the old and the new install would share it. Remove the setting (or make it a folder relative to the root) and run this again",
                 resolved.display()
             ));
         }

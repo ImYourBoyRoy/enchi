@@ -13,7 +13,7 @@ mod cases {
     use crate::config::AppConfig;
     use crate::context::AppContext;
 
-    use super::super::commands::{cmd_prefix, cmd_uninstall, cmd_versions};
+    use super::super::commands::{cmd_prefix, cmd_uninstall, cmd_uninstall_with, cmd_versions};
     use super::super::types::VersionsCommandOptions;
 
     fn test_path_ext() -> Option<OsString> {
@@ -213,6 +213,8 @@ mod cases {
         fs::create_dir_all(&version_dir).expect("version");
         let managed_env = ctx.root.join("venvs").join("3.12.6").join("demo");
         fs::create_dir_all(&managed_env).expect("managed env");
+        fs::write(managed_env.join("pyvenv.cfg"), "").expect("pyvenv.cfg");
+        fs::write(version_dir.join(".enchi-install.json"), "{}").expect("receipt");
 
         let report = cmd_uninstall(&ctx, &[String::from("3.12.6")], false);
         assert_eq!(report.exit_code, 1);
@@ -227,14 +229,21 @@ mod cases {
     }
 
     #[test]
-    fn uninstall_force_removes_dependent_managed_venvs() {
+    fn uninstall_removes_dependent_venvs_only_when_asked_to() {
         let (_temp, ctx) = test_context();
         let version_dir = ctx.versions_dir().join("3.12.6");
         fs::create_dir_all(&version_dir).expect("version");
         let managed_env = ctx.root.join("venvs").join("3.12.6").join("demo");
         fs::create_dir_all(&managed_env).expect("managed env");
+        fs::write(managed_env.join("pyvenv.cfg"), "").expect("pyvenv.cfg");
+        fs::write(version_dir.join(".enchi-install.json"), "{}").expect("receipt");
 
-        let report = cmd_uninstall(&ctx, &[String::from("3.12.6")], true);
+        // Skipping the prompt is not permission to delete environments.
+        let refused = cmd_uninstall(&ctx, &[String::from("3.12.6")], true);
+        assert_ne!(refused.exit_code, 0);
+        assert!(version_dir.exists() && managed_env.exists());
+
+        let report = cmd_uninstall_with(&ctx, &[String::from("3.12.6")], true, true);
         assert_eq!(report.exit_code, 0);
         assert!(
             report
@@ -263,5 +272,37 @@ mod cases {
         );
         assert!(marker.exists(), "uninstall .. must not delete PYENV_ROOT");
         assert!(ctx.versions_dir().join("3.12.6").is_dir());
+    }
+
+    #[test]
+    fn uninstall_leaves_folders_that_are_not_python_runtimes() {
+        let (_temp, mut ctx) = test_context();
+        // A versions folder pointed at a place that holds other things.
+        let projects = ctx.root.join("projects");
+        fs::create_dir_all(projects.join("thesis/chapters")).expect("project");
+        ctx.config.storage.versions_dir = Some(projects.clone());
+        for name in ["thesis", "thesis/chapters"] {
+            let report = cmd_uninstall(&ctx, &[name.to_string()], true);
+            assert_ne!(report.exit_code, 0, "{name}");
+        }
+        assert!(projects.join("thesis/chapters").is_dir());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn uninstall_unlinks_a_linked_runtime_and_never_follows_it() {
+        let (temp, ctx) = test_context();
+        let outside = temp.path().join("outside-python");
+        fs::create_dir_all(outside.join("bin")).expect("outside");
+        fs::write(outside.join("bin/python"), "").expect("python");
+        fs::create_dir_all(ctx.versions_dir()).expect("versions");
+        std::os::unix::fs::symlink(&outside, ctx.versions_dir().join("linked")).expect("link");
+
+        let through = cmd_uninstall(&ctx, &[String::from("linked/bin")], true);
+        assert_ne!(through.exit_code, 0);
+        let report = cmd_uninstall(&ctx, &[String::from("linked")], true);
+        assert_eq!(report.exit_code, 0, "{:?}", report.stderr);
+        assert!(!ctx.versions_dir().join("linked").exists());
+        assert!(outside.join("bin/python").is_file());
     }
 }

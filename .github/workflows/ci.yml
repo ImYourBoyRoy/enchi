@@ -138,6 +138,9 @@ jobs:
           enchi --version
           test ! -e /usr/bin/pyenv
           test ! -e /usr/bin/pyenv-mcp
+          # With nothing set, a packaged install must use the user's root, never /usr.
+          test "$(enchi root)" = "$HOME/.enchi"
+          enchi rehash
           if out="$(enchi self-update --check 2>&1)"; then
             echo "self-update should refuse on a package-managed install" >&2
             exit 1
@@ -220,6 +223,8 @@ jobs:
           apt-get install -y --no-install-recommends /packages/enchi_*_amd64.deb
           enchi --version
           test ! -e /usr/bin/pyenv
+          test "$(enchi root)" = "$HOME/.enchi"
+          enchi rehash
           enchi-mcp guide >/dev/null
           out="$(enchi self-update --check 2>&1 || true)"
           echo "$out"
@@ -237,6 +242,8 @@ jobs:
           fi
           enchi --version
           test ! -e /usr/bin/pyenv
+          test "$(enchi root)" = "$HOME/.enchi"
+          enchi rehash
           out="$(enchi self-update --check 2>&1 || true)"
           echo "$out"
           echo "$out" | grep -q "managed by a package manager"

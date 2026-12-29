@@ -73,14 +73,26 @@ pub fn register(layout: &InstallLayout, version: &str) -> std::io::Result<bool> 
     platform::register(&uninstall_entry(layout, version))
 }
 
-/// Remove the entry if present. Returns whether one was removed.
-pub fn unregister() -> std::io::Result<bool> {
-    platform::unregister()
+/// Remove the entry that belongs to the install in `root`. Returns whether one was removed.
+pub fn unregister(root: &Path) -> std::io::Result<bool> {
+    platform::unregister(root)
+}
+
+/// Whether an entry's `InstallLocation` is `root`, or says nothing.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn describes(location: &str, root: &Path) -> bool {
+    let plain = |text: &str| {
+        text.replace('/', "\\")
+            .trim_end_matches('\\')
+            .to_lowercase()
+    };
+    location.is_empty() || plain(location) == plain(&root.display().to_string())
 }
 
 #[cfg(windows)]
 mod platform {
     use std::io;
+    use std::path::Path;
 
     use winreg::RegKey;
     use winreg::enums::{HKEY_CURRENT_USER, KEY_READ, KEY_WRITE};
@@ -116,11 +128,18 @@ mod platform {
         Ok(true)
     }
 
-    pub(super) fn unregister() -> io::Result<bool> {
+    pub(super) fn unregister(root: &Path) -> io::Result<bool> {
         let parent = RegKey::predef(HKEY_CURRENT_USER)
             .open_subkey_with_flags(UNINSTALL_ROOT, KEY_READ | KEY_WRITE)?;
         let mut removed = false;
         for name in [UNINSTALL_KEY_NAME, LEGACY_UNINSTALL_KEY_NAME] {
+            // Uninstalling a second or test root leaves the entry of the other install.
+            let location = parent
+                .open_subkey_with_flags(name, KEY_READ)
+                .and_then(|key| key.get_value::<String, _>("InstallLocation"));
+            if location.is_ok_and(|location| !super::describes(&location, root)) {
+                continue;
+            }
             match parent.delete_subkey_all(name) {
                 Ok(()) => removed = true,
                 Err(error) if error.kind() == io::ErrorKind::NotFound => {}
@@ -134,6 +153,7 @@ mod platform {
 #[cfg(not(windows))]
 mod platform {
     use std::io;
+    use std::path::Path;
 
     use super::UninstallEntry;
 
@@ -141,7 +161,7 @@ mod platform {
         Ok(false)
     }
 
-    pub(super) fn unregister() -> io::Result<bool> {
+    pub(super) fn unregister(_root: &Path) -> io::Result<bool> {
         Ok(false)
     }
 }
@@ -166,12 +186,20 @@ mod tests {
     }
 
     #[test]
+    fn only_the_entry_of_this_root_is_removed() {
+        let root = Path::new("C:\\Users\\u\\.enchi");
+        assert!(describes("c:/users/u/.enchi/", root));
+        assert!(describes("", root));
+        assert!(!describes("C:\\Users\\u\\.pyenv", root));
+    }
+
+    #[test]
     fn registration_is_a_no_op_off_windows() {
         if cfg!(windows) {
             return;
         }
         let layout = InstallLayout::new("/tmp/none");
         assert!(!register(&layout, "1.0.0").unwrap());
-        assert!(!unregister().unwrap());
+        assert!(!unregister(Path::new("/home/u/.enchi")).unwrap());
     }
 }

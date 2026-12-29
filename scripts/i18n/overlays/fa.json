@@ -34,6 +34,7 @@
   "doctor-root-missing": "ریشه هنوز در { $path } وجود ندارد",
   "doctor-bin-on-path": "انتظار می‌رود { $path } در PATH باشد",
   "doctor-bin-on-path-desktop": "برنامه‌های دسکتاپ PATH پوسته را به ارث نمی‌برند. { $path } پس از enchi init برای پایانه‌های جدید پیکربندی می‌شود",
+  "doctor-set-aside-copies": "نصب دوبارهٔ ناتمام یک نسخهٔ قبلی به‌جا گذاشته است: { $paths }. نامش را برگردانید یا وقتی لازم نیست حذفش کنید",
   "doctor-shims-on-path": "انتظار می‌رود { $path } در PATH باشد",
   "doctor-shims-on-path-desktop": "برنامه‌های دسکتاپ PATH پوسته را به ارث نمی‌برند. { $path } پس از enchi init برای پایانه‌های جدید پیکربندی می‌شود",
   "doctor-versions-dir": "ران‌تایم‌های مدیریت‌شده در { $path } قرار دارند",

@@ -104,6 +104,21 @@ enum Source {
     Move,
     /// Import into `ctx.root` from another folder.
     Import(PyenvInstall),
+    /// A move into `ctx.root` with only the last step left: Windows cannot rename the folder the
+    /// program runs from, so the program in the new root finishes it.
+    Finish(Box<Journal>),
+}
+
+/// The move into `root` that only still has to set the old folder aside. An import is never in this
+/// phase.
+fn unfinished_move(root: &Path) -> Option<Journal> {
+    Journal::load(root).filter(|journal| {
+        journal.phase == Phase::Rewired
+            && journal.from != journal.to
+            && engine::same_dir(&journal.to, root)
+            && journal.from.is_dir()
+            && !is_link(&journal.from)
+    })
 }
 
 fn is_link(path: &Path) -> bool {
@@ -145,6 +160,16 @@ fn source_on(
     options: &MigrateOptions,
     machine: &Machine,
 ) -> Result<Source, String> {
+    // Before looking for other installs: the old folder of a move in progress looks like one.
+    if let Some(journal) = unfinished_move(&ctx.root).filter(|journal| {
+        options
+            .from
+            .as_ref()
+            .is_none_or(|from| *from == journal.from)
+            && options.to.as_ref().is_none_or(|to| *to == journal.to)
+    }) {
+        return Ok(Source::Finish(Box::new(journal)));
+    }
     if let Some(from) = &options.from {
         if *from == ctx.root {
             return Ok(Source::Move);
@@ -218,6 +243,13 @@ pub(crate) fn migration_status_on(
                 record,
             }
         }
+        Ok(Source::Finish(journal)) => MigrationStatus {
+            offer: false,
+            kind: MigrationKind::Move,
+            from: journal.from,
+            to: journal.to,
+            record,
+        },
         other => MigrationStatus {
             offer: other.is_ok() && ctx.root.is_dir() && !is_link(&ctx.root) && !to.exists(),
             kind: MigrationKind::Move,
@@ -233,13 +265,23 @@ pub fn plan_migration(
     options: &MigrateOptions,
     backend: &dyn Backend,
 ) -> Result<MigrationPlan, String> {
-    if let Source::Import(found) = source(ctx, options)? {
-        return Ok(import::plan_import(
-            &found,
-            &ctx.root,
-            &options.skip,
-            backend,
-        ));
+    match source(ctx, options)? {
+        Source::Import(found) => {
+            return Ok(import::plan_import(
+                &found,
+                &ctx.root,
+                &options.skip,
+                backend,
+            ));
+        }
+        Source::Finish(journal) => {
+            return Ok(plan::plan_last_step(
+                &journal.from,
+                &journal.to,
+                journal.compat_link && !options.no_compat_link,
+            ));
+        }
+        Source::Move => {}
     }
     let to = destination(options)?;
     let resuming = Journal::load(&to).is_some_and(|journal| journal.from == ctx.root);
@@ -321,13 +363,17 @@ pub(crate) fn cmd_migrate_with(
         } else {
             cleanup(&journal_root, on_progress)
         };
-        let summary = if options.rollback {
-            "rolled back"
-        } else {
-            "backup removed"
-        };
         return match result {
-            Ok(journal) => report_journal(&journal, options.json, summary),
+            Ok(journal) => {
+                let summary = if options.rollback {
+                    "rolled back"
+                } else if journal.backup.exists() {
+                    "what was moved is removed from the backup; the rest is kept"
+                } else {
+                    "backup removed"
+                };
+                report_journal(&journal, options.json, summary)
+            }
             Err(error) => CommandReport::failure(vec![format!("enchi: {error}")], 1),
         };
     }
@@ -341,6 +387,22 @@ pub(crate) fn cmd_migrate_with(
 
     match source(ctx, options) {
         Ok(Source::Move) => {}
+        Ok(Source::Finish(mut journal)) => {
+            let from = journal.from.clone();
+            journal.compat_link &= !options.no_compat_link;
+            let defer = cfg!(windows) && ctx.exe_path.starts_with(&from);
+            return match engine::finish_link(&from, &mut journal, defer, on_progress) {
+                Ok(()) => {
+                    let summary = if journal.phase == Phase::Complete {
+                        "migration complete"
+                    } else {
+                        "one step is left (see the notes)"
+                    };
+                    report_journal(&journal, options.json, summary)
+                }
+                Err(error) => CommandReport::failure(vec![format!("enchi: {error}")], 1),
+            };
+        }
         Ok(Source::Import(found)) => {
             return match import::apply_import(
                 &found,
@@ -475,6 +537,18 @@ fn render_plan(plan: &MigrationPlan, json: bool) -> CommandReport {
         format!("{title} {} -> {}", plan.from.display(), plan.to.display()),
         String::new(),
     ];
+    if plan.finishing {
+        lines.push(if plan.compat_link {
+            "Everything has moved. One step is left: the old folder is kept as a backup and its path becomes a link to the new root.".to_string()
+        } else {
+            "Everything has moved. The old folder stays where it is.".to_string()
+        });
+        lines.push(
+            "Nothing was changed. Run `enchi migrate --apply` to finish, or `--rollback` to undo."
+                .to_string(),
+        );
+        return CommandReport::success(lines);
+    }
     let width = plan
         .items
         .iter()

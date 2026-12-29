@@ -68,6 +68,9 @@ pub struct Journal {
     pub items: BTreeMap<String, ItemState>,
     #[serde(default)]
     pub notes: Vec<String>,
+    /// `--cleanup` has deleted from the backup, so it is no longer a whole install to go back to.
+    #[serde(default)]
+    pub cleaned: bool,
 }
 
 impl Journal {
@@ -81,6 +84,7 @@ impl Journal {
             phase: Phase::Running,
             items: BTreeMap::new(),
             notes: Vec::new(),
+            cleaned: false,
         }
     }
 

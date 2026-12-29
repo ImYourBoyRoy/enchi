@@ -34,6 +34,7 @@
   "doctor-root-missing": "la radice non esiste ancora in { $path }",
   "doctor-bin-on-path": "previsto { $path } in PATH",
   "doctor-bin-on-path-desktop": "le app desktop non ereditano il PATH della shell. { $path } è configurato per i nuovi terminali dopo enchi init",
+  "doctor-set-aside-copies": "una reinstallazione interrotta ha lasciato una copia precedente: { $paths }. Ripristina il nome o eliminala quando non ti serve più",
   "doctor-shims-on-path": "previsto { $path } in PATH",
   "doctor-shims-on-path-desktop": "le app desktop non ereditano il PATH della shell. { $path } è configurato per i nuovi terminali dopo enchi init",
   "doctor-versions-dir": "gli interpreti gestiti si trovano in { $path }",

@@ -34,6 +34,7 @@
   "doctor-root-missing": "الجذر غير موجود بعد في { $path }",
   "doctor-bin-on-path": "يُتوقَّع وجود { $path } في PATH",
   "doctor-bin-on-path-desktop": "تطبيقات سطح المكتب لا ترث PATH من الصدفة. { $path } مُعد للنوافذ الطرفية الجديدة بعد enchi init",
+  "doctor-set-aside-copies": "تركت إعادة تثبيت متوقفة نسخة سابقة: { $paths }. أعد تسميتها، أو احذفها حين لا تحتاج إليها",
   "doctor-shims-on-path": "يُتوقَّع وجود { $path } في PATH",
   "doctor-shims-on-path-desktop": "تطبيقات سطح المكتب لا ترث PATH من الصدفة. { $path } مُعد للنوافذ الطرفية الجديدة بعد enchi init",
   "doctor-versions-dir": "أوقات التشغيل المُدارة موجودة تحت { $path }",

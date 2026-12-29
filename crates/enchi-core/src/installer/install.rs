@@ -687,7 +687,7 @@ fn native_alias_files(layout: &InstallLayout) -> Vec<PathBuf> {
     names
         .into_iter()
         .map(|name| layout.bin_dir().join(name))
-        .filter(|path| fs::symlink_metadata(path).is_ok_and(|meta| meta.is_file()))
+        .filter(|path| crate::pyenv::is_native_file(path))
         .collect()
 }
 

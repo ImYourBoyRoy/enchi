@@ -13,6 +13,7 @@ use std::process::Command;
 
 use crate::command::CommandReport;
 use crate::installer::home_dir;
+use crate::removal;
 
 /// The public repository the URL-based agents install from.
 pub const REPO_URL: &str = "https://github.com/imyourboyroy/enchi";
@@ -320,18 +321,41 @@ fn skills_dir(agent: Agent, scope: Scope, home: &Path, cwd: &Path) -> Option<Pat
     Some(base.join(dir))
 }
 
-/// Write the embedded skills under `dest`, replacing a previous copy of each skill. Returns the
-/// skill names.
+/// Copy a skill file that differs from the one about to be written to `<name>.bak`, then
+/// `.bak1` and so on, so that an edit of the person's own is never lost.
+fn keep_changed_copy(target: &Path, text: &str) -> std::io::Result<()> {
+    match fs::read(target) {
+        Ok(current) if current != text.as_bytes() => save_copy(&current, target),
+        _ => Ok(()),
+    }
+}
+
+/// Write `current` to the first of `<base>.bak`, `<base>.bak1`, ... that is free or holds it.
+fn save_copy(current: &[u8], base: &Path) -> std::io::Result<()> {
+    for number in 0..100 {
+        let mut name = base.as_os_str().to_owned();
+        name.push(if number == 0 {
+            ".bak".to_string()
+        } else {
+            format!(".bak{number}")
+        });
+        let backup = PathBuf::from(name);
+        match fs::read(&backup) {
+            Ok(saved) if saved == current => return Ok(()),
+            Ok(_) => {}
+            Err(_) => return fs::write(backup, current),
+        }
+    }
+    Err(std::io::Error::other("too many backups of it already"))
+}
+
+/// Write the embedded skills under `dest`, over a previous copy of each. A file the person added
+/// to a skill folder stays. Returns the skill names.
 fn write_skills(dest: &Path) -> Result<Vec<String>, String> {
     let mut names: Vec<String> = Vec::new();
     for (relative, text) in SKILL_FILES {
         let skill = relative.split('/').next().unwrap_or(relative).to_string();
         if !names.contains(&skill) {
-            let existing = dest.join(&skill);
-            if existing.exists() {
-                fs::remove_dir_all(&existing)
-                    .map_err(|error| format!("enchi: replacing {}: {error}", existing.display()))?;
-            }
             names.push(skill);
             remove_legacy_skill(dest);
         }
@@ -340,25 +364,34 @@ fn write_skills(dest: &Path) -> Result<Vec<String>, String> {
             fs::create_dir_all(parent)
                 .map_err(|error| format!("enchi: creating {}: {error}", parent.display()))?;
         }
+        keep_changed_copy(&target, text)
+            .map_err(|error| format!("enchi: backing up {}: {error}", target.display()))?;
         fs::write(&target, text)
             .map_err(|error| format!("enchi: writing {}: {error}", target.display()))?;
     }
     Ok(names)
 }
 
-/// Delete the pyenv-native skill directory, but only when it is that skill (its `SKILL.md` names
-/// `pyenv-native`), never a directory the user made by the same name.
+/// Retire the pyenv-native skill, when it is that skill (the file names `pyenv-native`). A linked
+/// folder is only unlinked. Otherwise its `SKILL.md` is saved beside the folder, in case it was
+/// edited, and removed; anything else in the folder stays.
 fn remove_legacy_skill(dest: &Path) {
     let legacy = dest.join(LEGACY_SKILL_DIR);
-    let is_ours = fs::read_to_string(legacy.join("SKILL.md"))
-        .map(|text| {
-            text.lines()
-                .take(5)
-                .any(|line| line.trim() == format!("name: {LEGACY_SKILL_DIR}"))
-        })
-        .unwrap_or(false);
-    if is_ours {
-        let _ = fs::remove_dir_all(&legacy);
+    let Ok(current) = fs::read(legacy.join("SKILL.md")) else {
+        return;
+    };
+    let is_ours = String::from_utf8_lossy(&current)
+        .lines()
+        .take(5)
+        .any(|line| line.trim() == format!("name: {LEGACY_SKILL_DIR}"));
+    if !is_ours {
+        return;
+    }
+    if removal::is_link(&legacy) {
+        let _ = removal::remove_link(&legacy);
+    } else if save_copy(&current, &dest.join(format!("{LEGACY_SKILL_DIR}-SKILL.md"))).is_ok() {
+        let _ = fs::remove_file(legacy.join("SKILL.md"));
+        let _ = fs::remove_dir(&legacy);
     }
 }
 
@@ -463,18 +496,23 @@ mod tests {
     }
 
     #[test]
-    fn installing_writes_the_skill_and_replaces_a_stale_copy() {
+    fn installing_overwrites_a_stale_skill_and_keeps_other_files() {
         let dir = tempfile::tempdir().unwrap();
         let stale = dir.path().join("home/.cursor/skills/enchi");
         fs::create_dir_all(&stale).unwrap();
-        fs::write(stale.join("old.md"), "old").unwrap();
+        fs::write(stale.join("SKILL.md"), "stale").unwrap();
+        fs::write(stale.join("my-notes.md"), "mine").unwrap();
 
         let opts = options(dir.path(), vec![Agent::Cursor], Scope::User);
         let lines = collect(&opts, &|_, _| ToolRun::Missing).unwrap();
 
         let skill = fs::read_to_string(stale.join("SKILL.md")).unwrap();
         assert!(skill.contains("Enchi"), "{skill}");
-        assert!(!stale.join("old.md").exists());
+        assert!(stale.join("my-notes.md").is_file());
+        assert_eq!(
+            fs::read_to_string(stale.join("SKILL.md.bak")).unwrap(),
+            "stale"
+        );
         assert!(lines.iter().any(|line| line == "    + enchi"));
     }
 

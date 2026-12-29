@@ -37,6 +37,13 @@ pub fn package_source_for(exe: &Path) -> Option<String> {
     valid.then_some(token)
 }
 
+/// Whether a system package installed Enchi into `prefix`, which then holds other programs too.
+pub(crate) fn is_package_prefix(prefix: &Path) -> bool {
+    [INSTALL_SOURCE_MARKER, LEGACY_INSTALL_SOURCE_MARKER]
+        .iter()
+        .any(|marker| prefix.join(marker).is_file())
+}
+
 /// The command a user runs to upgrade a package-managed install.
 pub fn upgrade_command(source: &str) -> &'static str {
     match source {

@@ -210,12 +210,13 @@ pub(crate) enum Commands {
         visible_aliases = ["remove", "rm"]
     )]
     Uninstall {
-        #[arg(
-            short = 'f',
-            long = "force",
-            help = "Skip the confirmation prompt and remove dependent managed venvs"
-        )]
+        #[arg(short = 'f', long = "force", help = "Skip the confirmation prompt")]
         force: bool,
+        #[arg(
+            long = "remove-venvs",
+            help = "Also delete the managed venvs built on the version, with their packages"
+        )]
+        remove_venvs: bool,
         #[arg(
             long = "dry-run",
             help = "Show what would happen without changing anything"
@@ -507,8 +508,14 @@ pub(crate) enum Commands {
         #[arg(short = 'y', long = "yes", help = "Skip the confirmation prompt")]
         yes: bool,
         #[arg(
+            long = "remove-data",
+            help = "Also delete installed Python versions, virtual environments, downloads, and settings (cannot be undone)"
+        )]
+        remove_data: bool,
+        #[arg(
             long = "keep-data",
-            help = "Keep installed Python versions, virtual environments, and caches; remove only Enchi itself and its shell integration"
+            conflicts_with = "remove_data",
+            help = "Keep Python versions and virtual environments (the default)"
         )]
         keep_data: bool,
         #[arg(
@@ -837,12 +844,13 @@ pub(crate) enum VenvCommands {
         about = "Upgrade/migrate a managed virtual environment to a new base runtime version"
     )]
     Upgrade {
-        #[arg(
-            short = 'f',
-            long = "force",
-            help = "Skip confirmation prompts and overwrite any existing venv in the new runtime target if present"
-        )]
+        #[arg(short = 'f', long = "force", help = "Skip the confirmation prompt")]
         force: bool,
+        #[arg(
+            long = "replace",
+            help = "Replace a venv of the same name already on the new runtime, with its packages"
+        )]
+        replace: bool,
         #[arg(
             long = "set-local",
             help = "Write the upgraded env spec into the current directory's .python-version file"

@@ -14,8 +14,12 @@ error-version-already-installed = enchi: la versione `{ $version }` è già inst
 error-unknown-version = enchi: nessuna versione nota corrisponde a `{ $version }`
 error-unsupported-install-target = enchi: impossibile installare `{ $version }` su questa piattaforma; Enchi installa CPython e PyPy
 error-missing-install-version = enchi: l’operazione di installazione richiede almeno un argomento di versione
-error-checksum-mismatch = enchi: checksum non corrispondente per `{ $url }` ({ $algorithm }): previsto { $expected }, ottenuto { $actual }
-error-missing-checksum = enchi: impossibile ottenere un checksum dell’editore per `{ $source }`
+error-checksum-mismatch =
+    enchi: checksum non corrispondente per `{ $url }` ({ $algorithm }): previsto { $expected }, ottenuto { $actual }
+    suggerimento: non è stato installato nulla. Riprova una volta; se succede ancora, scegli un’altra versione da `enchi install --list` (per molte versioni fino alla 3.3 i checksum di python.org non corrispondono ai file)
+error-missing-checksum =
+    enchi: impossibile ottenere un checksum dell’editore per `{ $source }`
+    suggerimento: Enchi non installa mai un download che non può verificare; scegli un’altra versione da `enchi install --list`
 error-io = { $message }
 error-self-update-portable = enchi: l’auto-aggiornamento supporta solo installazioni portatili avviate da `{ $expected }`; l’eseguibile attuale è `{ $current }`
 error-self-update-managed = enchi: questa installazione è gestita da un gestore di pacchetti ({ $source }); aggiornarla con: { $command }

@@ -104,6 +104,8 @@ scripts/          publish, packaging, validation, and smoke-test helpers
 
 `crates/enchi-core/src/agent_skills.rs` backs `enchi agent-skills`: the skill (`skills/enchi/SKILL.md`) is compiled in with `include_str!`, so installing it needs no checkout; a test fails when `skills/` and the embedded list differ, or when the Claude plugin names drift from `.claude-plugin/*.json`.
 
+`crates/enchi-core/src/removal.rs` is the gate every recursive delete goes through: inside a named folder only, links removed and never followed, never the home directory, and `SetAside` for replacing something without deleting it first.
+
 `crates/enchi-core/src/installer/` is the single implementation of install, update, and uninstall (`enchi self-install`, `self-update`, `self-uninstall`):
 
 ```text
@@ -114,6 +116,7 @@ binaries.rs    atomic binary replacement, including running executables on Windo
 desktop.rs     Freedesktop launcher + icons (Linux GUI)
 install.rs     options, orchestration, sanity checks, relaunch
 uninstall.rs   safe removal, profile/PATH cleanup, Windows deferred removal helper
+owned.rs       the list of what Enchi may delete in a root; everything else stays
 report.rs      live progress lines + install log
 ```
 

@@ -75,3 +75,20 @@ pub(super) fn patch_ssl_for_openssl4(source_dir: &Path) -> io::Result<bool> {
     fs::write(&path, patched)?;
     Ok(true)
 }
+
+/// C23 added `sinpi` to `math.h`, which older releases use as the name of their own function, so
+/// their `math` module no longer compiles. CPython renamed it to `m_sinpi`. Returns whether the
+/// file changed.
+pub(super) fn patch_math_sinpi(source_dir: &Path) -> io::Result<bool> {
+    let path = source_dir.join("Modules/mathmodule.c");
+    let source = match fs::read_to_string(&path) {
+        Ok(source) => source,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(false),
+        Err(error) => return Err(error),
+    };
+    if !source.contains("static double\nsinpi(") {
+        return Ok(false);
+    }
+    fs::write(&path, source.replace("sinpi(", "m_sinpi("))?;
+    Ok(true)
+}

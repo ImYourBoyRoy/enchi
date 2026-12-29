@@ -2,13 +2,15 @@
 //! Public management commands for prefix lookup, version listing, and uninstall flows.
 
 use std::collections::HashSet;
-use std::fs;
+use std::path::PathBuf;
 
 use crate::command::CommandReport;
 use crate::context::AppContext;
 use crate::error::EnchiError;
-use crate::path_safety::{is_safe_relative_path, path_stays_under};
+use crate::install::interrupted_notes;
+use crate::path_safety::is_safe_relative_path;
 use crate::plugin::run_hook_scripts;
+use crate::removal;
 use crate::runtime::{collect_shim_names_from_prefix, inventory_roots_for_version};
 use crate::shim::rehash_shims;
 use crate::venv_paths::managed_venv_entries_for_base;
@@ -103,7 +105,10 @@ pub fn cmd_versions(ctx: &AppContext, options: &VersionsCommandOptions) -> Comma
         );
     }
 
-    CommandReport::success(stdout)
+    CommandReport {
+        stderr: interrupted_notes(&ctx.versions_dir()),
+        ..CommandReport::success(stdout)
+    }
 }
 
 /// `enchi versions --json`: every selectable version with whether it is currently active.
@@ -145,11 +150,44 @@ fn versions_json(ctx: &AppContext, entries: Vec<super::types::VersionEntry>) -> 
     }
 }
 
+/// The folder `enchi uninstall <version>` may delete, or why it may not: one entry of the versions
+/// folder that is a Python runtime. A custom `storage.versions_dir` can hold other things, and a
+/// name with a separator could reach through a link into someone else's files.
+fn removable_runtime(ctx: &AppContext, version: &str) -> Result<PathBuf, String> {
+    let refuse = |why: &str| {
+        Err(format!(
+            "enchi: refusing to uninstall `{version}` because {why}"
+        ))
+    };
+    let versions_dir = ctx.versions_dir();
+    let version_dir = installed_version_dir(ctx, version);
+    if !is_safe_relative_path(version)
+        || version.contains(['/', '\\'])
+        || version_dir.parent() != Some(versions_dir.as_path())
+    {
+        return refuse("it is not a safe version path");
+    }
+    if version_dir.exists() && !removal::is_link(&version_dir) && !removal::is_runtime(&version_dir)
+    {
+        return refuse(&format!(
+            "{} is not a Python runtime; delete it yourself if you are sure",
+            version_dir.display()
+        ));
+    }
+    if removal::has_nested_envs(&version_dir) {
+        return refuse(&format!(
+            "it has environments inside it ({}), which would be deleted with it; move or delete them first",
+            version_dir.join("envs").display()
+        ));
+    }
+    Ok(version_dir)
+}
+
 /// What `enchi uninstall <versions>` would remove, without touching anything (`--dry-run`).
 ///
 /// Applies the same safety checks as [`cmd_uninstall`], so a plan that succeeds is one the real
 /// command would accept; dependent managed venvs are listed because uninstalling removes them.
-pub fn plan_uninstall(ctx: &AppContext, versions: &[String]) -> CommandReport {
+pub fn plan_uninstall(ctx: &AppContext, versions: &[String], remove_venvs: bool) -> CommandReport {
     if versions.is_empty() {
         return CommandReport::failure(
             vec![
@@ -167,22 +205,23 @@ pub fn plan_uninstall(ctx: &AppContext, versions: &[String]) -> CommandReport {
             stderr.push(format!("enchi: invalid version argument `{version}`"));
             continue;
         }
-        if !is_safe_relative_path(version) {
-            stderr.push(format!(
-                "enchi: refusing to uninstall `{version}` because it is not a safe version path"
-            ));
-            continue;
-        }
-        let version_dir = installed_version_dir(ctx, version);
-        if !path_stays_under(&ctx.versions_dir(), &version_dir) {
-            stderr.push(format!(
-                "enchi: refusing to uninstall `{version}` because it resolves outside the versions directory"
-            ));
-            continue;
-        }
+        let version_dir = match removable_runtime(ctx, version) {
+            Ok(dir) => dir,
+            Err(error) => {
+                stderr.push(error);
+                continue;
+            }
+        };
         if !version_dir.exists() {
             stderr.push(format!("enchi: version `{version}` not installed"));
             continue;
+        }
+
+        let dependents = managed_venv_entries_for_base(ctx, version).unwrap_or_default();
+        if !dependents.is_empty() && !remove_venvs {
+            stderr.push(format!(
+                "enchi: version `{version}` has managed venvs that depend on it; move them with `enchi venv upgrade`, or add `--remove-venvs`"
+            ));
         }
 
         stdout.push(format!(
@@ -190,10 +229,11 @@ pub fn plan_uninstall(ctx: &AppContext, versions: &[String]) -> CommandReport {
             version_dir.display()
         ));
         let dependent_envs = managed_venv_entries_for_base(ctx, version).unwrap_or_default();
-        for (spec, _) in &dependent_envs {
-            stdout.push(format!(
-                "Would also remove dependent managed venv {spec} (requires --force)"
-            ));
+        for (spec, path) in &dependent_envs {
+            stdout.push(format!("Would also remove dependent managed venv {spec}"));
+            if let Some(why) = removal::venv_blocker(path) {
+                stderr.push(format!("enchi: {spec} cannot be deleted: {why}"));
+            }
         }
     }
     if stderr.is_empty() {
@@ -207,11 +247,24 @@ pub fn plan_uninstall(ctx: &AppContext, versions: &[String]) -> CommandReport {
     }
 }
 
+/// `enchi uninstall` without deleting environments: a runtime that managed venvs are built on is
+/// refused. `force` only skips the confirmation prompt.
 pub fn cmd_uninstall(ctx: &AppContext, versions: &[String], force: bool) -> CommandReport {
+    cmd_uninstall_with(ctx, versions, force, false)
+}
+
+/// `enchi uninstall`. `remove_venvs` also deletes the managed venvs built on each runtime, with
+/// every package in them, so it is always asked for by name.
+pub fn cmd_uninstall_with(
+    ctx: &AppContext,
+    versions: &[String],
+    force: bool,
+    remove_venvs: bool,
+) -> CommandReport {
     if versions.is_empty() {
         use std::io::IsTerminal;
         if !cfg!(test) && std::io::stdin().is_terminal() && std::io::stdout().is_terminal() {
-            return prompt_interactive_uninstall(ctx, force);
+            return prompt_interactive_uninstall(ctx, force, remove_venvs);
         }
         return CommandReport::failure(
             vec![
@@ -232,20 +285,13 @@ pub fn cmd_uninstall(ctx: &AppContext, versions: &[String], force: bool) -> Comm
             continue;
         }
 
-        if !is_safe_relative_path(version) {
-            stderr.push(format!(
-                "enchi: refusing to uninstall `{version}` because it is not a safe version path"
-            ));
-            continue;
-        }
-
-        let version_dir = installed_version_dir(ctx, version);
-        if !path_stays_under(&ctx.versions_dir(), &version_dir) {
-            stderr.push(format!(
-                "enchi: refusing to uninstall `{version}` because it resolves outside the versions directory"
-            ));
-            continue;
-        }
+        let version_dir = match removable_runtime(ctx, version) {
+            Ok(dir) => dir,
+            Err(error) => {
+                stderr.push(error);
+                continue;
+            }
+        };
         if !version_dir.exists() {
             if !force {
                 stderr.push(format!("enchi: version `{version}` not installed"));
@@ -254,7 +300,7 @@ pub fn cmd_uninstall(ctx: &AppContext, versions: &[String], force: bool) -> Comm
         }
 
         let dependent_envs = managed_venv_entries_for_base(ctx, version).unwrap_or_default();
-        if !dependent_envs.is_empty() && !force {
+        if !dependent_envs.is_empty() && !remove_venvs {
             stderr.push(format!(
                 "enchi: version `{version}` has managed venvs that depend on it: {}",
                 dependent_envs
@@ -264,9 +310,22 @@ pub fn cmd_uninstall(ctx: &AppContext, versions: &[String], force: bool) -> Comm
                     .join(", ")
             ));
             stderr.push(
-                "hint: remove or repoint those managed venvs first, or rerun with `--force` to remove the runtime and its dependent venvs"
+                "hint: move them with `enchi venv upgrade`, or add `--remove-venvs` to delete them and their packages too"
                     .to_string(),
             );
+            continue;
+        }
+
+        let blocked: Vec<String> = dependent_envs
+            .iter()
+            .filter_map(|(spec, path)| {
+                removal::venv_blocker(path)
+                    .map(|why| format!("enchi: {spec} cannot be deleted: {why}"))
+            })
+            .collect();
+        if !blocked.is_empty() {
+            stderr.extend(blocked);
+            stderr.push(format!("enchi: nothing of `{version}` was removed"));
             continue;
         }
 
@@ -291,7 +350,9 @@ pub fn cmd_uninstall(ctx: &AppContext, versions: &[String], force: bool) -> Comm
 
         let mut dependency_failure = false;
         for (spec, path) in &dependent_envs {
-            if let Err(error) = fs::remove_dir_all(path) {
+            if let Err(error) =
+                removal::remove_venv(&crate::venv_paths::managed_venvs_root(ctx), path)
+            {
                 stderr.push(format!(
                     "enchi: failed to remove dependent managed venv {} at {}: {error}",
                     spec,
@@ -310,7 +371,7 @@ pub fn cmd_uninstall(ctx: &AppContext, versions: &[String], force: bool) -> Comm
             continue;
         }
 
-        match fs::remove_dir_all(&version_dir) {
+        match removal::remove_tree(&ctx.versions_dir(), &version_dir) {
             Ok(_) => {
                 removed_any = true;
                 stdout.push(format!("enchi: {version} uninstalled"));
@@ -374,7 +435,11 @@ fn cmd_versions_executables(ctx: &AppContext) -> CommandReport {
     CommandReport::success(stdout)
 }
 
-fn prompt_interactive_uninstall(ctx: &AppContext, force: bool) -> CommandReport {
+fn prompt_interactive_uninstall(
+    ctx: &AppContext,
+    force: bool,
+    remove_venvs: bool,
+) -> CommandReport {
     let installed = match crate::catalog::installed_version_names(ctx) {
         Ok(versions) => versions,
         Err(e) => return CommandReport::failure(vec![e.to_string()], 1),
@@ -417,7 +482,7 @@ fn prompt_interactive_uninstall(ctx: &AppContext, force: bool) -> CommandReport 
         Ok(idx) if idx > 0 && idx <= installed.len() => {
             let selected = installed[idx - 1].clone();
             let _ = writeln!(stdout, "\nUninstalling {}...\n", selected);
-            cmd_uninstall(ctx, &[selected], force)
+            cmd_uninstall_with(ctx, &[selected], force, remove_venvs)
         }
         _ => CommandReport::failure(vec!["enchi: invalid selection".to_string()], 1),
     }

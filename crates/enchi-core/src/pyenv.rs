@@ -37,6 +37,25 @@ pub fn is_pyenv_checkout(root: &Path) -> bool {
     root.join("libexec").is_dir()
 }
 
+/// Whether the file at `path` is one pyenv-native installed. A `bin/pyenv` in a shared folder such
+/// as `~/.local` can be anyone's, so the name is not enough: the program says "pyenv-native"
+/// somewhere inside, and a Windows wrapper starts the `pyenv*.exe` beside it. A link never counts.
+pub(crate) fn is_native_file(path: &Path) -> bool {
+    if !std::fs::symlink_metadata(path).is_ok_and(|meta| meta.is_file()) {
+        return false;
+    }
+    let Ok(bytes) = std::fs::read(path) else {
+        return false;
+    };
+    ["pyenv-native", "%~dp0pyenv", "$PSScriptRoot\\pyenv"]
+        .iter()
+        .any(|mark| {
+            bytes
+                .windows(mark.len())
+                .any(|window| window == mark.as_bytes())
+        })
+}
+
 /// Whether `root` holds an install made by Enchi or pyenv-native. Their files show it: the
 /// programs, the receipts written next to each runtime, or the shim manifest. A `bin/pyenv` alone
 /// counts only outside a pyenv checkout, whose own `bin/pyenv` is a different program.

@@ -4,7 +4,9 @@
 mod archive;
 mod build_log;
 pub(crate) mod checksum;
+mod compiler_compat;
 mod fetch;
+mod pending;
 mod plans;
 mod platform;
 mod providers;
@@ -14,6 +16,9 @@ mod runtime_support;
 mod source_patches;
 mod types;
 
+pub(crate) use pending::{
+    Leftover, discard_interrupted, interrupted, interrupted_notes, is_incomplete,
+};
 pub use plans::{cmd_available, cmd_install, resolve_install_plan};
 pub use types::{InstallCommandOptions, InstallOutcome, InstallPlan, install_receipt};
 

@@ -7,6 +7,7 @@ use std::sync::OnceLock;
 
 use crate::context::AppContext;
 use crate::error::EnchiError;
+use crate::install::is_incomplete;
 
 use super::families::VersionFamily;
 use super::latest::compare_version_names;
@@ -40,7 +41,8 @@ pub fn installed_version_names(ctx: &AppContext) -> Result<Vec<String>, EnchiErr
         .filter_map(|entry| {
             let name = entry.file_name().to_string_lossy().to_string();
             // A leading dot marks an install's own working folders, such as `.building-*`.
-            (!name.starts_with('.') && entry.path().is_dir()).then_some(name)
+            let path = entry.path();
+            (!name.starts_with('.') && path.is_dir() && !is_incomplete(&path)).then_some(name)
         })
         .collect::<Vec<_>>();
 

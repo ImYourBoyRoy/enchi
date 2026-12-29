@@ -20,7 +20,7 @@ use enchi_core::{
     cmd_pip_precheck_requirements, cmd_pip_update, cmd_pip_update_all, cmd_prefix, cmd_preflight,
     cmd_prompt, cmd_rehash, cmd_root, cmd_self_uninstall_with, cmd_self_update, cmd_sh_activate,
     cmd_sh_cmd, cmd_sh_deactivate, cmd_sh_rehash, cmd_sh_shell, cmd_shell, cmd_shims, cmd_status,
-    cmd_uninstall, cmd_upgrade, cmd_use, cmd_venv_create, cmd_venv_delete, cmd_venv_info,
+    cmd_uninstall_with, cmd_upgrade, cmd_use, cmd_venv_create, cmd_venv_delete, cmd_venv_info,
     cmd_venv_list, cmd_venv_rename, cmd_venv_upgrade, cmd_venv_use, cmd_version, cmd_version_file,
     cmd_version_file_read, cmd_version_file_write, cmd_version_name, cmd_version_origin,
     cmd_versions, cmd_virtualenv, cmd_virtualenv_delete, cmd_virtualenv_init,
@@ -448,7 +448,8 @@ fn run_command(ctx: &mut AppContext, command: Commands) -> CommandReport {
         ),
         Commands::SelfUninstall {
             yes,
-            keep_data,
+            remove_data,
+            keep_data: _,
             keep_shell_integration,
             system,
             finish_after_pid,
@@ -459,7 +460,7 @@ fn run_command(ctx: &mut AppContext, command: Commands) -> CommandReport {
             options.dry_run = dry_run;
             options.system = system;
             options.yes = yes;
-            options.keep_data = keep_data;
+            options.remove_data = remove_data;
             options.keep_shell_integration = keep_shell_integration;
             options.finish_after_pid = finish_after_pid;
             cmd_self_uninstall_with(&options)
@@ -622,14 +623,15 @@ fn run_command(ctx: &mut AppContext, command: Commands) -> CommandReport {
         }
         Commands::Uninstall {
             force,
+            remove_venvs,
             dry_run,
             versions,
             ..
         } => {
             if dry_run {
-                plan_uninstall(ctx, &versions)
+                plan_uninstall(ctx, &versions, remove_venvs)
             } else {
-                cmd_uninstall(ctx, &versions, force)
+                cmd_uninstall_with(ctx, &versions, force, remove_venvs)
             }
         }
         Commands::Venv { command } => dispatch_venv(ctx, command),
@@ -789,6 +791,7 @@ fn dispatch_venv(ctx: &AppContext, command: VenvCommands) -> CommandReport {
         ),
         VenvCommands::Upgrade {
             force,
+            replace,
             set_local,
             dry_run,
             spec,
@@ -796,9 +799,9 @@ fn dispatch_venv(ctx: &AppContext, command: VenvCommands) -> CommandReport {
             ..
         } => {
             if dry_run {
-                plan_venv_upgrade(ctx, &spec, &new_runtime, force)
+                plan_venv_upgrade(ctx, &spec, &new_runtime, replace)
             } else {
-                cmd_venv_upgrade(ctx, &spec, &new_runtime, force, set_local)
+                cmd_venv_upgrade(ctx, &spec, &new_runtime, force, replace, set_local)
             }
         }
     }

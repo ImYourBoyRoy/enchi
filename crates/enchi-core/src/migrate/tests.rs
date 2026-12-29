@@ -21,6 +21,7 @@ struct Fake {
     calls: Vec<String>,
     fail_runtimes: BTreeSet<String>,
     unreproducible: BTreeSet<String>,
+    fail_carry: BTreeSet<String>,
 }
 
 impl Backend for Fake {
@@ -75,6 +76,9 @@ impl Backend for Fake {
         _: &mut dyn FnMut(&str),
     ) -> Result<(), String> {
         self.calls.push(format!("carry_packages {name}"));
+        if self.fail_carry.contains(name) {
+            return Err("torch cannot be carried".to_string());
+        }
         Ok(())
     }
 
@@ -96,6 +100,7 @@ impl Backend for Fake {
         let dir = to.join("venvs").join(runtime).join(name);
         fs::create_dir_all(dir.join("bin")).unwrap();
         fs::write(dir.join("bin").join("python"), "").unwrap();
+        fs::write(dir.join("pyvenv.cfg"), "").unwrap();
         Ok("3 packages restored with exact versions".to_string())
     }
 
@@ -184,6 +189,16 @@ fn sandbox() -> Sandbox {
             .join("python"),
         "",
     );
+    for venv in ["api", "gpu"] {
+        write(
+            &from
+                .join("venvs")
+                .join("3.15.2")
+                .join(venv)
+                .join("pyvenv.cfg"),
+            "home = /x",
+        );
+    }
     write(&from.join("shims").join("python"), "shim");
     write(&from.join("logs").join("install.log"), "log");
     write(&from.join("notes.txt"), "mine");
@@ -342,7 +357,24 @@ fn storage_inside_the_root_moves_with_it_and_outside_the_root_is_refused() {
     assert!(
         blockers
             .iter()
-            .any(|b| b.contains("storage.versions_dir") && b.contains("outside the root")),
+            .any(|b| b.contains("storage.versions_dir") && b.contains("outside folder")),
+        "{blockers:?}"
+    );
+
+    // A fixed path inside the root is no better: the new settings would still point into the old
+    // folder, and cleanup would take the only working copy.
+    let sb4 = sandbox();
+    let inside = sb4.from.join("versions").display().to_string();
+    write(
+        &sb4.from.join("config.toml"),
+        &format!("[storage]\nversions_dir = {inside:?}\n"),
+    );
+    let blockers = plan(&sb4.from, &sb4.to, &options().plan, &|p| {
+        fake.inspect_venv(p)
+    })
+    .blockers;
+    assert!(
+        blockers.iter().any(|b| b.contains("storage.versions_dir")),
         "{blockers:?}"
     );
 
@@ -535,7 +567,7 @@ fn the_compatibility_link_swaps_the_roots_and_rollback_undoes_it() {
 
 #[cfg(unix)]
 #[test]
-fn cleanup_removes_only_the_backup_and_only_after_the_migration_finished() {
+fn cleanup_waits_for_a_finished_migration_and_deletes_only_what_was_replaced() {
     let sb = sandbox();
     let mut fake = Fake::default();
     let mut opts = options();
@@ -561,12 +593,90 @@ fn cleanup_removes_only_the_backup_and_only_after_the_migration_finished() {
     .unwrap();
     let backup = sb.from.with_file_name(".pyenv.pre-enchi");
     assert!(backup.is_dir());
-    cleanup(&sb.to, &mut |_| {}).unwrap();
-    assert!(!backup.exists());
+    // A project someone keeps inside an environment is not something a rebuild brings back.
+    write(&backup.join("venvs/3.15.2/gpu/my-project/main.py"), "work");
+
+    let journal = cleanup(&sb.to, &mut |_| {}).unwrap();
+    // 3.15.2 has a classic pyenv-virtualenv environment inside it, which the plan left behind.
+    assert!(backup.join("versions/3.15.2/envs/old-env").is_dir());
+    for gone in ["versions/3.14.10", "venvs/3.15.2/api", "cache"] {
+        assert!(!backup.join(gone).exists(), "{gone}");
+    }
+    for kept in [
+        "notes.txt",
+        "pyenv.d/install/hook.sh",
+        "config.toml",
+        "venvs/3.15.2/gpu/my-project/main.py",
+        "venvs/3.15.2/gpu/bin/python",
+    ] {
+        assert!(backup.join(kept).is_file(), "{kept}");
+    }
+    assert!(
+        journal
+            .notes
+            .iter()
+            .any(|note| note.contains("still holds")),
+        "{:?}",
+        journal.notes
+    );
     assert!(
         sb.to.join("versions/3.14.10").is_dir(),
         "the new root is never touched by cleanup"
     );
+}
+
+#[cfg(unix)]
+#[test]
+fn cleanup_refuses_a_backup_path_the_migration_did_not_make() {
+    let sb = sandbox();
+    apply(
+        &sb.from,
+        &sb.to,
+        &options(),
+        &mut Fake::default(),
+        false,
+        &mut |_| {},
+    )
+    .unwrap();
+    let elsewhere = sb.from.with_file_name("important");
+    write(
+        &elsewhere.join("versions/3.14.10/.pyenv-install.json"),
+        "{}",
+    );
+    let mut journal = Journal::load(&sb.to).unwrap();
+    journal.phase = Phase::Complete;
+    journal.backup = elsewhere.clone();
+    journal.save().unwrap();
+
+    assert!(cleanup(&sb.to, &mut |_| {}).is_err());
+    assert!(
+        elsewhere
+            .join("versions/3.14.10/.pyenv-install.json")
+            .is_file()
+    );
+}
+
+#[test]
+fn a_rerun_never_deletes_an_environment_the_migration_did_not_start() {
+    let sb = sandbox();
+    let mut fake = Fake::default();
+    fake.fail_runtimes.insert("3.14.10".into());
+    apply(&sb.from, &sb.to, &options(), &mut fake, false, &mut |_| {}).unwrap();
+    // Meanwhile the person makes the runtime folder and fills it by hand.
+    let mine = sb.to.join("versions/3.14.10");
+    write(&mine.join("site-packages/mine.py"), "work");
+
+    let journal = apply(
+        &sb.from,
+        &sb.to,
+        &options(),
+        &mut Fake::default(),
+        false,
+        &mut |_| {},
+    )
+    .unwrap();
+    assert_eq!(journal.phase, Phase::NeedsAttention);
+    assert!(mine.join("site-packages/mine.py").is_file());
 }
 
 #[cfg(unix)]
@@ -602,6 +712,89 @@ fn a_deferred_last_step_leaves_a_note_that_disappears_once_it_is_done() {
             .join("versions")
             .is_dir()
     );
+}
+
+/// The program in the new root, after the one in the old root deferred the last step.
+fn deferred_move() -> (Sandbox, crate::context::AppContext, super::Machine) {
+    use super::engine::finish_link;
+    let sb = sandbox();
+    let mut journal = Journal::new(&sb.from, &sb.to, true);
+    journal.phase = Phase::Rewired;
+    fs::create_dir_all(&sb.to).unwrap();
+    finish_link(&sb.from, &mut journal, true, &mut |_| {}).unwrap();
+    let ctx = crate::context::AppContext {
+        root: sb.to.clone(),
+        dir: sb.to.clone(),
+        exe_path: sb.to.join("bin").join("enchi"),
+        env_version: None,
+        env_shell: None,
+        path_env: None,
+        path_ext: None,
+        config: crate::config::AppConfig::default(),
+    };
+    let machine = super::Machine {
+        home: sb.from.parent().map(Path::to_path_buf),
+        pyenv_root: None,
+    };
+    (sb, ctx, machine)
+}
+
+#[test]
+fn a_deferred_move_is_finished_from_the_new_root_and_not_imported() {
+    use super::{MigrateOptions, Source, engine, source_on};
+    let (sb, ctx, machine) = deferred_move();
+    for from in [None, Some(sb.from.clone())] {
+        let options = MigrateOptions {
+            from,
+            ..MigrateOptions::default()
+        };
+        let Ok(Source::Finish(mut journal)) = source_on(&ctx, &options, &machine) else {
+            panic!("the unfinished move was not picked up");
+        };
+        if options.from.is_some() {
+            let from = journal.from.clone();
+            engine::finish_link(&from, &mut journal, false, &mut |_| {}).unwrap();
+        }
+    }
+    assert!(
+        engine::is_link(&sb.from),
+        "the old path links to the new root"
+    );
+    assert!(
+        sb.from
+            .with_file_name(".pyenv.pre-enchi")
+            .join("versions")
+            .is_dir()
+    );
+    assert_eq!(Journal::load(&sb.to).unwrap().phase, Phase::Complete);
+    assert!(!matches!(
+        source_on(&ctx, &MigrateOptions::default(), &machine),
+        Ok(Source::Finish(_))
+    ));
+}
+
+#[test]
+fn only_the_last_step_of_a_move_is_picked_up_from_the_new_root() {
+    use super::{MigrateOptions, Source, source_on};
+    let (sb, ctx, machine) = deferred_move();
+    for phase in [Phase::Running, Phase::Complete, Phase::RolledBack] {
+        let mut journal = Journal::load(&sb.to).unwrap();
+        journal.phase = phase;
+        journal.save().unwrap();
+        assert!(!matches!(
+            source_on(&ctx, &MigrateOptions::default(), &machine),
+            Ok(Source::Finish(_))
+        ));
+    }
+}
+
+#[test]
+fn rolling_back_a_deferred_move_drops_the_advice_to_finish_it() {
+    let (sb, _ctx, _machine) = deferred_move();
+    let rolled = rollback(&sb.from, &sb.to, &mut Fake::default(), &mut |_| {}).unwrap();
+    assert_eq!(rolled.phase, Phase::RolledBack);
+    assert!(rolled.notes.is_empty(), "{:?}", rolled.notes);
+    assert!(sb.from.join("versions").is_dir());
 }
 
 #[test]
@@ -684,5 +877,38 @@ fn another_pyenv_is_imported_without_being_changed_and_a_rerun_does_nothing_more
     assert_eq!(
         done.stdout.last().map(String::as_str),
         Some("Nothing to import. pyenv and its folder are only read.")
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn cleanup_keeps_a_runtime_whose_packages_were_not_copied() {
+    let sb = sandbox();
+    let mut fake = Fake::default();
+    fake.fail_carry.insert("3.14.10".into());
+    let mut opts = options();
+    opts.plan.compat_link = true;
+    let journal = apply(&sb.from, &sb.to, &opts, &mut fake, false, &mut |_| {}).unwrap();
+    assert!(
+        journal
+            .notes
+            .iter()
+            .any(|note| note.contains("3.14.10") && note.contains("not copied")),
+        "{:?}",
+        journal.notes
+    );
+
+    cleanup(&sb.to, &mut |_| {}).unwrap();
+    let backup = sb.from.with_file_name(".pyenv.pre-enchi");
+    assert!(backup.join("versions/3.14.10").is_dir());
+    assert!(
+        !backup.join("cache").exists(),
+        "what was replaced still goes"
+    );
+    // What is left is no longer a whole install to go back to.
+    assert!(
+        rollback(&sb.from, &sb.to, &mut Fake::default(), &mut |_| {})
+            .unwrap_err()
+            .contains("cannot be restored")
     );
 }

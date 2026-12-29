@@ -84,6 +84,7 @@ fn create_fake_managed_env(ctx: &AppContext, version: &str, name: &str) {
         fs::write(env_dir.join("bin").join("python"), "").expect("python");
         fs::write(env_dir.join("bin").join("pip"), "").expect("pip");
     }
+    fs::write(env_dir.join("pyvenv.cfg"), "").expect("pyvenv.cfg");
 }
 
 #[test]
@@ -167,7 +168,7 @@ fn venv_upgrade_fails_on_missing_source() {
     let (_temp, ctx) = test_context();
     create_fake_runtime(&ctx, "3.13.1");
 
-    let report = super::cmd_venv_upgrade(&ctx, "demo", "3.13.1", true, false);
+    let report = super::cmd_venv_upgrade(&ctx, "demo", "3.13.1", true, false, false);
     assert_eq!(report.exit_code, 1);
     assert!(report.stderr[0].contains("enchi: no managed venv named `demo` was found"));
 }
@@ -178,7 +179,7 @@ fn venv_upgrade_fails_on_missing_target() {
     create_fake_runtime(&ctx, "3.12.6");
     create_fake_managed_env(&ctx, "3.12.6", "demo");
 
-    let report = super::cmd_venv_upgrade(&ctx, "demo", "3.13.1", true, false);
+    let report = super::cmd_venv_upgrade(&ctx, "demo", "3.13.1", true, false, false);
     assert_eq!(report.exit_code, 1);
     assert!(report.stderr[0].contains("enchi: target new runtime `3.13.1` is not installed"));
 }
@@ -237,7 +238,7 @@ fn venv_upgrade_fails_closed_when_inventory_cannot_run() {
     create_fake_runtime(&ctx, "3.13.1");
     create_fake_managed_env(&ctx, "3.12.6", "demo");
 
-    let report = super::cmd_venv_upgrade(&ctx, "demo", "3.13.1", true, false);
+    let report = super::cmd_venv_upgrade(&ctx, "demo", "3.13.1", true, false, false);
     assert_eq!(report.exit_code, 1);
     let joined = report.stderr.join("\n");
     assert!(
@@ -390,4 +391,68 @@ mod carry {
         assert!(error.contains("clean state"), "{error}");
         assert!(freeze(&new).is_empty(), "left behind: {:?}", freeze(&new));
     }
+}
+
+/// `3.12.6/` reaches the same folder as `3.12.6` without comparing equal to it, which once made an
+/// upgrade treat the source as a target to replace and then delete both.
+#[test]
+fn another_spelling_of_the_same_runtime_never_deletes_the_environment() {
+    let (_temp, ctx) = test_context();
+    create_fake_runtime(&ctx, "3.12.6");
+    create_fake_managed_env(&ctx, "3.12.6", "demo");
+    let venv = ctx.root.join("venvs").join("3.12.6").join("demo");
+
+    for (spec, runtime) in [
+        ("3.12.6/envs/demo", "3.12.6/"),
+        ("3.12.6/envs/demo", "./3.12.6"),
+        ("3.12.6/envs/demo", "3.12.6\\"),
+        ("./3.12.6/envs/demo", "3.12.6"),
+        ("3.12.6//envs/demo", "3.12.6"),
+    ] {
+        let report = super::cmd_venv_upgrade(&ctx, spec, runtime, true, true, false);
+        assert_ne!(report.exit_code, 0, "{spec} -> {runtime}");
+        assert!(venv.join("pyvenv.cfg").is_file(), "{spec} -> {runtime}");
+    }
+}
+
+#[test]
+fn an_environment_holding_other_files_is_neither_deleted_nor_replaced() {
+    let (_temp, ctx) = test_context();
+    create_fake_runtime(&ctx, "3.12.6");
+    create_fake_runtime(&ctx, "3.13.1");
+    create_fake_managed_env(&ctx, "3.12.6", "demo");
+    let venv = ctx.root.join("venvs").join("3.12.6").join("demo");
+    let notes = venv.join("notes.txt");
+    fs::write(&notes, "mine").expect("notes");
+
+    for report in [
+        super::plan_venv_delete(&ctx, "demo"),
+        super::cmd_venv_delete(&ctx, "demo", true),
+        cmd_venv_create(&ctx, "3.12.6", "demo", true, false),
+    ] {
+        assert_ne!(report.exit_code, 0);
+        assert!(report.stderr.join("\n").contains("notes.txt"), "{report:?}");
+        assert!(notes.is_file());
+    }
+
+    // The same environment sitting where another one wants to move.
+    create_fake_managed_env(&ctx, "3.13.1", "demo");
+    let target = ctx.root.join("venvs").join("3.13.1").join("demo");
+    fs::write(target.join("data.csv"), "mine").expect("data");
+    let report = super::cmd_venv_upgrade(&ctx, "3.12.6/envs/demo", "3.13.1", true, true, false);
+    assert_ne!(report.exit_code, 0);
+    assert!(target.join("data.csv").is_file() && notes.is_file());
+}
+
+#[test]
+fn skipping_the_prompt_is_not_permission_to_replace_another_environment() {
+    let (_temp, ctx) = test_context();
+    create_fake_runtime(&ctx, "3.12.6");
+    create_fake_runtime(&ctx, "3.13.1");
+    create_fake_managed_env(&ctx, "3.12.6", "demo");
+    create_fake_managed_env(&ctx, "3.13.1", "demo");
+
+    let report = super::cmd_venv_upgrade(&ctx, "3.12.6/envs/demo", "3.13.1", true, false, false);
+    assert_ne!(report.exit_code, 0);
+    assert!(report.stderr.join("\n").contains("--replace"), "{report:?}");
 }

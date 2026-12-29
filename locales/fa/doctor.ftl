@@ -60,3 +60,7 @@ doctor-fix-openssl-brew = نصب سرایندهای Homebrew OpenSSL لازم ب
 doctor-fix-build-packages = نصب بسته‌های سیستمی لازم برای ساخت Python ({ $packages })
 doctor-fix-source-deps = نصب پیش‌نیازهای بومی ساخت از مبدأ که در { $platform } لازم است
 doctor-fix-missing-venv = بازآفرینی یا بازنشانی انتخاب venv مدیریت‌شدهٔ غایب `{ $value }`
+doctor-set-aside-copies = نصب دوبارهٔ ناتمام یک نسخهٔ قبلی به‌جا گذاشته است: { $paths }. نامش را برگردانید یا وقتی لازم نیست حذفش کنید
+doctor-interrupted-installs = نصب‌های ناتمام: { $versions }
+doctor-fix-interrupted-installs = کامل کردن یا حذف نصب‌های ناتمام { $versions }
+doctor-fix-unsure-install = ممکن است { $versions } فقط به‌طور ناقص نصب شده باشد؛ نصب دوباره آن را جایگزین می‌کند

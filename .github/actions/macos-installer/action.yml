@@ -80,10 +80,11 @@ runs:
         echo "$out"
         grep -q "pkg" <<<"$out"
 
-        echo "--- it manages Python with the shims under a private root"
-        export ENCHI_ROOT="$(mktemp -d)"
+        echo "--- with nothing set, as a user runs it, the root is the user's and never /usr/local"
+        test -z "${ENCHI_ROOT:-}"
+        test "$("$bin/enchi" root)" = "$HOME/.enchi"
+        "$bin/enchi" rehash
         "$bin/enchi" versions
-        unset ENCHI_ROOT
 
         echo "--- installing again upgrades in place"
         sudo installer -pkg "$pkg" -target /

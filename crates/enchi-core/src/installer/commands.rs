@@ -21,7 +21,7 @@ pub fn cmd_self_install(options: &SelfInstallOptions) -> CommandReport {
     }
 }
 
-/// Remove Enchi (and its data) from the context's root.
+/// Remove Enchi from the context's root. Pythons and virtual environments stay.
 pub fn cmd_self_uninstall(ctx: &AppContext, yes: bool) -> CommandReport {
     let mut options = SelfUninstallOptions::new(ctx.root.clone());
     options.yes = yes;

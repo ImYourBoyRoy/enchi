@@ -5,10 +5,11 @@ use std::fs;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
-use crate::catalog::compare_version_names;
+use crate::catalog::{compare_version_names, installed_version_names};
 use crate::context::AppContext;
 use crate::error::EnchiError;
 use crate::executable::find_system_python_command;
+use crate::install::is_incomplete;
 use crate::runtime::managed_search_roots_for_version;
 use crate::venv_paths::managed_venv_entries_for_base;
 use crate::version::{VersionOrigin, find_local_version_file};
@@ -21,9 +22,11 @@ pub(super) fn resolve_prefix_path(ctx: &AppContext, version: &str) -> Result<Pat
             .ok_or_else(|| EnchiError::Io("enchi: system version not found in PATH".to_string()));
     }
 
-    for prefix in managed_search_roots_for_version(ctx, version) {
-        if prefix.is_dir() {
-            return Ok(prefix);
+    if !is_incomplete(&ctx.versions_dir().join(version)) {
+        for prefix in managed_search_roots_for_version(ctx, version) {
+            if prefix.is_dir() {
+                return Ok(prefix);
+            }
         }
     }
 
@@ -112,16 +115,7 @@ pub(super) fn list_version_entries(
         return Ok(Vec::new());
     }
 
-    let mut entries = fs::read_dir(&versions_dir)
-        .map_err(io_error)?
-        .filter_map(|entry| entry.ok())
-        .filter_map(|entry| {
-            let path = entry.path();
-            path.is_dir()
-                .then(|| entry.file_name().to_string_lossy().to_string())
-        })
-        .collect::<Vec<_>>();
-    entries.sort_by(|lhs, rhs| compare_version_names(lhs, rhs));
+    let entries = installed_version_names(ctx)?;
 
     let versions_dir_canonical = fs::canonicalize(&versions_dir).unwrap_or(versions_dir.clone());
     let mut results = Vec::new();

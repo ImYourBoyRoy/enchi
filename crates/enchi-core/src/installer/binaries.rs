@@ -107,6 +107,18 @@ fn make_executable(_path: &Path) -> io::Result<()> {
     Ok(())
 }
 
+/// Whether `name` is a leftover of replacing one of Enchi's programs (`enchi.old-*` parked files,
+/// `.enchi.new-*` staged copies).
+pub(crate) fn is_replaced_binary(path: &Path) -> bool {
+    let name = path
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let ours = |prefix: &str| name.starts_with(prefix) || name.starts_with(&format!(".{prefix}"));
+    (name.contains(".old-") || (name.contains(".new-") && name.starts_with('.')))
+        && (ours("enchi") || (ours("pyenv") && crate::pyenv::is_native_file(path)))
+}
+
 /// Remove leftovers of earlier replacements (`*.old-*` parked files, `.*.new-*` staged copies).
 /// Files still held open by a running process are skipped and retried on the next run.
 pub(crate) fn sweep_replaced_binaries(bin_dir: &Path) -> usize {
@@ -115,14 +127,7 @@ pub(crate) fn sweep_replaced_binaries(bin_dir: &Path) -> usize {
     };
     let mut removed = 0;
     for entry in entries.flatten() {
-        let name = entry.file_name().to_string_lossy().into_owned();
-        let ours =
-            |prefix: &str| name.starts_with(prefix) || name.starts_with(&format!(".{prefix}"));
-        let leftover = (name.contains(".old-") && (ours("enchi") || ours("pyenv")))
-            || (name.contains(".new-")
-                && name.starts_with('.')
-                && (ours("enchi") || ours("pyenv")));
-        if leftover && remove_file_with_retry(&entry.path()).is_ok() {
+        if is_replaced_binary(&entry.path()) && remove_file_with_retry(&entry.path()).is_ok() {
             removed += 1;
         }
     }
@@ -250,9 +255,12 @@ mod tests {
             ".enchi.exe.new-7-8",
             "unrelated.old-1",
         ] {
-            fs::write(temp.path().join(name), "x").unwrap();
+            fs::write(temp.path().join(name), "from pyenv-native").unwrap();
         }
+        // Somebody's own script that only looks like a leftover.
+        fs::write(temp.path().join("pyenv.old-mine"), "#!/bin/sh").unwrap();
         assert_eq!(sweep_replaced_binaries(temp.path()), 4);
+        assert!(temp.path().join("pyenv.old-mine").exists());
         assert!(temp.path().join("pyenv.exe").exists());
         assert!(temp.path().join("unrelated.old-1").exists());
     }

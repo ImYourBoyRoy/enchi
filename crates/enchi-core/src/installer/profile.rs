@@ -286,8 +286,11 @@ fn marked_block_range(content: &str) -> Option<(usize, usize)> {
 }
 
 fn marked_range_with(content: &str, begin: &str, end_marker_text: &str) -> Option<(usize, usize)> {
-    let start = content.find(begin)?;
-    let end_marker = content[start..].find(end_marker_text)? + start;
+    let first = content.find(begin)?;
+    let end_marker = content[first..].find(end_marker_text)? + first;
+    // The nearest start before that end: a block whose end line was deleted by hand must not
+    // take the person's lines, up to the next block's end, with it.
+    let start = content[..end_marker].rfind(begin)?;
     let mut end = end_marker + end_marker_text.len();
     if content[end..].starts_with("\r\n") {
         end += 2;
@@ -445,12 +448,59 @@ pub fn apply_profile_block(
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)?;
     }
-    fs::write(path, updated)?;
+    write_profile(path, &updated)?;
     Ok(outcome)
 }
 
-/// Remove the init block from `path`. Returns whether the file changed. A profile left empty by
-/// the removal is deleted, since this tool was the only thing that wrote to it.
+/// Replace the contents of the person's profile all at once, so a crash or a full disk never
+/// leaves it cut short. A profile that is a link (a dotfiles folder) stays a link, and its
+/// permissions stay.
+fn write_profile(path: &Path, contents: &str) -> io::Result<()> {
+    let Ok(target) = fs::canonicalize(path) else {
+        return fs::write(path, contents);
+    };
+    let name = target.file_name().unwrap_or_default().to_string_lossy();
+    let staged = target.with_file_name(format!(".{name}.enchi-{}", std::process::id()));
+    let result = fs::write(&staged, contents)
+        .and_then(|()| fs::metadata(&target))
+        .and_then(|metadata| fs::set_permissions(&staged, metadata.permissions()))
+        .and_then(|()| fs::rename(&staged, &target));
+    if result.is_err() {
+        let _ = fs::remove_file(&staged);
+    }
+    result
+}
+
+/// Remove the init block from `path`. Returns whether the file changed. The file itself always
+/// stays, even when the block was all it held.
+/// Whether the file has an Enchi (or pyenv-native) block that starts some other install: none of
+/// its blocks mentions `bin_dir`. Uninstalling a second root must leave that one alone.
+pub fn starts_another_install(existing: &str, bin_dir: &Path) -> bool {
+    let bin = bin_dir.to_string_lossy();
+    let spellings = [
+        bin.to_string(),
+        posix_quote(&bin),
+        fish_quote(&bin),
+        pwsh_quote(&bin),
+    ]
+    // Without the surrounding quotes, so that `.../bin/enchi` matches as well.
+    .map(|text| text.trim_matches(['\'', '"']).to_lowercase());
+    let mentions = |text: &str| {
+        let text = text.to_lowercase();
+        spellings.iter().any(|spelling| text.contains(spelling))
+    };
+    let mut rest = existing;
+    let mut found = false;
+    while let Some((start, end)) = marked_block_range(rest) {
+        if mentions(&rest[start..end]) {
+            return false;
+        }
+        found = true;
+        rest = &rest[end..];
+    }
+    found
+}
+
 pub fn remove_profile_block(path: &Path) -> io::Result<bool> {
     let existing = match fs::read_to_string(path) {
         Ok(text) => text,
@@ -461,11 +511,7 @@ pub fn remove_profile_block(path: &Path) -> io::Result<bool> {
     if !removed {
         return Ok(false);
     }
-    if updated.trim().is_empty() {
-        fs::remove_file(path)?;
-    } else {
-        fs::write(path, updated)?;
-    }
+    write_profile(path, &updated)?;
     Ok(true)
 }
 
@@ -622,6 +668,49 @@ mod tests {
     }
 
     #[test]
+    fn a_block_missing_its_end_line_never_takes_user_lines_with_it() {
+        let block = block(ShellKind::Bash);
+        let existing = format!(
+            "export A=1\n{BEGIN_MARKER}\nhalf a block\nexport MINE=1\n\n{block}\nexport B=2\n"
+        );
+        let (updated, _) = upsert_block(&existing, &block);
+        let (removed, _) = remove_block(&existing);
+        for text in [updated, removed] {
+            assert!(text.contains("export MINE=1"), "{text}");
+            assert!(
+                text.contains("export A=1") && text.contains("export B=2"),
+                "{text}"
+            );
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn editing_a_linked_profile_keeps_the_link_and_permissions() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let temp = TempDir::new().expect("tempdir");
+        let real = temp.path().join("dotfiles-bashrc");
+        let link = temp.path().join(".bashrc");
+        fs::write(&real, format!("{}\n", block(ShellKind::Bash))).unwrap();
+        fs::set_permissions(&real, fs::Permissions::from_mode(0o600)).unwrap();
+        std::os::unix::fs::symlink(&real, &link).unwrap();
+
+        assert!(remove_profile_block(&link).unwrap());
+        assert!(
+            fs::symlink_metadata(&link)
+                .unwrap()
+                .file_type()
+                .is_symlink()
+        );
+        assert_eq!(fs::read_to_string(&real).unwrap().trim(), "");
+        assert_eq!(
+            fs::metadata(&real).unwrap().permissions().mode() & 0o777,
+            0o600
+        );
+    }
+
+    #[test]
     fn remove_block_restores_the_original_profile() {
         let original = "export FOO=1\nalias ll='ls -l'\n";
         let (with_block, _) = upsert_block(original, &block(ShellKind::Bash));
@@ -670,7 +759,7 @@ mod tests {
     }
 
     #[test]
-    fn file_round_trip_creates_and_deletes_profiles() {
+    fn file_round_trip_creates_and_empties_profiles() {
         let temp = TempDir::new().expect("tempdir");
         let path = temp.path().join("nested").join(".bashrc");
         let exe = Path::new("/r/bin/pyenv");
@@ -685,9 +774,10 @@ mod tests {
         );
 
         assert!(remove_profile_block(&path).expect("remove"));
-        assert!(
-            !path.exists(),
-            "a profile that only held our block is deleted"
+        assert_eq!(
+            fs::read_to_string(&path).unwrap().trim(),
+            "",
+            "the file stays"
         );
         assert!(!remove_profile_block(&path).expect("remove again"));
     }

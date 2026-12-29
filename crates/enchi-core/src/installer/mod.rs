@@ -14,6 +14,7 @@ mod commands;
 mod desktop;
 mod install;
 mod layout;
+mod owned;
 mod profile;
 mod report;
 mod source;
@@ -24,6 +25,7 @@ mod user_path;
 pub use commands::{cmd_self_install, cmd_self_uninstall, cmd_self_uninstall_with};
 pub use install::{PowerShell7Mode, SelfInstallOptions, SelfInstallOutcome, run_self_install};
 pub use layout::{CLI_BINARY, GUI_BINARY, InstallLayout, MCP_BINARY, executable_file_name};
+pub(crate) use owned::{Item as OwnedItem, data_items, program_items, prune_empty};
 pub use profile::{
     BEGIN_MARKER, END_MARKER, ProfileUpdate, ShellKind, apply_profile_block, has_enchi_init,
     home_dir, known_profile_paths, powershell_profile_path, profile_path, remove_profile_block,

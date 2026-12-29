@@ -204,6 +204,31 @@ mod cases {
         }
     }
 
+    /// Releases up to 0.10.0 gave the files of a source build's working folders shims.
+    #[test]
+    fn rehash_removes_shims_left_by_install_staging_folders() {
+        let (_temp, ctx) = test_context();
+        seed_command(&ctx, "3.14.0", "python");
+        seed_command(&ctx, "old-build", "configure");
+        seed_command(&ctx, "old-build", "_bootstrap_python");
+        rehash_shims(&ctx).expect("rehash");
+        let junk = ["configure", "_bootstrap_python"]
+            .map(|name| ctx.shims_dir().join(executable_name(name)));
+        assert!(junk.iter().all(|shim| shim.is_file()));
+
+        // The same files, now in a folder an interrupted build left behind.
+        fs::rename(
+            ctx.versions_dir().join("old-build"),
+            ctx.versions_dir().join(".building-source-3.14.0-1-2"),
+        )
+        .expect("staging folder");
+        let summary = rehash_shims(&ctx).expect("rehash");
+
+        assert_eq!(summary.removed, ["_bootstrap_python", "configure"]);
+        assert!(junk.iter().all(|shim| !shim.exists()));
+        assert!(ctx.shims_dir().join(executable_name("python")).is_file());
+    }
+
     #[test]
     fn rehash_hooks_can_register_additional_commands() {
         let (_temp, ctx) = test_context();

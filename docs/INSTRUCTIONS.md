@@ -179,7 +179,7 @@ A per-user NSIS setup (no administrator rights). It unpacks the release bundle t
 - `enchi` and `enchi-mcp` in `/usr/local/bin` (already on every user's `PATH`) and the desktop app as `/Applications/Enchi.app`.
 - Python versions, virtual environments, and shims stay per user in `~/.enchi`. Add `eval "$(enchi init - zsh)"` to `~/.zshrc` to put the shims on `PATH`; the installer's last page says so.
 - **Upgrade** by installing a newer `.pkg` over the old one. `enchi self-update` declines on a package install (the file `/usr/local/share/enchi/install-source` says `pkg`) and prints that instruction.
-- **Uninstall** with `sudo enchi self-uninstall --system`, which removes exactly what the installer receipt lists and forgets the receipt (`pkgutil --forget`). Run `enchi self-uninstall` first (no sudo) if you also want `~/.enchi` and the shell integration gone.
+- **Uninstall** with `sudo enchi self-uninstall --system`, which removes exactly what the installer receipt lists and forgets the receipt (`pkgutil --forget`). Run `enchi self-uninstall --remove-data` first (no sudo) if you also want your Pythons, environments and shell integration gone.
 - **Signing.** Packages are ad-hoc signed unless the maintainer supplies Apple identities (`APPLE_CODESIGN_IDENTITY`, `APPLE_INSTALLER_IDENTITY`); they are not notarized, so a package downloaded in a browser may need Control-click → Open the first time. Downloading with `curl` does not trigger that prompt. Verify against `SHA256SUMS` first.
 - CI installs the package, runs `enchi`, upgrades over it, mounts the `.dmg`, and uninstalls on both an Apple silicon and an Intel runner before every release.
 
@@ -203,7 +203,7 @@ pkg install ./enchi_<version>_aarch64.deb      # Termux
 - **Supported distributions.** The Linux x64 bundle is built on Ubuntu 22.04 (glibc 2.35) and the release fails if the executables ever need more (`--max-glibc 35`). The `.deb` declares `libc6 (>= 2.N)` and the `.rpm` a matching `libc.so.6(GLIBC_2.N)` requirement from the binaries' real symbol versions, so unsupported systems refuse the install. CI installs and runs the packages on Ubuntu 22.04/24.04, Debian 12/13, Rocky 9, Fedora, Amazon Linux 2023, and openSUSE Leap 15.6. The ARM64 packages are static (musl) and have no glibc requirement.
 - The packages are reproducible for a given commit (`SOURCE_DATE_EPOCH` or the commit time is used for file timestamps).
 
-**Moving from a script install to a package:** run `enchi self-uninstall --keep-data` (removes the program, shims, and shell blocks; keeps `versions/`, `venvs/`, and caches), install the package, then open a new shell. Python versions installed under `~/.enchi/versions` are picked up as they are.
+**Moving from a script install to a package:** run `enchi self-uninstall` (removes the program, shims, and shell blocks; keeps `versions/`, `venvs/`, and caches), install the package, then open a new shell. Python versions installed under `~/.enchi/versions` are picked up as they are.
 
 ### Verifying a release
 
@@ -268,8 +268,10 @@ The install path is intentionally explicit rather than magical. Whether you star
 
 By default, the installers write logs beneath the selected install root:
 
-- Windows: `<InstallRoot>\logs\network-install-*.log`
-- Linux/macOS: `<install-root>/logs/network-install-*.log`
+- Windows: `<InstallRoot>\logs\install-<date>-<time>.log`
+- Linux/macOS: `<install-root>/logs/install-<date>-<time>.log`
+
+`enchi self-uninstall` removes these with the program.
 
 The bundled local installers also accept an explicit log-path override when you need deterministic automation logs.
 
@@ -356,12 +358,26 @@ curl -fsSL https://github.com/imyourboyroy/enchi/releases/latest/download/uninst
 ### Uninstall from the installed binary
 
 ```sh
-enchi self-uninstall                  # remove everything, including installed Pythons and venvs
-enchi self-uninstall --keep-data      # remove only Enchi and its shell integration
+enchi self-uninstall                  # remove Enchi and its shell integration; Pythons and venvs stay
+enchi self-uninstall --remove-data    # also delete Pythons, venvs, downloads and settings
+enchi self-uninstall --dry-run        # list what would be removed and what would be kept
 enchi self-uninstall --yes            # no prompt (required when not interactive)
 ```
 
-The web uninstallers (`uninstall.sh` / `uninstall.ps1`) simply run this command from the install you point them at. `self-uninstall` refuses to run against a root that does not look like an Enchi install, or against `/`, your home directory, or any parent of it.
+#### What Enchi will and will not delete
+
+Enchi deletes only what it can identify as its own, and names what it leaves behind.
+
+- **Your Pythons and environments stay** unless you add `--remove-data`, which asks you to type `delete`.
+- **Only Enchi's own files go.** The root folder is never deleted as a whole. With `--remove-data`, a runtime is deleted only if Enchi installed it, and an environment only if it has a `pyvenv.cfg`. Your hooks, plugins and any other file stay, and the root folder stays while they are in it.
+- **Links are removed, never followed.** What a symlink or junction points at is not touched.
+- **`enchi uninstall` and `enchi venv delete`** refuse a folder that is not a Python runtime or a virtual environment. Deleting the environments built on a runtime takes `--remove-venvs`.
+- **An environment with other files in it is kept.** If a venv's folder holds anything besides the environment (a project, a data file), it is not deleted, replaced or recreated until you move those out. A runtime with environments inside it (`versions/<v>/envs`) is kept the same way.
+- **`--force` skips prompts.** Replacing another venv during `venv upgrade` takes `--replace`.
+- **Shared folders are left alone.** A `storage.cache_dir` that also holds other files is not purged, and a shell profile block or launcher that starts a different install stays.
+- **A forced reinstall or recreate** sets the old folder aside and brings it back if the new one fails.
+
+The web uninstallers (`uninstall.sh` / `uninstall.ps1`) simply run this command from the install you point them at; they refuse an Enchi older than 1.0.0, which could delete more than it installed. `self-uninstall` refuses to run against a root that does not look like an Enchi install, against the folder a system package installed into, or against `/`, your home directory, or any parent of it.
 
 ### Uninstall behavior
 
@@ -369,9 +385,9 @@ The uninstall helpers can remove:
 
 - installer-added PATH changes,
 - installer-added shell/profile blocks,
-- the portable install root itself.
+- Enchi's programs and shims (and, with `--remove-root`, the Pythons and environments Enchi made).
 
-When the installer-created profile block was the only content in a profile file, the uninstall flow removes the empty file rather than leaving a blank stub behind.
+A shell profile file is never deleted: only the Enchi block is taken out of it.
 
 ---
 
@@ -541,9 +557,20 @@ enchi install 3.12
 enchi install pypy3.11
 ```
 
-Runtime archives from native providers are checksum-verified against **publisher metadata fetched at install time** (NuGet SHA-512 from `api.nuget.org` registration first, python.org release-file SHA-256 or the SHA-256 recorded in the release's Sigstore bundle, pypy.org checksums page). Download-URL `.sha512` sidecars are used for NuGet only when the nupkg host is `nuget.org` and the catalog cannot be reached. Hashes are not hardcoded per version. A failed verify deletes the cached download and aborts.
+A short name means the newest stable release under it: `enchi install 3` gets the newest 3.x, `enchi install 3.12` the newest 3.12.x, `enchi install 2.7` the newest 2.7.x, and `pypy` or `pypy3` the newest PyPy. A full version installs exactly that. python.org calls the first release of a series up to 3.2 by its short name (`2.7`); Enchi calls it `2.7.0`. NuGet, which Windows uses, has no Python 2.
 
-On Linux, macOS and Termux, CPython is compiled from the official source tarball, which must match python.org's checksum. That is the SHA-256 in its release metadata or, where that is blank, the SHA-256 recorded in the release's Sigstore bundle (the signature itself is not verified). python.org has neither for 3.8.0–3.8.13, 3.9.0–3.9.13 and 3.10.0–3.10.6, so those are checked against its MD5, which still catches a damaged or swapped download but is a weaker hash; the install says so. Enchi installs CPython and PyPy only.
+Runtime archives from native providers are checksum-verified against **publisher metadata fetched at install time** (NuGet SHA-512 from `api.nuget.org` registration first, python.org release-file SHA-256 or the SHA-256 recorded in the release's Sigstore bundle, pypy.org checksums page). Download-URL `.sha512` sidecars are used for NuGet only when the nupkg host is `nuget.org` and the catalog cannot be reached. Hashes are not hardcoded per version. The checksum is looked up before anything is downloaded; if there is none, nothing is downloaded and a cached copy is left alone. A download or cached copy that does not match is deleted.
+
+On Linux, macOS and Termux, CPython is compiled from the official source tarball, which must match python.org's checksum. That is the SHA-256 in its release metadata or, where that is blank, the SHA-256 recorded in the release's Sigstore bundle (the signature itself is not verified). python.org has neither for most releases older than 3.7.14, 3.8.14, 3.9.14 and 3.10.7 (3.10.1 excepted), nor for the 3.11.0 and early 3.12.0 pre-releases, so those are checked against its MD5, which still catches a damaged or swapped download but is a weaker hash; the install says so. Some releases cannot be verified and Enchi refuses to install them: everything from 2.0 to 2.7.5, 3.0 to 3.2.5 (except 3.1.5) and 3.3.0 to 3.3.3 (python.org's MD5 for these is of the unpacked tar, not the download, or it lists none), plus 3.9.3 and a few later pre-releases. Enchi installs CPython and PyPy only.
+
+### Interrupted installs
+
+An install that is stopped part way (Ctrl-C, a closed terminal, a power cut) is never listed or given shims.
+
+- **Stopped after the files were in place** (during checks, pip or the base venv): `enchi install <version>` runs only the remaining steps, without downloading or building again. After installing something else, `enchi install` offers to finish it.
+- **Stopped earlier:** the partial runtime and its working folders are removed by the next `enchi install`, or by `enchi doctor --fix`. Installing the version again reuses the downloaded archive. A half-compiled build is not resumed, because a compiler stopped mid-write can leave files that link into a broken Python.
+
+`enchi versions` and `enchi doctor` say which of these applies. Leftovers of an older release, which kept no record, are removed too; if a runtime sits beside them and may be partial, Enchi leaves it and suggests `enchi install --force <version>`.
 
 ### Preview an install plan before downloading or building
 
@@ -571,7 +598,7 @@ enchi local 3.14.7/envs/api
 enchi venv upgrade api 3.15
 ```
 
-`venv upgrade` requires the target runtime to be installed first. It snapshots `pip freeze --all`, creates a replacement under the target runtime, and first restores the original requirement lines. If ordinary exact version pins are incompatible with the target Python, it recreates the staging environment and retries those pins as lower bounds (`>=`) so pip can choose a compatible release; direct URLs, VCS, editable, marker, and option lines remain unchanged. `pip check` is a hard gate. The original environment is not deleted if inventory, restoration, compatibility resolution, verification, or activation fails. With `--force`, an existing target venv is moved to a rollback path until the new environment is active. This command migrates Enchi managed venvs; it does not adopt an arbitrary standalone `.venv` directory.
+`venv upgrade` requires the target runtime to be installed first. It snapshots `pip freeze --all`, creates a replacement under the target runtime, and first restores the original requirement lines. If ordinary exact version pins are incompatible with the target Python, it recreates the staging environment and retries those pins as lower bounds (`>=`) so pip can choose a compatible release; direct URLs, VCS, editable, marker, and option lines remain unchanged. `pip check` is a hard gate. The original environment is not deleted if inventory, restoration, compatibility resolution, verification, or activation fails. With `--replace`, an existing target venv is moved to a rollback path until the new environment is active; `--force` only skips the prompt. This command migrates Enchi managed venvs; it does not adopt an arbitrary standalone `.venv` directory.
 
 Managed envs live under `ENCHI_ROOT/venvs/<runtime>/<name>`.
 That gives you predictable names, avoids hidden project-specific duplication, and lets
@@ -622,7 +649,8 @@ enchi shims --short
 ### Remove runtimes
 
 ```powershell
-enchi uninstall -f 3.12.10
+enchi uninstall -f 3.12.10                  # no confirmation prompt
+enchi uninstall 3.12.10 --remove-venvs      # also delete the venvs built on it
 ```
 
 ---
@@ -775,6 +803,15 @@ Install it now? [Y/n]
 ### A build that fails
 
 The error shows the lines that name the problem. The whole output of the last build of each version is in `<root>/logs/build-<version>.log`.
+
+Older releases were written for older compilers and libraries, so Enchi adapts the build to what goes wrong, not to a list of versions, which also covers releases and compilers that do not exist yet. A release that builds the normal way is not affected.
+
+- **The compiler rejects the code.** Enchi builds again from a clean folder with the matching setting (an older C standard, or an old warning no longer treated as an error), and says which. The settings are passed in `CC`, so extensions you later build against that runtime get them too.
+- **The build, or the new interpreter, crashes.** After installing, Enchi puts the interpreter through `ctypes` and pip. If it crashes, it is built again with the optimizations old code cannot take turned off.
+- **Source changes.** Enchi renames the `math` module's own `sinpi`, which the C library now declares, and prepares `ssl` for OpenSSL 4.
+- **A module cannot be built.** The install carries on and names it in a warning, except `ssl`: without it `pip` cannot download anything, so the install stops.
+
+`ssl` is the limit on what old releases can do. CPython 3.4 and older need OpenSSL 1.0, and releases up to 3.9 (2.7 included) need OpenSSL 3 or older. On a system with OpenSSL 4, point `PKG_CONFIG_PATH`, `CPPFLAGS` and `LDFLAGS` at an older OpenSSL to install them.
 
 CPython 3.14.11 and older do not know OpenSSL 4. Their `ssl` module compiles and then fails to import with `undefined symbol: TLSv1_method`; releases before 3.14.1 and 3.13.10 do not compile it at all. When Enchi builds one of these it first makes CPython's own later changes to the source, which change nothing with an older OpenSSL. If `ssl` still cannot be built, the install stops and says why, because `pip` could not download anything without it.
 
@@ -932,7 +969,7 @@ enchi install --list [--known] [--family <family>] [--json] [pattern]
 enchi available [--known] [--family <family>] [--json] [pattern]
 enchi install [--dry-run] [--force] [--json] <version>...
 enchi venv <list|info|create|delete|rename|use|upgrade> [options]
-enchi uninstall [-f] <version>...
+enchi uninstall [-f] [--remove-venvs] <version>...
 enchi which [--nosystem] [--skip-advice] <command>
 enchi whence [--path] <command>
 enchi exec <command> [args...]
@@ -955,7 +992,7 @@ enchi status [--json]
 enchi gui
 enchi prompt
 enchi self-update [--check] [--yes] [--force]
-enchi self-uninstall [--yes]
+enchi self-uninstall [--yes] [--remove-data] [--dry-run]
 enchi pip list|outdated|check|precheck|analyze|install|update ...
 enchi config path|show|get|set
 ```

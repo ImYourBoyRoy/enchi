@@ -38,15 +38,14 @@ pub(crate) fn with_entries_first(current: &str, entries: &[String]) -> String {
         .join(&SEPARATOR.to_string())
 }
 
-/// Drop every segment equal to, or located under, `root`.
-pub(crate) fn without_entries_under(current: &str, root: &str) -> String {
-    let root = normalized(root);
-    let prefix = format!("{root}\\");
+/// `current` without the segments that name one of `entries`.
+pub(crate) fn without_entries(current: &str, entries: &[String]) -> String {
+    let unwanted: Vec<String> = entries.iter().map(|entry| normalized(entry)).collect();
     current
         .split(SEPARATOR)
         .filter(|segment| {
             let key = normalized(segment);
-            !key.is_empty() && key != root && !key.starts_with(&prefix)
+            !key.is_empty() && !unwanted.contains(&key)
         })
         .collect::<Vec<_>>()
         .join(&SEPARATOR.to_string())
@@ -61,10 +60,14 @@ pub fn add_user_path_entries(entries: &[PathBuf]) -> io::Result<bool> {
     platform::update_user_path(|current| with_entries_first(current, &entries))
 }
 
-/// Remove every entry under `root` from the user's persistent `PATH`.
-pub fn remove_user_path_entries_under(root: &Path) -> io::Result<bool> {
-    let root = root.to_string_lossy().into_owned();
-    platform::update_user_path(|current| without_entries_under(current, &root))
+/// Remove exactly `entries` from the user's persistent `PATH`. Anything else, including other
+/// folders under the same root, stays.
+pub fn remove_user_path_entries(entries: &[PathBuf]) -> io::Result<bool> {
+    let entries: Vec<String> = entries
+        .iter()
+        .map(|entry| entry.to_string_lossy().into_owned())
+        .collect();
+    platform::update_user_path(|current| without_entries(current, &entries))
 }
 
 /// Delete a per-user environment variable, but only when its value is `expected` (compared like a
@@ -128,7 +131,8 @@ mod platform {
         let key = open_environment()?;
         let (current, vtype) = match key.get_raw_value("Path") {
             Ok(raw) => {
-                let text = key.get_value::<String, _>("Path").unwrap_or_default();
+                // Writing over a value that cannot be read would drop the whole PATH.
+                let text = key.get_value::<String, _>("Path")?;
                 (text, raw.vtype)
             }
             Err(error) if error.kind() == io::ErrorKind::NotFound => {
@@ -225,11 +229,14 @@ mod tests {
     }
 
     #[test]
-    fn removal_drops_the_root_and_everything_under_it() {
-        let current = r"C:\r\bin;C:\other;C:\R\shims\;C:\r;C:\rx\bin";
+    fn removal_drops_only_the_named_entries() {
+        let current = r"C:\r\bin;C:\other;C:\R\shims\;C:\r;C:\r\tools;C:\rx\bin";
         assert_eq!(
-            without_entries_under(current, r"C:\r"),
-            r"C:\other;C:\rx\bin"
+            without_entries(
+                current,
+                &[r"C:\r\bin".to_string(), r"C:\r\shims".to_string()]
+            ),
+            r"C:\other;C:\r;C:\r\tools;C:\rx\bin"
         );
     }
 
@@ -237,7 +244,7 @@ mod tests {
     #[test]
     fn non_windows_hosts_are_a_no_op() {
         assert!(!add_user_path_entries(&[PathBuf::from("/x")]).unwrap());
-        assert!(!remove_user_path_entries_under(Path::new("/x")).unwrap());
+        assert!(!remove_user_path_entries(&[PathBuf::from("/x")]).unwrap());
         assert!(!clear_user_env_var_if("PYENV_ROOT", Path::new("/x")).unwrap());
     }
 }

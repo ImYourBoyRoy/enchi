@@ -1,10 +1,12 @@
 // ./crates/enchi-core/src/installer/uninstall.rs
-//! `enchi self-uninstall`: remove Enchi, its shell integration, and (optionally) its data.
+//! `enchi self-uninstall`: remove Enchi, its shell integration, and (only when asked) its data.
 //!
-//! Safe by construction: the root must look like a Enchi install and may never be `/`, a
-//! home directory, or one of its ancestors. On Windows a running executable cannot delete its own
-//! directory, so removal is handed to a temporary copy of the binary that waits for this process
-//! to exit.
+//! Nothing is deleted that cannot be identified as Enchi's (see [`super::owned`]): Python runtimes
+//! and environments stay unless `--remove-data` is given, hooks, plugins and unknown files always
+//! stay, and the root folder goes only once it is empty. The root must look like an Enchi install
+//! and may never be `/`, a home directory or one of its ancestors, or the prefix of a system
+//! package. On Windows a running executable cannot delete itself, so removal is handed to a
+//! temporary copy of the binary that waits for this process to exit.
 
 use std::fs;
 use std::io::{self, IsTerminal, Write};
@@ -12,9 +14,11 @@ use std::path::{Component, Path, PathBuf};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use crate::fs_util::{process_exists, remove_dir_all_with_retry};
+use crate::fs_util::process_exists;
+use crate::removal;
 
 use super::layout::InstallLayout;
+use super::owned::{self, Item};
 use super::profile::{self, ShellKind};
 use super::report::{LineSink, Reporter};
 use super::user_path;
@@ -23,9 +27,9 @@ use super::user_path;
 pub struct SelfUninstallOptions {
     pub root: PathBuf,
     pub yes: bool,
-    /// Keep installed Python versions, virtual environments, caches, and configuration; remove
-    /// only the program files, shims, and shell integration.
-    pub keep_data: bool,
+    /// Also delete the installed Python versions, virtual environments, downloads and settings.
+    /// Without it only the program files, shims and shell integration go.
+    pub remove_data: bool,
     /// Leave shell profile blocks, user PATH entries, and desktop launchers in place.
     pub keep_shell_integration: bool,
     /// Remove the program files of a macOS `.pkg` install instead of the per-user root
@@ -42,7 +46,7 @@ impl SelfUninstallOptions {
         Self {
             root: root.into(),
             yes: false,
-            keep_data: false,
+            remove_data: false,
             keep_shell_integration: false,
             system: false,
             finish_after_pid: None,
@@ -62,9 +66,9 @@ pub fn run_self_uninstall(
     }
     let layout = InstallLayout::new(options.root.clone());
     assert_safe_root(&layout)?;
-    if !options.keep_data && crate::pyenv::is_pyenv_checkout(layout.root()) {
+    if options.remove_data && crate::pyenv::is_pyenv_checkout(layout.root()) {
         return Err(format!(
-            "enchi: `{}` also holds a pyenv checkout, which a full uninstall would delete. Run `enchi self-uninstall --keep-data` to remove only Enchi's programs.",
+            "enchi: `{}` also holds a pyenv checkout, whose Pythons would be deleted with Enchi's. Run `enchi self-uninstall` without --remove-data to remove only Enchi's programs.",
             layout.root().display()
         ));
     }
@@ -76,7 +80,7 @@ pub fn run_self_uninstall(
 
     if let Some(pid) = options.finish_after_pid {
         wait_for_exit(pid, Duration::from_secs(120));
-        remove_program_files_patiently(&mut reporter, &layout, options.keep_data)?;
+        remove_files_patiently(&mut reporter, &layout, options.remove_data)?;
         schedule_helper_cleanup();
         return Ok(());
     }
@@ -86,14 +90,14 @@ pub fn run_self_uninstall(
     if !options.keep_shell_integration {
         remove_shell_integration(&mut reporter, &layout);
     }
-    match super::arp::unregister() {
+    match super::arp::unregister(layout.root()) {
         Ok(true) => reporter.info("Removed Enchi from Apps & features."),
         Ok(false) => {}
         Err(error) => reporter.warn(&format!(
             "Could not remove the Apps & features entry: {error}"
         )),
     }
-    remove_program_files_or_defer(&mut reporter, &layout, options)?;
+    remove_files_or_defer(&mut reporter, &layout, options)?;
     reporter.plain(&format!(
         "Uninstalled Enchi from {}.",
         layout.root().display()
@@ -151,20 +155,22 @@ fn preview_uninstall(
         }
     }
 
-    for target in removal_targets(layout, options.keep_data) {
-        if target.exists() {
-            reporter.plain(&format!("Would remove {}", target.display()));
-        }
+    let items = planned_items(layout, options.remove_data);
+    for item in &items {
+        reporter.plain(&format!("Would remove {}", item.path().display()));
     }
-    let versions = count_entries(&layout.versions_dir());
+    for path in owned::remaining(layout, &items) {
+        reporter.plain(&format!("Would keep {}", path.display()));
+    }
+    let versions = count_versions(&layout.versions_dir());
     let venvs = count_venvs(&layout.root().join("venvs"));
-    if options.keep_data {
+    if options.remove_data {
         reporter.plain(&format!(
-            "Would keep {versions} installed Python version(s), {venvs} managed venv(s), caches, and configuration."
+            "Would delete the Python versions and managed venvs listed above ({versions} version(s) and {venvs} venv(s) are under the root)."
         ));
     } else {
         reporter.plain(&format!(
-            "Would delete everything under the root, including {versions} installed Python version(s) and {venvs} managed venv(s)."
+            "Would keep {versions} installed Python version(s), {venvs} managed venv(s), caches, and configuration (add --remove-data to delete them)."
         ));
     }
     if let Some(source) = crate::current_exe()
@@ -185,6 +191,18 @@ fn count_entries(dir: &Path) -> usize {
         .unwrap_or(0)
 }
 
+/// Leaves out an install's own working folders, which start with a dot.
+fn count_versions(dir: &Path) -> usize {
+    fs::read_dir(dir)
+        .map(|entries| {
+            entries
+                .flatten()
+                .filter(|entry| !entry.file_name().to_string_lossy().starts_with('.'))
+                .count()
+        })
+        .unwrap_or(0)
+}
+
 /// Managed venvs live at `venvs/<runtime>/<name>`.
 fn count_venvs(dir: &Path) -> usize {
     fs::read_dir(dir)
@@ -200,10 +218,11 @@ fn count_venvs(dir: &Path) -> usize {
 /// Refuse roots that are not plausibly a Enchi install.
 fn assert_safe_root(layout: &InstallLayout) -> Result<(), String> {
     let root = layout.root();
-    let normal_components = root
-        .components()
-        .filter(|component| matches!(component, Component::Normal(_)))
-        .count();
+    let depth = |path: &Path| {
+        path.components()
+            .filter(|component| matches!(component, Component::Normal(_)))
+            .count()
+    };
     let refuse = |why: &str| {
         Err(format!(
             "enchi: refusing to uninstall `{}`: {why}",
@@ -213,25 +232,28 @@ fn assert_safe_root(layout: &InstallLayout) -> Result<(), String> {
     if !root.is_absolute() {
         return refuse("the install root must be an absolute path");
     }
-    if normal_components < 2 {
+    if root
+        .components()
+        .any(|component| matches!(component, Component::ParentDir))
+    {
+        return refuse("the install root must not contain `..`");
+    }
+    let real = fs::canonicalize(root).unwrap_or_else(|_| root.to_path_buf());
+    if depth(root) < 2 || depth(&real) < 2 {
         return refuse("the path is too close to the filesystem root");
     }
-    if let Some(home) = profile::home_dir()
-        && (same_path(root, &home) || home.starts_with(root))
-    {
+    if removal::holds_home(root) {
         return refuse("it is, or contains, your home directory");
+    }
+    if super::source::is_package_prefix(root) {
+        return refuse(
+            "a system package installed Enchi there and other programs share the folder; remove the package with your package manager",
+        );
     }
     if !layout.looks_like_install() {
         return refuse("it does not look like an Enchi install");
     }
     Ok(())
-}
-
-fn same_path(left: &Path, right: &Path) -> bool {
-    match (fs::canonicalize(left), fs::canonicalize(right)) {
-        (Ok(a), Ok(b)) => a == b,
-        _ => left == right,
-    }
 }
 
 fn confirm(options: &SelfUninstallOptions, layout: &InstallLayout) -> Result<(), String> {
@@ -244,29 +266,29 @@ fn confirm(options: &SelfUninstallOptions, layout: &InstallLayout) -> Result<(),
                 .to_string(),
         );
     }
-    if options.keep_data {
+    let (question, accepted): (String, &[&str]) = if options.remove_data {
+        println!(
+            "WARNING: This deletes Enchi AND the Python versions, virtual environments (with every package installed in them), downloads and settings under {}. It cannot be undone.",
+            layout.root().display()
+        );
+        ("Type `delete` to continue: ".to_string(), &["delete"])
+    } else {
         println!(
             "This removes Enchi's programs, shims, and shell integration. Installed Python versions and virtual environments under {} are kept.",
             layout.root().display()
         );
-        print!("Continue? [y/N] ");
-    } else {
-        println!(
-            "WARNING: This will completely remove Enchi and ALL installed Python versions and virtual environments."
-        );
-        print!(
-            "Are you sure you want to completely remove {} ? [y/N] ",
-            layout.root().display()
-        );
-    }
+        ("Continue? [y/N] ".to_string(), &["y", "yes"])
+    };
+    print!("{question}");
     let _ = io::stdout().flush();
     let mut answer = String::new();
     io::stdin()
         .read_line(&mut answer)
         .map_err(|error| format!("enchi: failed to read confirmation: {error}"))?;
-    match answer.trim().to_ascii_lowercase().as_str() {
-        "y" | "yes" => Ok(()),
-        _ => Err("enchi: self-uninstall cancelled".to_string()),
+    if accepted.contains(&answer.trim().to_ascii_lowercase().as_str()) {
+        Ok(())
+    } else {
+        Err("enchi: self-uninstall cancelled".to_string())
     }
 }
 
@@ -284,6 +306,15 @@ fn remove_shell_integration(reporter: &mut Reporter<'_>, layout: &InstallLayout)
             if kind == ShellKind::None {
                 continue;
             }
+            if fs::read_to_string(&path)
+                .is_ok_and(|text| profile::starts_another_install(&text, &layout.bin_dir()))
+            {
+                reporter.info(&format!(
+                    "Left {} alone: its Enchi block starts another install.",
+                    path.display()
+                ));
+                continue;
+            }
             match profile::remove_profile_block(&path) {
                 Ok(true) => reporter.info(&format!("Removed Enchi block from {}", path.display())),
                 Ok(false) => {}
@@ -296,7 +327,7 @@ fn remove_shell_integration(reporter: &mut Reporter<'_>, layout: &InstallLayout)
     }
 
     if cfg!(windows) {
-        match user_path::remove_user_path_entries_under(layout.root()) {
+        match user_path::remove_user_path_entries(&[layout.bin_dir(), layout.shims_dir()]) {
             Ok(true) => reporter.info("Removed Enchi entries from the user PATH."),
             Ok(false) => {}
             Err(error) => reporter.warn(&format!("Could not update the user PATH: {error}")),
@@ -311,47 +342,61 @@ fn remove_shell_integration(reporter: &mut Reporter<'_>, layout: &InstallLayout)
     }
 
     #[cfg(target_os = "linux")]
-    if super::desktop::remove_desktop_entry() {
+    if super::desktop::remove_desktop_entry(layout.root()) {
         reporter.info("Removed the GUI desktop launcher and icons.");
     }
 }
 
-/// Paths to delete: everything for a full uninstall, program files only when keeping data.
-fn removal_targets(layout: &InstallLayout, keep_data: bool) -> Vec<PathBuf> {
-    if keep_data {
-        vec![layout.bin_dir(), layout.shims_dir(), layout.share_dir()]
+/// What this uninstall deletes. The dry run prints the same list.
+fn planned_items(layout: &InstallLayout, remove_data: bool) -> Vec<Item> {
+    let mut items = if remove_data {
+        owned::data_items(layout)
     } else {
-        vec![layout.root().to_path_buf()]
-    }
+        Vec::new()
+    };
+    // Programs last, so an interrupted uninstall can be run again.
+    items.extend(owned::program_items(layout));
+    items
 }
 
-fn remove_program_files(
+fn remove_files(
     reporter: &mut Reporter<'_>,
     layout: &InstallLayout,
-    keep_data: bool,
+    remove_data: bool,
 ) -> Result<(), String> {
-    for target in removal_targets(layout, keep_data) {
-        if !target.exists() {
-            continue;
+    for item in planned_items(layout, remove_data) {
+        item.remove().map_err(|error| {
+            format!("enchi: failed to remove {}: {error}", item.path().display())
+        })?;
+        if matches!(item, Item::Tree { .. }) {
+            reporter.info(&format!("Removed {}", item.path().display()));
         }
-        remove_dir_all_with_retry(&target)
-            .map_err(|error| format!("enchi: failed to remove {}: {error}", target.display()))?;
-        reporter.info(&format!("Removed {}", target.display()));
+    }
+    owned::prune_empty(layout);
+    let kept = owned::remaining(layout, &[]);
+    if !kept.is_empty() {
+        reporter.plain(&format!(
+            "Left in place under {} (delete these yourself if you no longer want them):",
+            layout.root().display()
+        ));
+        for path in kept {
+            reporter.plain(&format!("  {}", path.display()));
+        }
     }
     Ok(())
 }
 
 /// Used by the detached helper: the parent has just exited and antivirus or the indexer may
 /// still hold files, so keep trying for up to a minute before giving up.
-fn remove_program_files_patiently(
+fn remove_files_patiently(
     reporter: &mut Reporter<'_>,
     layout: &InstallLayout,
-    keep_data: bool,
+    remove_data: bool,
 ) -> Result<(), String> {
     const ATTEMPTS: u32 = 30;
     let mut attempt = 1;
     loop {
-        match remove_program_files(reporter, layout, keep_data) {
+        match remove_files(reporter, layout, remove_data) {
             Ok(()) => return Ok(()),
             Err(error) if attempt >= ATTEMPTS => return Err(error),
             Err(error) => {
@@ -364,17 +409,17 @@ fn remove_program_files_patiently(
 }
 
 #[cfg(unix)]
-fn remove_program_files_or_defer(
+fn remove_files_or_defer(
     reporter: &mut Reporter<'_>,
     layout: &InstallLayout,
     options: &SelfUninstallOptions,
 ) -> Result<(), String> {
     // Unlinking a running executable is fine on POSIX.
-    remove_program_files(reporter, layout, options.keep_data)
+    remove_files(reporter, layout, options.remove_data)
 }
 
 #[cfg(not(unix))]
-fn remove_program_files_or_defer(
+fn remove_files_or_defer(
     reporter: &mut Reporter<'_>,
     layout: &InstallLayout,
     options: &SelfUninstallOptions,
@@ -385,8 +430,7 @@ fn remove_program_files_or_defer(
 
     let current = crate::current_exe()
         .map_err(|error| format!("enchi: cannot locate this executable: {error}"))?;
-    let helper_dir =
-        std::env::temp_dir().join(format!("pyenv-native-uninstall-{}", std::process::id()));
+    let helper_dir = std::env::temp_dir().join(format!("enchi-uninstall-{}", std::process::id()));
     fs::create_dir_all(&helper_dir)
         .map_err(|error| format!("enchi: failed to create uninstall helper directory: {error}"))?;
     let helper = helper_dir.join(
@@ -418,8 +462,8 @@ fn remove_program_files_or_defer(
         .stdin(Stdio::null())
         .stdout(Stdio::from(log))
         .stderr(Stdio::from(log_err));
-    if options.keep_data {
-        command.arg("--keep-data");
+    if options.remove_data {
+        command.arg("--remove-data");
     }
     command
         .spawn()
@@ -450,7 +494,7 @@ fn schedule_helper_cleanup() {
         let is_helper_dir = dir
             .file_name()
             .and_then(|name| name.to_str())
-            .is_some_and(|name| name.starts_with("pyenv-native-uninstall-"));
+            .is_some_and(|name| name.starts_with("enchi-uninstall-"));
         if !is_helper_dir {
             return;
         }
@@ -468,76 +512,4 @@ fn schedule_helper_cleanup() {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use tempfile::TempDir;
-
-    fn fake_install(temp: &TempDir) -> InstallLayout {
-        let layout = InstallLayout::new(temp.path().join("work").join(".pyenv"));
-        for dir in layout.managed_dirs() {
-            fs::create_dir_all(dir).unwrap();
-        }
-        fs::create_dir_all(layout.versions_dir().join("3.12.0")).unwrap();
-        fs::write(layout.cli_exe(), "x").unwrap();
-        layout
-    }
-
-    #[test]
-    fn refuses_unsafe_roots() {
-        let temp = TempDir::new().unwrap();
-        let empty = temp.path().join("not-an-install");
-        fs::create_dir_all(&empty).unwrap();
-        for bad in [
-            PathBuf::from("/"),
-            PathBuf::from("relative/path"),
-            empty.clone(),
-        ] {
-            assert!(
-                assert_safe_root(&InstallLayout::new(bad.clone())).is_err(),
-                "{bad:?} must be refused"
-            );
-        }
-        if let Some(home) = profile::home_dir() {
-            assert!(assert_safe_root(&InstallLayout::new(home)).is_err());
-        }
-    }
-
-    #[test]
-    fn accepts_a_real_install_root() {
-        let temp = TempDir::new().unwrap();
-        assert!(assert_safe_root(&fake_install(&temp)).is_ok());
-    }
-
-    #[test]
-    fn keep_data_removes_only_program_files() {
-        let temp = TempDir::new().unwrap();
-        let layout = fake_install(&temp);
-        let mut lines = Vec::new();
-        let mut sink = |line: &str| lines.push(line.to_string());
-        let mut reporter = Reporter::new(&mut sink);
-        remove_program_files(&mut reporter, &layout, true).unwrap();
-        assert!(!layout.bin_dir().exists());
-        assert!(!layout.shims_dir().exists());
-        assert!(layout.versions_dir().join("3.12.0").is_dir());
-    }
-
-    #[test]
-    fn full_removal_deletes_the_root() {
-        let temp = TempDir::new().unwrap();
-        let layout = fake_install(&temp);
-        let mut sink = |_: &str| {};
-        let mut reporter = Reporter::new(&mut sink);
-        remove_program_files(&mut reporter, &layout, false).unwrap();
-        assert!(!layout.root().exists());
-    }
-
-    #[test]
-    fn noninteractive_uninstall_requires_yes() {
-        let temp = TempDir::new().unwrap();
-        let layout = fake_install(&temp);
-        let options = SelfUninstallOptions::new(layout.root());
-        if !io::stdin().is_terminal() {
-            assert!(confirm(&options, &layout).is_err());
-        }
-    }
-}
+mod tests;

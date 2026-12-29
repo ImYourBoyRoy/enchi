@@ -7,11 +7,18 @@ use std::path::{Path, PathBuf};
 use crate::context::AppContext;
 use crate::error::EnchiError;
 use crate::plugin::run_hook_scripts;
+use crate::removal::{self, SetAside};
 use crate::shim::rehash_shims;
 
-use super::super::archive::{ensure_pip_wrappers, run_python, write_install_receipt};
+use super::super::archive::{
+    ensure_pip_wrappers, run_python, validate_python, write_install_receipt,
+};
 use super::super::report::{io_error, progress_step, sanitize_for_fs, unique_suffix};
-use super::super::runtime_support::{ensure_pip_available, upgrade_pip_latest};
+#[cfg(windows)]
+use super::super::runtime_support::ensure_windows_runtime_aliases;
+use super::super::runtime_support::{
+    ensure_pip_available, ensure_unix_runtime_aliases, upgrade_pip_latest,
+};
 use super::super::types::{InstallOutcome, InstallPlan};
 
 pub(super) struct ProgressTracker<'a> {
@@ -35,26 +42,46 @@ impl<'a> ProgressTracker<'a> {
         self.steps.push(step);
     }
 
-    pub(super) fn finish(self) -> Vec<String> {
-        self.steps
+    pub(super) fn take_steps(&mut self) -> Vec<String> {
+        std::mem::take(&mut self.steps)
     }
 }
 
-pub(super) fn remove_existing_install_dir(
+/// A forced reinstall replaces a runtime, and with it every package installed into it, so the old
+/// one is only set aside until the new one is in place.
+pub(super) fn set_aside_existing_install(
     plan: &InstallPlan,
     force: bool,
-) -> Result<(), EnchiError> {
-    if !plan.install_dir.exists() {
-        return Ok(());
+) -> Result<SetAside, EnchiError> {
+    let install_dir = &plan.install_dir;
+    // An empty folder holds nothing to lose.
+    if !install_dir.exists() || removal::remove_if_empty(install_dir) {
+        return Ok(SetAside::nothing(install_dir));
     }
-
-    if force {
-        fs::remove_dir_all(&plan.install_dir).map_err(io_error)
-    } else {
-        Err(EnchiError::VersionAlreadyInstalled(
+    if !force {
+        return Err(EnchiError::VersionAlreadyInstalled(
             plan.resolved_version.clone(),
-        ))
+        ));
     }
+    if !removal::is_link(install_dir) && !removal::is_runtime(install_dir) {
+        return Err(EnchiError::Io(format!(
+            "enchi: {} exists and is not a Python runtime, so it will not be replaced; move it yourself",
+            install_dir.display()
+        )));
+    }
+    if removal::has_nested_envs(install_dir) {
+        return Err(EnchiError::Io(format!(
+            "enchi: {} has environments inside it, which replacing it would delete; move or delete them first",
+            install_dir.join("envs").display()
+        )));
+    }
+    // The leading dot keeps the parked copy out of the list of installed versions.
+    let parked = install_dir.with_file_name(format!(
+        ".replaced-{}-{}",
+        sanitize_for_fs(&plan.resolved_version),
+        unique_suffix()
+    ));
+    SetAside::park(install_dir, parked).map_err(io_error)
 }
 
 pub(super) fn run_before_install_hooks(
@@ -77,6 +104,8 @@ pub(super) fn versions_dir(plan: &InstallPlan) -> Result<&Path, EnchiError> {
         .ok_or_else(|| EnchiError::Io("enchi: invalid install directory".to_string()))
 }
 
+/// The leading dot keeps the folder out of `installed_version_names`, so it is never listed or
+/// given shims, even when an interrupted install leaves it behind.
 pub(super) fn staging_dir(versions_dir: &Path, plan: &InstallPlan, label: &str) -> PathBuf {
     versions_dir.join(format!(
         ".{label}-{}-{}",
@@ -100,7 +129,7 @@ pub(super) fn seed_progress(
     tracker.push("download", download_detail);
 }
 
-pub(super) fn create_base_venv_if_requested(
+fn create_base_venv_if_requested(
     plan: &InstallPlan,
     progress: &mut ProgressTracker<'_>,
 ) -> Result<bool, EnchiError> {
@@ -116,16 +145,17 @@ pub(super) fn create_base_venv_if_requested(
             ),
         );
         let base_venv_arg = base_venv_path.display().to_string();
+        // `--clear` replaces whatever an interrupted attempt left there.
         run_python(
             &plan.python_executable,
-            &["-m", "venv", base_venv_arg.as_str()],
+            &["-m", "venv", "--clear", base_venv_arg.as_str()],
         )?;
         base_venv_created = true;
     }
     Ok(base_venv_created)
 }
 
-pub(super) fn bootstrap_pip_with_upgrade(
+fn bootstrap_pip_with_upgrade(
     plan: &InstallPlan,
     progress: &mut ProgressTracker<'_>,
 ) -> Result<bool, EnchiError> {
@@ -152,18 +182,48 @@ pub(super) fn bootstrap_pip_with_upgrade(
     Ok(pip_available)
 }
 
-pub(super) fn finalize_install(
+/// Everything that follows once a runtime's files are in place. It is safe to run again after an
+/// interruption.
+pub(super) fn complete_install(
+    ctx: &AppContext,
+    plan: &InstallPlan,
+    progress: &mut ProgressTracker<'_>,
+) -> Result<InstallOutcome, EnchiError> {
+    // `cfg!` rather than `#[cfg]`, so that Windows still compiles the Unix helper it tests.
+    if cfg!(unix) {
+        ensure_unix_runtime_aliases(&plan.install_dir, &plan.runtime_version)?;
+    }
+    #[cfg(windows)]
+    ensure_windows_runtime_aliases(&plan.install_dir)?;
+    progress.push("aliases", "ensured python/pip aliases exist in the runtime");
+    validate_python(&plan.python_executable)?;
+    progress.push(
+        "verify",
+        format!(
+            "validated interpreter at {}",
+            plan.python_executable.display()
+        ),
+    );
+
+    let pip_bootstrapped = bootstrap_pip_with_upgrade(plan, progress)?;
+    let base_venv_created = create_base_venv_if_requested(plan, progress)?;
+    finalize_install(ctx, plan, pip_bootstrapped, base_venv_created, progress)
+}
+
+fn finalize_install(
     ctx: &AppContext,
     plan: &InstallPlan,
     pip_bootstrapped: bool,
     base_venv_created: bool,
-    mut progress: ProgressTracker<'_>,
+    progress: &mut ProgressTracker<'_>,
 ) -> Result<InstallOutcome, EnchiError> {
     let receipt_path = write_install_receipt(plan)?;
     progress.push(
         "receipt",
         format!("wrote install receipt to {}", receipt_path.display()),
     );
+    // The receipt says the runtime is whole from here on.
+    let _ = fs::remove_file(plan.install_dir.join(removal::INCOMPLETE_MARK));
     progress.push("shims", rehash_shims(ctx)?.describe());
     let detail = crate::windows_registry::apply_pep514_registration(ctx, plan)?;
     progress.push("registry", detail);
@@ -174,7 +234,7 @@ pub(super) fn finalize_install(
         receipt_path,
         pip_bootstrapped,
         base_venv_created,
-        progress_steps: progress.finish(),
+        progress_steps: progress.take_steps(),
     })
 }
 

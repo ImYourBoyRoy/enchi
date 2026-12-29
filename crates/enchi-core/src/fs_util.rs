@@ -47,7 +47,7 @@ pub(crate) fn prune_empty_parents(path: &Path, stop: &Path) {
         if dir == stop || !dir.starts_with(stop) {
             break;
         }
-        if fs::remove_dir(dir).is_err() {
+        if !crate::removal::remove_if_empty(dir) {
             break;
         }
         current = dir.parent();

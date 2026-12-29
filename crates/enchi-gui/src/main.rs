@@ -319,16 +319,18 @@ async fn run_migration(
 }
 
 /// Uninstall a Python version asynchronously.
-/// Uses `force=true` because the GUI provides its own confirmation modal,
+/// Skips the core prompt because the GUI provides its own confirmation modal,
 /// avoiding the stdin-blocking `confirm_uninstall()` prompt.
 #[tauri::command]
 async fn uninstall_version(
     workspace_dir: Option<String>,
     version: String,
+    remove_dependent_venvs: bool,
 ) -> Result<String, String> {
     tokio::task::spawn_blocking(move || {
         let ctx = get_context_with_dir(workspace_dir)?;
-        let report = enchi_core::cmd_uninstall(&ctx, &[version], true);
+        // Environments go only when the confirmation the person answered named them.
+        let report = enchi_core::cmd_uninstall_with(&ctx, &[version], true, remove_dependent_venvs);
         if report.exit_code != 0 {
             return Err(report.stderr.join("\n"));
         }
@@ -444,8 +446,9 @@ async fn upgrade_venv(
 ) -> Result<String, String> {
     tokio::task::spawn_blocking(move || {
         let ctx = get_context_with_dir(workspace_dir)?;
+        // The GUI asks about moving this environment, not about replacing another one.
         let report =
-            enchi_core::cmd_venv_upgrade_noninteractive(&ctx, &spec, &new_runtime, true, false);
+            enchi_core::cmd_venv_upgrade_noninteractive(&ctx, &spec, &new_runtime, false, false);
         let output = [report.stdout.join("\n"), report.stderr.join("\n")]
             .into_iter()
             .filter(|block| !block.trim().is_empty())
@@ -1713,43 +1716,11 @@ async fn purge_cache(workspace_dir: Option<String>, target: String) -> Result<St
 fn purge_cache_sync(workspace_dir: Option<String>, target: String) -> Result<String, String> {
     let ctx = get_context_with_dir(workspace_dir)?;
     let cache_root = ctx.cache_dir();
-    let allowed = [
-        ("packages", cache_root.join("packages")),
-        ("metadata", cache_root.join("metadata")),
-        ("all", cache_root.clone()),
-    ];
-    let (_, path) = allowed
-        .into_iter()
-        .find(|(name, _)| *name == target.as_str())
-        .ok_or_else(|| format!("Unknown cache target `{target}`"))?;
-
-    if !path.exists() {
-        return Ok(format!("Nothing to purge at {}", path.display()));
-    }
-    // Safety: never delete outside the resolved cache root.
-    let canon_root = cache_root
-        .canonicalize()
-        .unwrap_or_else(|_| cache_root.clone());
-    let canon_path = path.canonicalize().map_err(|e| e.to_string())?;
-    if !canon_path.starts_with(&canon_root) {
-        return Err("Refusing to purge a path outside the Enchi cache root.".to_string());
-    }
-
-    if canon_path == canon_root {
-        for child in std::fs::read_dir(&canon_path).map_err(|e| e.to_string())? {
-            let child = child.map_err(|e| e.to_string())?.path();
-            if child.is_dir() {
-                std::fs::remove_dir_all(&child).map_err(|e| e.to_string())?;
-            } else {
-                std::fs::remove_file(&child).map_err(|e| e.to_string())?;
-            }
-        }
-    } else if canon_path.is_dir() {
-        std::fs::remove_dir_all(&canon_path).map_err(|e| e.to_string())?;
-        let _ = std::fs::create_dir_all(&canon_path);
-    } else {
-        std::fs::remove_file(&canon_path).map_err(|e| e.to_string())?;
-    }
+    let path = match target.as_str() {
+        "all" => cache_root.clone(),
+        name => cache_root.join(name),
+    };
+    enchi_core::purge_cache(&ctx, &target).map_err(|error| error.to_string())?;
 
     Ok(format!("Purged cache: {target} ({})", path.display()))
 }

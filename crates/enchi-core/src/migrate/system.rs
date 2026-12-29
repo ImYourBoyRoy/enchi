@@ -4,6 +4,7 @@
 use std::path::{Path, PathBuf};
 
 use super::engine::Backend;
+use crate::catalog::version_names_equal;
 use crate::config::load_config;
 use crate::context::AppContext;
 use crate::install::{install_runtime_plan_with_progress, resolve_install_plan};
@@ -81,6 +82,7 @@ impl Backend for SystemBackend {
         // stdout, which would mix into `enchi migrate --json`.
         let ctx = self.context_for(to);
         let plan = resolve_install_plan(&ctx, name).map_err(|error| error.to_string())?;
+        same_release(name, &plan.resolved_version)?;
         install_runtime_plan_with_progress(
             &ctx,
             &plan,
@@ -136,5 +138,29 @@ impl Backend for SystemBackend {
         // Reinstall from the directory the programs came from; the root's own `bin` is the target.
         let options = self.install_options(root, true, None);
         run_self_install(&options, &mut |line| progress(line)).map(|_| ())
+    }
+}
+
+/// Migrating reinstalls exactly what was there. A request for a short name installs the
+/// newest release under it, which is not that: pyenv's `2.7` directory holds 2.7.0.
+fn same_release(name: &str, resolved: &str) -> Result<(), String> {
+    if version_names_equal(name, resolved) {
+        return Ok(());
+    }
+    Err(format!(
+        "`{name}` would now install {resolved}, a different release, so it was not replaced; install the one you want with `enchi install`"
+    ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::same_release;
+
+    #[test]
+    fn migrate_only_reinstalls_the_release_it_found() {
+        same_release("3.14.10", "3.14.10").expect("same");
+        same_release("3.14.0rc1", "3.14.0-rc1").expect("same release, NuGet spelling");
+        let error = same_release("2.7", "2.7.18").expect_err("a newer patch");
+        assert!(error.contains("2.7.18"), "{error}");
     }
 }

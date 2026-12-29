@@ -17,6 +17,7 @@ use crate::version::installed_version_dir;
 use super::fetch::{
     find_pypy_release_by_provider_name, load_or_fetch_pypy_releases, pypy_provider_names,
 };
+use super::pending::{Leftover, inspect, interrupted, is_incomplete};
 use super::platform::{
     cpython_source_provider_name, cpython_source_python_executable_path, current_platform,
     is_windows_platform, pypy_manifest_arches, pypy_provider_name, pypy_python_executable_path,
@@ -76,6 +77,8 @@ pub fn cmd_install(ctx: &AppContext, options: &InstallCommandOptions) -> Command
     let mut plans = Vec::new();
     let mut outcomes = Vec::new();
     let mut stderr = Vec::new();
+    // Said about other versions, so they do not fail this command.
+    let mut stderr_notes = Vec::new();
 
     for requested in &options.versions {
         match resolve_install_plan_for_platform(ctx, requested, platform) {
@@ -109,7 +112,9 @@ pub fn cmd_install(ctx: &AppContext, options: &InstallCommandOptions) -> Command
                     // Before the download, so nobody waits for it only to learn about a compiler.
                     if !json_mode
                         && cpython_source_provider_name(platform) == Some(plan.provider.as_str())
-                        && (options.force || !plan.install_dir.exists())
+                        && (options.force
+                            || !plan.install_dir.exists()
+                            || needs_rebuild(&plan.install_dir))
                     {
                         crate::preflight::offer_build_packages();
                     }
@@ -121,6 +126,10 @@ pub fn cmd_install(ctx: &AppContext, options: &InstallCommandOptions) -> Command
             }
             Err(error) => stderr.extend(render_install_error_lines(&error, requested)),
         }
+    }
+
+    if !options.dry_run && !options.json {
+        stderr_notes.extend(offer_to_finish(ctx));
     }
 
     let stdout = if options.json {
@@ -136,11 +145,69 @@ pub fn cmd_install(ctx: &AppContext, options: &InstallCommandOptions) -> Command
     };
 
     let exit_code = if stderr.is_empty() { 0 } else { 1 };
+    stderr.extend(stderr_notes);
     CommandReport {
         stdout,
         stderr,
         exit_code,
     }
+}
+
+/// A half-installed runtime that finishing cannot rescue has to be built again.
+fn needs_rebuild(install_dir: &std::path::Path) -> bool {
+    let (Some(versions_dir), Some(name)) = (install_dir.parent(), install_dir.file_name()) else {
+        return false;
+    };
+    is_incomplete(install_dir)
+        && !matches!(
+            inspect(versions_dir, &name.to_string_lossy()),
+            Leftover::Finishable(_)
+        )
+}
+
+/// Ask about each other install that only needs its last steps. Without a terminal to ask on,
+/// say how to do it.
+fn offer_to_finish(ctx: &AppContext) -> Vec<String> {
+    use std::io::IsTerminal;
+
+    let interactive =
+        !cfg!(test) && std::io::stdin().is_terminal() && std::io::stdout().is_terminal();
+    let mut notes = Vec::new();
+    for (name, leftover) in interrupted(&ctx.versions_dir()) {
+        let Leftover::Finishable(plan) = leftover else {
+            continue;
+        };
+        let hint = format!("enchi: {name} is half-installed; `enchi install {name}` finishes it");
+        if !interactive {
+            notes.push(hint);
+            continue;
+        }
+
+        let mut stdout = std::io::stdout();
+        let _ = write!(
+            stdout,
+            "\nAn earlier install of {name} was interrupted near the end. Finish it now? [Y/n] "
+        );
+        let _ = stdout.flush();
+        let mut input = String::new();
+        let accepted = std::io::stdin().read_line(&mut input).is_ok_and(|read| {
+            read > 0 && matches!(input.trim().to_ascii_lowercase().as_str(), "" | "y" | "yes")
+        });
+        if !accepted {
+            notes.push(hint);
+            continue;
+        }
+        let mut print = |step: &str| {
+            let _ = writeln!(io::stdout(), "  - {step}");
+        };
+        match install_runtime(ctx, &plan, false, Some(&mut print)) {
+            Ok(_) => {
+                let _ = writeln!(io::stdout(), "Installed {name}");
+            }
+            Err(error) => notes.push(error.to_string()),
+        }
+    }
+    notes
 }
 
 fn is_split_help_request(versions: &[String]) -> bool {

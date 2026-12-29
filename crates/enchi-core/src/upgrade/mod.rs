@@ -324,7 +324,7 @@ fn finish_upgrade(
             .map(|venvs| venvs.iter().any(|venv| venv.base_version == old))
             .unwrap_or(true);
         if problems == 0 && !still_used {
-            // `force` only skips the prompt here: the check above guarantees no venv depends on it.
+            // `force` only skips the prompt; environments are never deleted from here.
             let removal = cmd_uninstall(ctx, &[old.to_string()], true);
             item.removed_old = removal.exit_code == 0;
             if !item.removed_old {

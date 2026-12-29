@@ -54,7 +54,7 @@ An install that lives in `~/.pyenv` keeps working there. Nothing moves until you
 enchi migrate                 # the plan: what is reinstalled, rebuilt, copied or left behind, and why
 enchi migrate --apply         # do it
 enchi migrate --rollback      # undo it: restore the old folder and point the shell back at it
-enchi migrate --cleanup       # delete the backup of the old folder once you are happy
+enchi migrate --cleanup       # reclaim the space once you are happy
 ```
 
 - **Runtimes are installed again** in `~/.enchi` (a source build bakes its path into itself) and
@@ -67,6 +67,17 @@ enchi migrate --cleanup       # delete the backup of the old folder once you are
 - **What cannot be rebuilt stays.** A venv with a package from another index (a CUDA build of
   PyTorch, say) or an editable or VCS install is reported and left, and then the old folder is not
   renamed. `--skip <runtime or venv>` leaves things behind on purpose.
+- **Windows may need a second run.** Windows cannot rename the folder the running program is in, so
+  the first `--apply` can stop one step short and say so. Open a new terminal and run
+  `enchi migrate --apply` again to finish.
+- **`--cleanup` deletes only what was replaced:** the old programs and downloads, and each runtime
+  and environment that is now in `~/.enchi`. A runtime whose added packages could not be copied, or
+  that has environments inside it (`versions/<v>/envs`), is kept. So are settings, hooks, plugins,
+  skipped items, an environment with files of yours in it, and anything else: they stay in
+  `~/.pyenv.pre-enchi` for you to delete.
+- **After `--cleanup` there is no `--rollback`:** what was moved now exists only in `~/.enchi`.
+- **A fixed storage path blocks the move.** If `config.toml` sets `storage.versions_dir` or
+  `storage.cache_dir` to an absolute path, remove it or make it relative first.
 - **Safe to interrupt.** Running `enchi migrate --apply` again resumes. If an item fails, the old
   folder and your shell profile are untouched.
 

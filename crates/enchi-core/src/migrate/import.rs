@@ -53,6 +53,7 @@ pub(super) fn plan_import(
         bytes_needed: 0,
         bytes_free: None,
         compat_link: false,
+        finishing: false,
     };
     let skipped = |name: &str| skip.iter().any(|wanted| wanted.trim() == name);
     let mut push = |kind, name: &str, action, reason: String| {

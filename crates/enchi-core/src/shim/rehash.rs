@@ -99,6 +99,42 @@ fn refresh(ctx: &AppContext, shims_dir: &Path) -> Result<RehashSummary, EnchiErr
     Ok(summary)
 }
 
+/// Every file in `shims_dir` that Enchi wrote: the shims (known by their contents), their
+/// siblings, and the manifest and lock files. Another tool's shims are not listed.
+pub(crate) fn owned_shim_files(shims_dir: &Path) -> Vec<std::path::PathBuf> {
+    let Ok(entries) = fs::read_dir(shims_dir) else {
+        return Vec::new();
+    };
+    let mut commands = HashSet::new();
+    let mut files = Vec::new();
+    for path in entries.flatten().map(|entry| entry.path()) {
+        let name = path.file_name().unwrap_or_default().to_string_lossy();
+        if is_leftover(&path)
+            || [
+                SHIM_MANIFEST_FILE,
+                PREVIOUS_SHIM_MANIFEST_FILE,
+                SHIM_LOCK_FILE,
+                LEGACY_SHIM_LOCK_FILE,
+            ]
+            .contains(&name.as_ref())
+        {
+            files.push(path);
+        } else if let Some(command) = generated_shim_command(&path) {
+            commands.insert(command);
+        }
+    }
+    for command in commands {
+        files.extend(
+            super::paths::shim_artifact_paths(shims_dir, &command)
+                .into_iter()
+                .filter(|path| fs::symlink_metadata(path).is_ok()),
+        );
+    }
+    files.sort();
+    files.dedup();
+    files
+}
+
 fn collect_rehash_commands(ctx: &AppContext) -> Result<Vec<String>, EnchiError> {
     let mut commands = HashSet::new();
 

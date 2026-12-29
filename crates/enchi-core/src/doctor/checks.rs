@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 
 use crate::context::AppContext;
 use crate::executable::find_system_python_command;
+use crate::install::interrupted;
 use crate::migrate::Machine;
 use crate::runtime::search_path_entries;
 use crate::version::{SelectedVersions, resolve_selected_versions};
@@ -18,6 +19,21 @@ use super::types::{DoctorCheck, DoctorOptions, DoctorStatus};
 
 fn i18n(id: &str) -> String {
     crate::i18n::lookup(id)
+}
+
+fn interrupted_install_check(versions_dir: &Path) -> Option<DoctorCheck> {
+    let versions = interrupted(versions_dir)
+        .into_iter()
+        .map(|(name, _)| name)
+        .collect::<Vec<_>>();
+    (!versions.is_empty()).then(|| DoctorCheck {
+        name: "interrupted-installs".to_string(),
+        status: DoctorStatus::Warn,
+        detail: i18n_args(
+            "doctor-interrupted-installs",
+            &[("versions", versions.join(", "))],
+        ),
+    })
 }
 
 fn i18n_args(id: &str, pairs: &[(&str, String)]) -> String {
@@ -141,11 +157,41 @@ pub(super) fn collect_checks_for_platform(
     }
 
     checks.extend(selected_env_checks(&selected));
+    checks.extend(interrupted_install_check(&versions_dir));
     checks.push(shim_launcher_integrity_check(ctx));
     checks.push(functional_shim_check(ctx, &selected));
     checks.push(plugin_path_search_check(ctx));
+    checks.extend(set_aside_check(ctx));
 
     checks
+}
+
+/// Copies that a forced reinstall set aside and, being cut off, never removed or restored.
+fn set_aside_check(ctx: &AppContext) -> Option<DoctorCheck> {
+    let folders = |dir: PathBuf| {
+        std::fs::read_dir(dir)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .map(|entry| entry.path())
+    };
+    let parked: Vec<String> = std::iter::once(ctx.versions_dir())
+        .chain(folders(crate::venv_paths::managed_venvs_root(ctx)))
+        .flat_map(folders)
+        .filter(|path| {
+            path.file_name()
+                .is_some_and(|name| name.to_string_lossy().starts_with(".replaced-"))
+        })
+        .map(|path| path.display().to_string())
+        .collect();
+    (!parked.is_empty()).then(|| DoctorCheck {
+        name: "set-aside-copies".to_string(),
+        status: DoctorStatus::Warn,
+        detail: crate::i18n::lookup_with_args(
+            "doctor-set-aside-copies",
+            &std::collections::HashMap::from([("paths".to_string(), parked.join(", "))]),
+        ),
+    })
 }
 
 fn macos_toolchain_checks() -> Vec<DoctorCheck> {

@@ -9,6 +9,7 @@ use std::sync::OnceLock;
 use crate::brand;
 use crate::config::{AppConfig, load_config, resolve_cache_dir, resolve_versions_dir};
 use crate::error::EnchiError;
+use crate::installer::package_source_for;
 
 #[derive(Debug, Clone)]
 pub struct AppContext {
@@ -174,10 +175,23 @@ fn resolve_cli_exe_path(root: &Path, current_exe: &Path) -> PathBuf {
     }
 
     if is_companion_executable(current_exe) {
+        // The macOS package's app holds only the GUI; its command line is in /usr/local/bin.
+        if let Some(system) = package_app_cli(current_exe).filter(|path| path.is_file()) {
+            return system;
+        }
         return root.join("bin").join(name);
     }
 
     current_exe.to_path_buf()
+}
+
+/// The command line that belongs to the GUI inside the macOS package's app bundle.
+fn package_app_cli(exe: &Path) -> Option<PathBuf> {
+    let in_app = exe
+        .ancestors()
+        .any(|part| part.extension().is_some_and(|ext| ext == "app"));
+    (in_app && package_source_for(exe).as_deref() == Some("pkg"))
+        .then(|| Path::new("/usr/local/bin").join(brand::CLI))
 }
 
 pub fn resolve_root(
@@ -244,13 +258,29 @@ pub fn resolve_dir(explicit_dir: Option<OsString>) -> Result<PathBuf, EnchiError
 
 #[allow(clippy::ptr_arg)]
 fn infer_root_from_exe(exe_path: &PathBuf) -> Option<PathBuf> {
+    // A system package puts `enchi` in a shared prefix such as /usr/local, which is not a root.
+    if package_source_for(exe_path).is_some() {
+        return None;
+    }
     let bin_dir = exe_path.parent()?;
     let bin_name = bin_dir.file_name()?.to_string_lossy().to_ascii_lowercase();
-    if bin_name == "bin" {
-        bin_dir.parent().map(PathBuf::from)
-    } else {
-        None
+    if bin_name != "bin" {
+        return None;
     }
+    let prefix = bin_dir.parent()?;
+    (!is_shared_prefix(prefix)).then(|| prefix.to_path_buf())
+}
+
+/// Folders whose `bin` holds many programs (`cargo install`, pipx-style and Homebrew installs):
+/// keeping Python versions and shims there would mix them into the person's other software.
+fn is_shared_prefix(prefix: &std::path::Path) -> bool {
+    let name = prefix.file_name().and_then(|name| name.to_str());
+    matches!(name, Some(".cargo" | ".local"))
+        || prefix.components().any(|part| part.as_os_str() == "Cellar")
+        || ["/usr", "/usr/local", "/opt/homebrew", "/opt/local"]
+            .iter()
+            .any(|shared| prefix == std::path::Path::new(shared))
+        || crate::installer::home_dir().is_some_and(|home| prefix == home)
 }
 
 #[cfg(test)]
@@ -301,6 +331,71 @@ mod tests {
         };
         let root = resolve_root(None, Some(sample_home), None, Some(&sample_exe)).expect("root");
         assert_eq!(root, expected_root);
+    }
+
+    #[test]
+    fn a_packaged_install_never_uses_its_prefix_as_the_root() {
+        let temp = tempfile::TempDir::new().expect("tempdir");
+        let home = temp.path().join("home");
+        let prefix = temp.path().join("usr/local");
+        std::fs::create_dir_all(prefix.join("bin")).unwrap();
+        std::fs::create_dir_all(prefix.join("share/enchi")).unwrap();
+        let exe = prefix.join("bin/enchi");
+        std::fs::write(&exe, "cli").unwrap();
+        for source in ["pkg", "deb", "rpm", "termux"] {
+            std::fs::write(prefix.join("share/enchi/install-source"), source).unwrap();
+            let root = resolve_root(None, None, Some(home.clone().into()), Some(&exe)).unwrap();
+            assert_eq!(root, home.join(".enchi"), "{source}");
+        }
+    }
+
+    #[test]
+    fn a_shared_folder_is_never_taken_for_the_root() {
+        let home = if cfg!(windows) {
+            "C:\\Users\\Roy"
+        } else {
+            "/home/roy"
+        };
+        let mut shared = vec![
+            PathBuf::from(home).join(".cargo"),
+            PathBuf::from(home).join(".local"),
+        ];
+        if !cfg!(windows) {
+            shared.extend(
+                [
+                    "/usr/local",
+                    "/opt/homebrew",
+                    "/opt/homebrew/Cellar/enchi/1.0.0",
+                ]
+                .map(PathBuf::from),
+            );
+        }
+        for prefix in shared {
+            let exe = prefix.join("bin").join("enchi");
+            let root = resolve_root(None, None, Some(home.into()), Some(&exe)).unwrap();
+            assert_eq!(
+                root,
+                PathBuf::from(home).join(".enchi"),
+                "{}",
+                prefix.display()
+            );
+        }
+    }
+
+    #[test]
+    fn the_app_from_the_macos_package_uses_the_packaged_command_line() {
+        let temp = tempfile::TempDir::new().expect("tempdir");
+        let contents = temp.path().join("Enchi.app/Contents");
+        std::fs::create_dir_all(contents.join("MacOS")).unwrap();
+        std::fs::create_dir_all(contents.join("Resources")).unwrap();
+        let gui = contents.join("MacOS/enchi-gui");
+        std::fs::write(&gui, "gui").unwrap();
+        assert_eq!(super::package_app_cli(&gui), None);
+        std::fs::write(contents.join("Resources/install-source"), "pkg").unwrap();
+        assert_eq!(
+            super::package_app_cli(&gui),
+            Some(std::path::Path::new("/usr/local/bin").join("enchi"))
+        );
     }
 
     #[test]

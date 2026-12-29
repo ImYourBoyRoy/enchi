@@ -230,3 +230,72 @@ fn stable_cpython_prefix_does_not_fall_forward_to_an_alpha() {
     let error = resolve_install_plan_for_platform(&ctx, "3.16", "linux").expect_err("no plan");
     assert!(matches!(error, crate::error::EnchiError::UnknownVersion(_)));
 }
+
+#[test]
+fn a_short_version_means_the_newest_stable_release_under_it() {
+    let (_temp, ctx) = test_context();
+    // Bare `2.7` and `3.2` are how a list cached by an older run names those first releases.
+    let cached = [
+        "2.7", "2.7.5", "2.7.18", "3.2", "3.2.6", "3.13.1", "3.13.2", "3.14.0a1",
+    ]
+    .map(str::to_string);
+    crate::catalog::write_cpython_index_cache(
+        &crate::catalog::cpython_index_cache_path(&ctx),
+        &cached,
+    )
+    .expect("cache");
+
+    for (requested, resolved) in [
+        ("2", "2.7.18"),
+        ("2.7", "2.7.18"),
+        ("3", "3.13.2"),
+        ("3.2", "3.2.6"),
+        ("3.13", "3.13.2"),
+        ("2.7.0", "2.7.0"),
+        ("3.14.0a1", "3.14.0a1"),
+    ] {
+        let plan = resolve_install_plan_for_platform(&ctx, requested, "linux").expect(requested);
+        assert_eq!(plan.resolved_version, resolved, "{requested}");
+    }
+
+    let first = resolve_install_plan_for_platform(&ctx, "2.7.0", "linux").expect("first");
+    assert!(
+        first.download_url.ends_with("/2.7/Python-2.7.tgz"),
+        "{}",
+        first.download_url
+    );
+    assert_eq!(first.package_version, "2.7.0");
+}
+
+#[test]
+fn a_short_pypy_name_means_the_newest_python_line() {
+    let (_temp, mut ctx) = test_context();
+    ctx.config.install.arch = RuntimeArch::X64;
+    let release = |pypy: &str, python: &str| {
+        pypy_release(
+            pypy,
+            python,
+            "linux",
+            "x64",
+            &format!("pypy{python}-v{pypy}-linux64.tar.bz2"),
+        )
+    };
+    seed_pypy_index(
+        &ctx,
+        &[
+            release("7.3.16", "3.9.19"),
+            release("7.3.23", "3.11.15"),
+            release("7.3.23", "2.7.18"),
+        ],
+    );
+
+    for (requested, resolved) in [
+        ("pypy", "pypy3.11-7.3.23"),
+        ("pypy3", "pypy3.11-7.3.23"),
+        ("pypy3.9", "pypy3.9-7.3.16"),
+        ("pypy2", "pypy2.7-7.3.23"),
+    ] {
+        let plan = resolve_install_plan_for_platform(&ctx, requested, "linux").expect(requested);
+        assert_eq!(plan.resolved_version, resolved, "{requested}");
+    }
+}

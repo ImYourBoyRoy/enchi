@@ -15,6 +15,7 @@ pub use self::commands::{
     cmd_venv_upgrade_noninteractive, cmd_venv_use, inspect_venv_packages, plan_venv_create,
     plan_venv_delete, plan_venv_rename, plan_venv_upgrade, rebuild_venv_in_root,
 };
+pub(crate) use self::helpers::interpreter_for_prefix;
 pub use self::inventory::{
     list_managed_venvs, resolve_installed_runtime_version, resolve_managed_venv,
 };

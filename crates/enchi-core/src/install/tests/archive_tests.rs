@@ -11,10 +11,13 @@ use tempfile::TempDir;
 use zip::write::FileOptions;
 
 use super::super::archive::{
-    extract_root_archive, extract_tar_root_archive, extract_tools_archive,
+    download_package, extract_root_archive, extract_tar_root_archive, extract_tools_archive,
 };
 use super::super::report::pip_wrapper_names;
 use super::super::runtime_support::ensure_unix_runtime_aliases;
+use super::super::types::InstallPlan;
+use super::support::test_context;
+use crate::error::EnchiError;
 
 #[test]
 fn extract_tools_archive_strips_prefix() {
@@ -157,4 +160,88 @@ fn unix_runtime_aliases_create_python_and_pip_links() {
 
     assert!(bin.join("python").exists());
     assert!(bin.join("pip").exists());
+}
+
+/// A plan whose publisher can't be reached and publishes nothing: `.invalid` never resolves.
+pub(super) fn unverifiable_plan(temp: &std::path::Path) -> InstallPlan {
+    InstallPlan {
+        requested_version: "3.14.0".to_string(),
+        resolved_version: "3.14.0".to_string(),
+        family: "CPython".to_string(),
+        provider: "test-mirror".to_string(),
+        architecture: "x64".to_string(),
+        runtime_version: "3.14.0".to_string(),
+        free_threaded: false,
+        package_name: "Python-3.14.0.tgz".to_string(),
+        package_version: "3.14.0".to_string(),
+        download_url: "https://example.invalid/Python-3.14.0.tgz".to_string(),
+        cache_path: temp.join("Python-3.14.0.tgz"),
+        install_dir: temp.join("versions"),
+        python_executable: temp.join("python"),
+        bootstrap_pip: false,
+        create_base_venv: false,
+        base_venv_path: None,
+    }
+}
+
+#[test]
+fn without_a_publisher_checksum_nothing_is_downloaded_and_the_cache_is_kept() {
+    let (temp, ctx) = test_context();
+    let plan = unverifiable_plan(temp.path());
+    fs::write(&plan.cache_path, b"cached").expect("cache");
+
+    let mut messages = Vec::new();
+    let mut record = |line: String| messages.push(line);
+    let error = download_package(&ctx, &plan, Some(&mut record)).expect_err("unverifiable");
+
+    assert!(matches!(error, EnchiError::MissingChecksum(_)), "{error}");
+    assert!(
+        error.to_string().contains("enchi install --list"),
+        "{error}"
+    );
+    assert_eq!(fs::read(&plan.cache_path).expect("kept"), b"cached");
+    assert!(messages.is_empty(), "{messages:?}");
+}
+
+#[test]
+fn a_cached_package_matching_its_saved_digest_is_reused_offline() {
+    let (temp, ctx) = test_context();
+    let plan = unverifiable_plan(temp.path());
+    fs::write(&plan.cache_path, b"abc").expect("cache");
+    fs::write(
+        temp.path().join("Python-3.14.0.tgz.digest"),
+        "sha256 ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad\n",
+    )
+    .expect("sidecar");
+
+    download_package(&ctx, &plan, None).expect("cached");
+}
+
+#[test]
+fn a_download_that_does_not_match_is_deleted_and_says_what_to_do() {
+    let (temp, ctx) = test_context();
+    let mut server = mockito::Server::new();
+    let _package = server
+        .mock("GET", "/Python-3.14.0.tgz")
+        .with_body("not what was published")
+        .create();
+    let _checksum = server
+        .mock("GET", "/Python-3.14.0.tgz.sha256")
+        .with_body("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
+        .create();
+    let mut plan = unverifiable_plan(temp.path());
+    plan.download_url = format!("{}/Python-3.14.0.tgz", server.url());
+    fs::write(&plan.cache_path, b"stale").expect("cache");
+
+    let error = download_package(&ctx, &plan, None).expect_err("mismatch");
+
+    assert!(
+        matches!(error, EnchiError::ChecksumMismatch { .. }),
+        "{error}"
+    );
+    assert!(!plan.cache_path.exists());
+    assert!(
+        error.to_string().contains("enchi install --list"),
+        "{error}"
+    );
 }

@@ -49,8 +49,7 @@ pub fn latest_known_version(ctx: &AppContext, prefix: &str) -> Option<String> {
 pub fn compare_version_names(lhs: &str, rhs: &str) -> Ordering {
     let (lhs_family, lhs_tail) = split_family_and_tail(lhs);
     let (rhs_family, rhs_tail) = split_family_and_tail(rhs);
-    lhs_family
-        .cmp(&rhs_family)
+    compare_families(&lhs_family, &rhs_family)
         .then_with(|| {
             compare_numeric_parts(
                 &extract_release_numeric_parts(lhs, &lhs_tail),
@@ -106,6 +105,22 @@ fn split_family_and_tail(name: &str) -> (String, String) {
     }
 
     (name.to_ascii_lowercase(), String::new())
+}
+
+/// Orders family names by their letters, then their numbers: `pypy3.9` is before `pypy3.11`.
+fn compare_families(lhs: &str, rhs: &str) -> Ordering {
+    let letters = |family: &str| {
+        family
+            .chars()
+            .take_while(char::is_ascii_alphabetic)
+            .collect::<String>()
+    };
+    letters(lhs)
+        .cmp(&letters(rhs))
+        .then_with(|| {
+            compare_numeric_parts(&extract_numeric_parts(lhs), &extract_numeric_parts(rhs))
+        })
+        .then_with(|| lhs.cmp(rhs))
 }
 
 fn extract_numeric_parts(value: &str) -> Vec<u32> {
@@ -172,10 +187,12 @@ fn matches_latest_prefix(candidate: &str, prefix_core: &str, require_t: bool) ->
         return false;
     }
 
+    // A family named without its number (`pypy`) covers all of them.
+    let bare_family = lowered_prefix.ends_with(|ch: char| ch.is_ascii_alphabetic());
     lowered[prefix_core.len()..]
         .chars()
         .next()
-        .is_some_and(|ch| ch == '.' || ch == '-')
+        .is_some_and(|ch| ch == '.' || ch == '-' || (bare_family && ch.is_ascii_digit()))
 }
 
 fn is_excluded_latest_candidate(candidate: &str) -> bool {

@@ -541,9 +541,11 @@ enchi install 3.12
 enchi install pypy3.11
 ```
 
-Runtime archives from native providers are checksum-verified against **publisher metadata fetched at install time** (NuGet SHA-512 from `api.nuget.org` registration first, python.org release-file SHA-256 or the SHA-256 recorded in the release's Sigstore bundle, pypy.org checksums page). Download-URL `.sha512` sidecars are used for NuGet only when the nupkg host is `nuget.org` and the catalog cannot be reached. Hashes are not hardcoded per version. A failed verify deletes the cached download and aborts.
+A short name means the newest stable release under it: `enchi install 3` gets the newest 3.x, `enchi install 3.12` the newest 3.12.x, `enchi install 2.7` the newest 2.7.x, and `pypy` or `pypy3` the newest PyPy. A full version installs exactly that. python.org calls the first release of a series up to 3.2 by its short name (`2.7`); Enchi calls it `2.7.0`. NuGet, which Windows uses, has no Python 2.
 
-On Linux, macOS and Termux, CPython is compiled from the official source tarball, which must match python.org's checksum. That is the SHA-256 in its release metadata or, where that is blank, the SHA-256 recorded in the release's Sigstore bundle (the signature itself is not verified). python.org has neither for 3.8.0–3.8.13, 3.9.0–3.9.13 and 3.10.0–3.10.6, so those are checked against its MD5, which still catches a damaged or swapped download but is a weaker hash; the install says so. Enchi installs CPython and PyPy only.
+Runtime archives from native providers are checksum-verified against **publisher metadata fetched at install time** (NuGet SHA-512 from `api.nuget.org` registration first, python.org release-file SHA-256 or the SHA-256 recorded in the release's Sigstore bundle, pypy.org checksums page). Download-URL `.sha512` sidecars are used for NuGet only when the nupkg host is `nuget.org` and the catalog cannot be reached. Hashes are not hardcoded per version. The checksum is looked up before anything is downloaded; if there is none, nothing is downloaded and a cached copy is left alone. A download or cached copy that does not match is deleted.
+
+On Linux, macOS and Termux, CPython is compiled from the official source tarball, which must match python.org's checksum. That is the SHA-256 in its release metadata or, where that is blank, the SHA-256 recorded in the release's Sigstore bundle (the signature itself is not verified). python.org has neither for most releases older than 3.7.14, 3.8.14, 3.9.14 and 3.10.7 (3.10.1 excepted), nor for the 3.11.0 and early 3.12.0 pre-releases, so those are checked against its MD5, which still catches a damaged or swapped download but is a weaker hash; the install says so. Some releases cannot be verified and Enchi refuses to install them: everything from 2.0 to 2.7.5, 3.0 to 3.2.5 (except 3.1.5) and 3.3.0 to 3.3.3 (python.org's MD5 for these is of the unpacked tar, not the download, or it lists none), plus 3.9.3 and a few later pre-releases. Enchi installs CPython and PyPy only.
 
 ### Preview an install plan before downloading or building
 
@@ -775,6 +777,15 @@ Install it now? [Y/n]
 ### A build that fails
 
 The error shows the lines that name the problem. The whole output of the last build of each version is in `<root>/logs/build-<version>.log`.
+
+Older releases were written for older compilers and libraries, so Enchi adapts the build to what goes wrong, not to a list of versions, which also covers releases and compilers that do not exist yet. A release that builds the normal way is not affected.
+
+- **The compiler rejects the code.** Enchi builds again from a clean folder with the matching setting (an older C standard, or an old warning no longer treated as an error), and says which. The settings are passed in `CC`, so extensions you later build against that runtime get them too.
+- **The build, or the new interpreter, crashes.** After installing, Enchi puts the interpreter through `ctypes` and pip. If it crashes, it is built again with the optimizations old code cannot take turned off.
+- **Source changes.** Enchi renames the `math` module's own `sinpi`, which the C library now declares, and prepares `ssl` for OpenSSL 4.
+- **A module cannot be built.** The install carries on and names it in a warning, except `ssl`: without it `pip` cannot download anything, so the install stops.
+
+`ssl` is the limit on what old releases can do. CPython 3.4 and older need OpenSSL 1.0, and releases up to 3.9 (2.7 included) need OpenSSL 3 or older. On a system with OpenSSL 4, point `PKG_CONFIG_PATH`, `CPPFLAGS` and `LDFLAGS` at an older OpenSSL to install them.
 
 CPython 3.14.11 and older do not know OpenSSL 4. Their `ssl` module compiles and then fails to import with `undefined symbol: TLSv1_method`; releases before 3.14.1 and 3.13.10 do not compile it at all. When Enchi builds one of these it first makes CPython's own later changes to the source, which change nothing with an older OpenSSL. If `ssl` still cannot be built, the install stops and says why, because `pip` could not download anything without it.
 

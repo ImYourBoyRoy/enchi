@@ -3,15 +3,16 @@
 //!
 //! Purpose: verify every fetched interpreter archive against the publisher's current
 //! checksum metadata instead of baking version-specific hashes into the repo.
-//! How to use: `verify_package_digest(ctx, plan, path)` after download or
-//! before reusing a cached file.
+//! How to use: `resolve_expected_digest(ctx, plan)` before downloading, then
+//! `verify_digest(url, path, &expected)` on the download or cached file.
 //! Inputs: install plan URL/provider, optional cached sidecar, live HTTP metadata.
 //! Outputs: Ok when the file matches; ChecksumMismatch / MissingChecksum otherwise.
 //! Notes: NuGet SHA-512 comes from the registration catalog; PyPy SHA-256 from
 //! pypy.org/checksums.html. CPython source SHA-256 comes from python.org's release-file API,
 //! or, for the many releases where that field is blank, from the release's Sigstore bundle
 //! (its recorded digest; the signature itself is not verified). The oldest releases have
-//! neither, only an MD5.
+//! neither, only an MD5, and for many up to 3.3 that MD5 is of the unpacked tar, so the
+//! download is rejected.
 
 use std::fs;
 use std::io::Read;
@@ -67,23 +68,23 @@ pub(super) struct ExpectedDigest {
     pub source: String,
 }
 
-pub(super) fn verify_package_digest(
-    ctx: &AppContext,
-    plan: &InstallPlan,
+/// Checks `path` against `expected` and records the digest beside it.
+pub(super) fn verify_digest(
+    url: &str,
     path: &Path,
+    expected: &ExpectedDigest,
 ) -> Result<DigestAlg, EnchiError> {
-    let expected = resolve_expected_digest(ctx, plan)?;
     let actual = hash_file(path, expected.alg)?;
     if actual != expected.bytes {
         return Err(EnchiError::ChecksumMismatch {
-            url: plan.download_url.clone(),
+            url: url.to_string(),
             algorithm: expected.alg.as_str().to_string(),
             expected: hex::encode(&expected.bytes),
             actual: hex::encode(&actual),
         });
     }
 
-    write_digest_sidecar(path, &expected)?;
+    write_digest_sidecar(path, expected)?;
     Ok(expected.alg)
 }
 
@@ -645,7 +646,9 @@ mod tests {
 
     #[test]
     fn a_saved_digest_is_used_when_the_publisher_is_unavailable() {
-        use super::{DigestAlg, ExpectedDigest, verify_package_digest, write_digest_sidecar};
+        use super::{
+            DigestAlg, ExpectedDigest, resolve_expected_digest, verify_digest, write_digest_sidecar,
+        };
         use crate::config::AppConfig;
         use crate::context::AppContext;
 
@@ -676,12 +679,15 @@ mod tests {
             config: AppConfig::default(),
         };
         let plan = sample_plan(&cache, "https://example.invalid/Python-3.14.0.tgz");
-        verify_package_digest(&ctx, &plan, &cache).expect("sidecar fallback");
+        let expected = resolve_expected_digest(&ctx, &plan).expect("sidecar fallback");
+        verify_digest(&plan.download_url, &cache, &expected).expect("match");
     }
 
     #[test]
     fn sidecar_mismatch_fails_closed() {
-        use super::{DigestAlg, ExpectedDigest, verify_package_digest, write_digest_sidecar};
+        use super::{
+            DigestAlg, ExpectedDigest, resolve_expected_digest, verify_digest, write_digest_sidecar,
+        };
         use crate::config::AppConfig;
         use crate::context::AppContext;
         use crate::error::EnchiError;
@@ -709,7 +715,8 @@ mod tests {
             config: AppConfig::default(),
         };
         let plan = sample_plan(&cache, "https://example.invalid/Python-3.14.0.tgz");
-        let error = verify_package_digest(&ctx, &plan, &cache).expect_err("mismatch");
+        let expected = resolve_expected_digest(&ctx, &plan).expect("sidecar fallback");
+        let error = verify_digest(&plan.download_url, &cache, &expected).expect_err("mismatch");
         assert!(matches!(error, EnchiError::ChecksumMismatch { .. }));
     }
 

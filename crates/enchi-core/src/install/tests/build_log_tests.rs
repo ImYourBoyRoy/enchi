@@ -1,7 +1,7 @@
 // ./crates/enchi-core/src/install/tests/build_log_tests.rs
 //! What a failed source build reports.
 
-use super::super::build_log::{failure_excerpt, ssl_module_problem};
+use super::super::build_log::{failed_modules, failure_excerpt, ssl_module_problem};
 
 /// From a CPython 3.14.10 build against OpenSSL 4.0.3, shortened.
 const MAKE_STDOUT: &str = "\
@@ -61,4 +61,26 @@ fn long_lines_and_curly_quotes_are_cut_between_characters() {
     let excerpt = failure_excerpt(b"", line.as_bytes());
     assert!(excerpt[0].starts_with("..."));
     assert!(excerpt[0].ends_with("end"));
+}
+
+#[test]
+fn releases_up_to_3_9_report_a_missing_ssl_module_in_a_list() {
+    let failed = b"\nFailed to build these modules:\n_hashlib      _ssl\n\nrunning build_scripts\n";
+    assert!(ssl_module_problem(failed, b"").is_some());
+
+    let not_found = b"Python build finished, but the necessary bits to build these modules were not found:\n_bsddb  dl  _ssl\nTo find the necessary bits, look in setup.py\n";
+    assert!(ssl_module_problem(not_found, b"").is_some());
+
+    let other =
+        b"Failed to build these modules:\n_curses  _curses_panel\n\nrunning build_scripts _ssl\n";
+    assert_eq!(ssl_module_problem(other, b""), None);
+}
+
+#[test]
+fn modules_that_did_not_build_are_named_but_skipped_ones_are_not() {
+    let output = b"necessary bits to build these optional modules were not found:\n_dbm  nis\n\nFailed to build these modules:\n_curses      _ctypes\nreadline\n\nrunning build_scripts\n";
+    assert_eq!(
+        failed_modules(output, b""),
+        ["_ctypes", "_curses", "readline"]
+    );
 }

@@ -28,7 +28,7 @@ use super::latest::{
 
 const PYTHON_ORG_FTP_INDEX: &str = "https://www.python.org/ftp/python/";
 const PYTHON_ORG_RELEASE_INDEX: &str =
-    "https://www.python.org/api/v2/downloads/release/?pre_release=true&limit=1000";
+    "https://www.python.org/api/v2/downloads/release/?limit=1000";
 const CPYTHON_INDEX_TTL: Duration = Duration::from_secs(60 * 60 * 24);
 const CPYTHON_INDEX_SCHEMA_VERSION: u32 = 3;
 const FREE_THREADING_MAJOR: u32 = 3;
@@ -39,6 +39,37 @@ struct CpythonReleaseArtifact {
     version: String,
     directory: String,
     filename: String,
+}
+
+impl CpythonReleaseArtifact {
+    /// python.org names the first release of a series up to 3.2 without its `.0` (folder
+    /// `2.7`, file `Python-2.7.tgz`). The catalog calls it `2.7.0`, so that `2.7` means the
+    /// newest 2.7.x like every other series. `None` unless `series` is `major.minor`.
+    fn first_of_series(series: &str) -> Option<Self> {
+        is_series(series).then(|| Self {
+            version: format!("{series}.0"),
+            directory: series.to_string(),
+            filename: format!("Python-{series}.tgz"),
+        })
+    }
+
+    /// The release a folder such as `3.13.1` holds.
+    fn of_folder(folder: &str) -> Self {
+        Self::first_of_series(folder).unwrap_or_else(|| Self {
+            version: folder.to_string(),
+            directory: folder.to_string(),
+            filename: format!("Python-{folder}.tgz"),
+        })
+    }
+}
+
+/// Whether `value` is a bare `major.minor`.
+fn is_series(value: &str) -> bool {
+    value.split_once('.').is_some_and(|(major, minor)| {
+        [major, minor]
+            .iter()
+            .all(|part| !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_digit()))
+    })
 }
 
 #[derive(Debug, Deserialize)]
@@ -272,34 +303,57 @@ fn fetch_python_org_index() -> Result<Vec<CpythonReleaseArtifact>, EnchiError> {
                 &release_dir,
             ));
         } else {
-            releases.push(CpythonReleaseArtifact {
-                filename: format!("Python-{release_dir}.tgz"),
-                version: release_dir.clone(),
-                directory: release_dir,
-            });
+            releases.push(CpythonReleaseArtifact::of_folder(&release_dir));
         }
     }
 
-    if let Ok(prereleases) = fetch_python_org_prerelease_artifacts(&client) {
-        releases.extend(prereleases);
+    if let Ok(summaries) = fetch_python_org_release_summaries(&client) {
+        drop_unreleased(&mut releases, &summaries);
+        releases.extend(prerelease_artifacts(&summaries));
     }
     releases.sort_by(|lhs, rhs| compare_version_names(&lhs.version, &rhs.version));
     releases.dedup_by(|lhs, rhs| lhs.version == rhs.version);
     Ok(releases)
 }
 
-fn fetch_python_org_prerelease_artifacts(
+fn fetch_python_org_release_summaries(
     client: &reqwest::blocking::Client,
-) -> Result<Vec<CpythonReleaseArtifact>, EnchiError> {
+) -> Result<Vec<PythonReleaseSummary>, EnchiError> {
     let body = fetch_python_org_index_page(client, PYTHON_ORG_RELEASE_INDEX)?;
-    let summaries = serde_json::from_str::<Vec<PythonReleaseSummary>>(&body).map_err(|error| {
+    serde_json::from_str::<Vec<PythonReleaseSummary>>(&body).map_err(|error| {
         EnchiError::Io(format!(
             "enchi: failed to parse {PYTHON_ORG_RELEASE_INDEX}: {error}"
         ))
-    })?;
+    })
+}
 
-    Ok(summaries
-        .into_iter()
+/// python.org creates a patch release's folder for its release candidates. Until the
+/// final release is out there is nothing there to install, and it must not count as latest.
+fn drop_unreleased(releases: &mut Vec<CpythonReleaseArtifact>, summaries: &[PythonReleaseSummary]) {
+    let named = |summary: &PythonReleaseSummary| {
+        summary
+            .name
+            .strip_prefix("Python ")
+            .map(ToOwned::to_owned)
+            .unwrap_or_default()
+    };
+    releases.retain(|release| {
+        let candidate_only = summaries.iter().any(|summary| {
+            summary.pre_release && {
+                let name = named(summary);
+                name != release.version && release_directory_name(&name) == release.version
+            }
+        });
+        let released = summaries
+            .iter()
+            .any(|summary| !summary.pre_release && named(summary) == release.version);
+        released || !candidate_only
+    });
+}
+
+fn prerelease_artifacts(summaries: &[PythonReleaseSummary]) -> Vec<CpythonReleaseArtifact> {
+    summaries
+        .iter()
         .filter_map(|summary| {
             let version = summary.name.strip_prefix("Python ")?;
             if !summary.pre_release
@@ -314,7 +368,7 @@ fn fetch_python_org_prerelease_artifacts(
                 filename: format!("Python-{version}.tgz"),
             })
         })
-        .collect())
+        .collect()
 }
 
 fn fetch_python_org_index_page(
@@ -348,6 +402,8 @@ fn read_cache(path: &Path) -> Option<Vec<CpythonReleaseArtifact>> {
     let releases = index
         .releases
         .into_iter()
+        // A list cached before first releases were renamed still says `2.7`.
+        .map(|release| CpythonReleaseArtifact::first_of_series(&release.version).unwrap_or(release))
         .filter(is_valid_release_artifact)
         .collect::<Vec<_>>();
     if releases.is_empty() {
@@ -359,8 +415,10 @@ fn read_cache(path: &Path) -> Option<Vec<CpythonReleaseArtifact>> {
 
 fn is_valid_release_artifact(release: &CpythonReleaseArtifact) -> bool {
     is_cpython_release_dir(&release.version)
-        && release.directory == release_directory_name(&release.version)
-        && release.filename == format!("Python-{}.tgz", release.version)
+        && ((release.directory == release_directory_name(&release.version)
+            && release.filename == format!("Python-{}.tgz", release.version))
+            || CpythonReleaseArtifact::first_of_series(&release.directory).as_ref()
+                == Some(release))
 }
 
 fn cache_is_fresh(path: &Path) -> bool {
@@ -376,7 +434,17 @@ fn read_known_version_store(ctx: &AppContext) -> Vec<String> {
     let Ok(text) = fs::read_to_string(&path) else {
         return Vec::new();
     };
+    // Older runs stored the first release of a series under its bare `major.minor`.
     parse_known_version_lines(&text)
+        .into_iter()
+        .map(|name| {
+            if is_series(&name) {
+                format!("{name}.0")
+            } else {
+                name
+            }
+        })
+        .collect()
 }
 
 fn write_known_version_store(path: &Path, names: &[String]) -> Result<(), EnchiError> {
@@ -404,11 +472,15 @@ fn embedded_release_artifacts() -> Vec<CpythonReleaseArtifact> {
         .filter(|version| is_cpython_release_dir(version))
         .map(|version| {
             let base = version.trim_end_matches('t');
-            CpythonReleaseArtifact {
+            let first = base
+                .strip_suffix(".0")
+                .filter(|_| cpython_major_minor(base).is_some_and(|series| series <= (3, 2)))
+                .and_then(CpythonReleaseArtifact::first_of_series);
+            first.unwrap_or_else(|| CpythonReleaseArtifact {
                 version: base.to_string(),
                 directory: release_directory_name(base),
                 filename: format!("Python-{base}.tgz"),
-            }
+            })
         })
         .collect()
 }
@@ -486,4 +558,53 @@ fn consume_digits(bytes: &[u8], index: &mut usize) -> bool {
         *index += 1;
     }
     *index > start
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{
+        CpythonReleaseArtifact, PythonReleaseSummary, drop_unreleased, is_valid_release_artifact,
+    };
+
+    fn summary(name: &str, pre_release: bool) -> PythonReleaseSummary {
+        PythonReleaseSummary {
+            name: format!("Python {name}"),
+            pre_release,
+        }
+    }
+
+    #[test]
+    fn a_first_release_folder_is_named_with_its_patch_number() {
+        let first = CpythonReleaseArtifact::of_folder("2.7");
+        assert_eq!(first.version, "2.7.0");
+        assert_eq!(first.directory, "2.7");
+        assert_eq!(first.filename, "Python-2.7.tgz");
+        assert!(is_valid_release_artifact(&first));
+
+        let other = CpythonReleaseArtifact::of_folder("3.13.1");
+        assert_eq!(other.version, "3.13.1");
+        assert_eq!(other.filename, "Python-3.13.1.tgz");
+        assert!(is_valid_release_artifact(&other));
+    }
+
+    #[test]
+    fn a_patch_with_only_release_candidates_is_not_offered() {
+        let mut releases = ["3.14.4", "3.14.5", "2.1.1"]
+            .map(CpythonReleaseArtifact::of_folder)
+            .to_vec();
+        let summaries = [
+            summary("3.14.4", false),
+            summary("3.14.5rc1", true),
+            summary("3.14.0rc1", true),
+        ];
+
+        drop_unreleased(&mut releases, &summaries);
+
+        let left = releases
+            .iter()
+            .map(|release| release.version.as_str())
+            .collect::<Vec<_>>();
+        // 2.1.1 is not in the API at all, which says nothing about whether it was released.
+        assert_eq!(left, ["3.14.4", "2.1.1"]);
+    }
 }

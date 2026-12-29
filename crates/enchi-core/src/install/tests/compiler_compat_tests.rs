@@ -172,7 +172,7 @@ all:
 	@echo compiled
 install:
 	@mkdir -p ../versions/bin
-	@case "$(CC)" in *-fwrapv*) echo 'exit 0';; *) echo 'kill -SEGV $$$$';; esac | sed '1i#!/bin/sh' > ../versions/bin/python3
+	@case "$(CC)" in *-fwrapv*) printf '#!/bin/sh\nexit 0\n';; *) printf '#!/bin/sh\nkill -SEGV $$$$\n';; esac > ../versions/bin/python3
 	@chmod +x ../versions/bin/python3
 	@echo "$(CC)" > installed-with
 MAKE

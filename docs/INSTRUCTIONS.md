@@ -268,8 +268,10 @@ The install path is intentionally explicit rather than magical. Whether you star
 
 By default, the installers write logs beneath the selected install root:
 
-- Windows: `<InstallRoot>\logs\network-install-*.log`
-- Linux/macOS: `<install-root>/logs/network-install-*.log`
+- Windows: `<InstallRoot>\logs\install-<date>-<time>.log`
+- Linux/macOS: `<install-root>/logs/install-<date>-<time>.log`
+
+`enchi self-uninstall` removes these with the program.
 
 The bundled local installers also accept an explicit log-path override when you need deterministic automation logs.
 

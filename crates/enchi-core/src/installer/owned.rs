@@ -112,6 +112,12 @@ pub(crate) fn program_items(layout: &InstallLayout) -> Vec<Item> {
             .into_iter()
             .map(Item::File),
     );
+    // The installer's own logs, only under the names it gives them.
+    for path in entries(&layout.logs_dir()) {
+        if is_installer_log(&file_name(&path)) && is_file_or_link(&path) {
+            items.push(Item::File(path));
+        }
+    }
     let share = layout.share_dir();
     for name in ["enchi", "pyenv-native"] {
         let path = share.join(name);
@@ -139,6 +145,16 @@ pub(crate) fn program_items(layout: &InstallLayout) -> Vec<Item> {
         }
     }
     items
+}
+
+/// `install-<yyyymmdd>-<hhmmss>.log`, as `self-install` writes it.
+fn is_installer_log(name: &str) -> bool {
+    let digits =
+        |text: &str, count| text.len() == count && text.bytes().all(|b| b.is_ascii_digit());
+    name.strip_prefix("install-")
+        .and_then(|rest| rest.strip_suffix(".log"))
+        .and_then(|stamp| stamp.split_once('-'))
+        .is_some_and(|(date, time)| digits(date, 8) && digits(time, 6))
 }
 
 /// The runtimes, environments, downloads and settings. Only a full uninstall removes these.

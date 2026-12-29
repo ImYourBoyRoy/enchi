@@ -15,6 +15,8 @@ use crate::test_support::context;
 use super::super::pending::{Claim, Leftover, Stage, discard_interrupted, interrupted};
 use super::super::types::{INSTALL_RECEIPT_FILE, InstallPlan};
 
+/// Tests that start programs run alongside, and a starting one holds a lock for a moment.
+const WAIT: Duration = Duration::from_secs(5);
 /// Above any process id a system hands out, so never a running one.
 const GONE: u32 = 999_999_999;
 
@@ -43,7 +45,7 @@ fn plan(ctx: &AppContext, version: &str) -> InstallPlan {
 /// What a process killed at `stage` leaves: its record, a runtime folder and working folders.
 fn interrupted_at(ctx: &AppContext, version: &str, stage: Stage) -> (PathBuf, PathBuf) {
     let plan = plan(ctx, version);
-    let claim = Claim::try_acquire(&ctx.versions_dir(), version, Duration::ZERO)
+    let claim = Claim::try_acquire(&ctx.versions_dir(), version, WAIT)
         .unwrap()
         .unwrap();
     claim.record(stage, &plan).unwrap();
@@ -124,7 +126,7 @@ fn an_install_that_is_still_running_is_left_alone() {
     let temp = tempfile::tempdir().unwrap();
     let ctx = context(temp.path());
     let (runtime, staging) = interrupted_at(&ctx, "3.14.1", Stage::Building);
-    let running = Claim::try_acquire(&ctx.versions_dir(), "3.14.1", Duration::ZERO)
+    let running = Claim::try_acquire(&ctx.versions_dir(), "3.14.1", WAIT)
         .unwrap()
         .unwrap();
 

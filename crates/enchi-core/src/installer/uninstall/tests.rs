@@ -176,6 +176,42 @@ fn removing_data_still_leaves_everything_enchi_did_not_create() {
 }
 
 #[test]
+fn keeping_data_removes_the_installer_logs_and_no_other_log() {
+    let temp = TempDir::new().unwrap();
+    let layout = fake_install(&temp);
+    let root = layout.root();
+    let installer = write(root.join("logs/install-20261229-073008.log"));
+    let other = [
+        write(root.join("logs/install-notes.log")),
+        write(root.join("logs/build-3.12.0.log")),
+    ];
+
+    uninstall(&layout, false);
+
+    assert!(!installer.exists());
+    for path in &other {
+        assert!(path.is_file(), "{}", path.display());
+    }
+}
+
+/// What a fresh install that was never used holds: the program and the installer's logs.
+#[test]
+fn an_unused_install_goes_completely_without_removing_data() {
+    let temp = TempDir::new().unwrap();
+    let layout = InstallLayout::new(temp.path().join("work").join(".enchi"));
+    for dir in layout.managed_dirs() {
+        fs::create_dir_all(dir).unwrap();
+    }
+    write(layout.cli_exe());
+    write(layout.mcp_exe());
+    write(layout.root().join("logs/install-20261229-073008.log"));
+
+    uninstall(&layout, false);
+
+    assert!(!layout.root().exists(), "{:?}", files_under(layout.root()));
+}
+
+#[test]
 fn a_root_with_nothing_else_in_it_goes_completely() {
     let temp = TempDir::new().unwrap();
     let layout = fake_install(&temp);

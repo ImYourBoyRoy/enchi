@@ -26,6 +26,8 @@ const RECORD_PREFIX: &str = ".install-";
 const STAGING_PREFIXES: [&str; 3] = [".building-source-", ".building-work-", ".installing-"];
 /// Someone looking at a leftover holds its lock for a moment.
 const CLAIM_WAIT: Duration = Duration::from_secs(1);
+/// A program being started holds a copy of every open file for a moment, and a lock with it.
+const SETTLE: Duration = Duration::from_millis(250);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -103,7 +105,7 @@ pub(crate) fn interrupted_notes(versions_dir: &Path) -> Vec<String> {
 pub(crate) fn discard_interrupted(versions_dir: &Path) -> Vec<String> {
     let mut removed = Vec::new();
     for name in traced_versions(versions_dir) {
-        let Ok(Some(claim)) = Claim::try_acquire(versions_dir, &name, Duration::ZERO) else {
+        let Ok(Some(claim)) = Claim::try_acquire(versions_dir, &name, SETTLE) else {
             continue;
         };
         match claim.leftover() {
@@ -119,7 +121,7 @@ pub(crate) fn discard_interrupted(versions_dir: &Path) -> Vec<String> {
 pub(crate) fn inspect(versions_dir: &Path, name: &str) -> Leftover {
     // A record nobody can lock belongs to a running install.
     if let Ok(file) = File::open(lock_path(versions_dir, name))
-        && matches!(file.try_lock(), Err(TryLockError::WouldBlock))
+        && lock_within(&file, SETTLE).is_none()
     {
         return Leftover::Running;
     }
@@ -148,14 +150,8 @@ impl Claim {
             .write(true)
             .open(lock_path(versions_dir, name))
             .map_err(io_error)?;
-        let deadline = Instant::now() + wait;
-        let locked = loop {
-            match file.try_lock() {
-                Ok(()) => break true,
-                Err(TryLockError::Error(_)) => break false,
-                Err(TryLockError::WouldBlock) if Instant::now() >= deadline => return Ok(None),
-                Err(TryLockError::WouldBlock) => thread::sleep(Duration::from_millis(25)),
-            }
+        let Some(locked) = lock_within(&file, wait) else {
+            return Ok(None);
         };
         Ok(Some(Self {
             versions_dir: versions_dir.to_path_buf(),
@@ -228,6 +224,20 @@ impl Claim {
             let _ = fs::remove_dir_all(path);
         }
         let _ = fs::remove_file(record_path(&self.versions_dir, &self.name));
+    }
+}
+
+/// Lock `file`, trying for `wait`. `None` while someone else holds it, `Some(false)` on a file
+/// system without locks.
+fn lock_within(file: &File, wait: Duration) -> Option<bool> {
+    let deadline = Instant::now() + wait;
+    loop {
+        match file.try_lock() {
+            Ok(()) => return Some(true),
+            Err(TryLockError::Error(_)) => return Some(false),
+            Err(TryLockError::WouldBlock) if Instant::now() >= deadline => return None,
+            Err(TryLockError::WouldBlock) => thread::sleep(Duration::from_millis(25)),
+        }
     }
 }
 

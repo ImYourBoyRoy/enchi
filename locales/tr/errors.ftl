@@ -14,8 +14,12 @@ error-version-already-installed = enchi: `{ $version }` sürümü zaten kurulu
 error-unknown-version = enchi: `{ $version }` ile eşleşen bilinen sürüm yok
 error-unsupported-install-target = enchi: `{ $version }` bu platforma kurulamıyor; Enchi CPython ve PyPy kurar
 error-missing-install-version = enchi: kurulum işlemi en az bir sürüm argümanı gerektirir
-error-checksum-mismatch = enchi: `{ $url }` için sağlama toplamı uyuşmazlığı ({ $algorithm }): beklenen { $expected }, alınan { $actual }
-error-missing-checksum = enchi: `{ $source }` için yayımcı sağlama toplamı alınamadı
+error-checksum-mismatch =
+    enchi: `{ $url }` için sağlama toplamı uyuşmazlığı ({ $algorithm }): beklenen { $expected }, alınan { $actual }
+    ipucu: hiçbir şey kurulmadı. Bir kez daha deneyin; yine olursa `enchi install --list` içinden başka bir sürüm seçin (3.3'e kadarki birçok sürümde python.org'un sağlama toplamları dosyalarla uyuşmuyor)
+error-missing-checksum =
+    enchi: `{ $source }` için yayımcı sağlama toplamı alınamadı
+    ipucu: Enchi doğrulayamadığı bir indirmeyi asla kurmaz; `enchi install --list` içinden başka bir sürüm seçin
 error-io = { $message }
 error-self-update-portable = enchi: kendini güncelleme yalnızca `{ $expected }` konumundan başlatılan taşınabilir kurulumları destekler; geçerli yürütülebilir dosya `{ $current }`
 error-self-update-managed = enchi: bu kurulum bir paket yöneticisi ({ $source }) tarafından yönetiliyor; şu komutla güncelleyin: { $command }

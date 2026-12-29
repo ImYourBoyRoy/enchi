@@ -4,6 +4,7 @@
 mod archive;
 mod build_log;
 pub(crate) mod checksum;
+mod compiler_compat;
 mod fetch;
 mod pending;
 mod plans;

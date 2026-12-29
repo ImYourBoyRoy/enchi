@@ -5,7 +5,7 @@ use std::fs;
 
 use tempfile::TempDir;
 
-use super::super::source_patches::patch_ssl_for_openssl4;
+use super::super::source_patches::{patch_math_sinpi, patch_ssl_for_openssl4};
 
 const OLD_SSL_C: &str = "\
 /* OpenSSL API 1.1.0+ does not include version methods */
@@ -81,4 +81,25 @@ fn fields_that_became_private_are_read_through_accessors() {
                                            ASN1_STRING_length(uri));
 "
     );
+}
+
+#[test]
+fn an_old_math_module_stops_clashing_with_the_c_library_over_sinpi() {
+    let temp = TempDir::new().unwrap();
+    fs::create_dir_all(temp.path().join("Modules")).unwrap();
+    let path = temp.path().join("Modules/mathmodule.c");
+    fs::write(
+        &path,
+        "static double\nsinpi(double x)\n{\n}\nstatic double f(double x) { return sinpi(x); }\n",
+    )
+    .unwrap();
+
+    assert!(patch_math_sinpi(temp.path()).unwrap());
+    let patched = fs::read_to_string(&path).unwrap();
+    assert!(patched.contains("static double\nm_sinpi(double x)"));
+    assert!(patched.contains("return m_sinpi(x);"));
+
+    // Releases that already renamed it, and a second run, are left alone.
+    assert!(!patch_math_sinpi(temp.path()).unwrap());
+    assert_eq!(fs::read_to_string(&path).unwrap(), patched);
 }

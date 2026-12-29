@@ -18,7 +18,7 @@ use crate::error::EnchiError;
 use crate::http::build_blocking_client;
 use crate::process::EnchiCommandExt;
 
-use super::checksum::{DigestAlg, read_digest_sidecar, verify_package_digest};
+use super::checksum::{DigestAlg, read_digest_sidecar, resolve_expected_digest, verify_digest};
 use super::report::{io_error, pip_wrapper_names, sanitize_for_fs};
 use super::types::{INSTALL_RECEIPT_FILE, InstallPlan, InstallReceipt};
 
@@ -27,8 +27,12 @@ pub(super) fn download_package(
     plan: &InstallPlan,
     mut on_progress: Option<&mut dyn FnMut(String)>,
 ) -> Result<(), EnchiError> {
+    // Looked up first: without a publisher checksum nothing can be accepted, so there
+    // is nothing to download, and no reason to delete a cached copy.
+    let expected = resolve_expected_digest(ctx, plan)?;
+
     if plan.cache_path.is_file() {
-        match verify_package_digest(ctx, plan, &plan.cache_path) {
+        match verify_digest(&plan.download_url, &plan.cache_path, &expected) {
             Ok(alg) => {
                 report_weak_digest(alg, &mut on_progress);
                 if let Some(callback) = on_progress.as_mut() {
@@ -39,14 +43,16 @@ pub(super) fn download_package(
                 }
                 return Ok(());
             }
-            Err(error) => {
+            Err(EnchiError::ChecksumMismatch { .. }) => {
                 if let Some(callback) = on_progress.as_mut() {
-                    callback(format!(
-                        "cached package failed verification ({error}); re-downloading"
-                    ));
+                    callback(
+                        "cached package does not match the publisher checksum; re-downloading"
+                            .to_string(),
+                    );
                 }
                 let _ = fs::remove_file(&plan.cache_path);
             }
+            Err(error) => return Err(error),
         }
     }
 
@@ -135,7 +141,7 @@ pub(super) fn download_package(
             plan.cache_path.display()
         ));
     }
-    match verify_package_digest(ctx, plan, &plan.cache_path) {
+    match verify_digest(&plan.download_url, &plan.cache_path, &expected) {
         Ok(alg) => {
             report_weak_digest(alg, &mut on_progress);
             Ok(())

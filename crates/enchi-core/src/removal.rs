@@ -37,11 +37,16 @@ pub(crate) fn has_receipt(dir: &Path) -> bool {
     crate::install::install_receipt(dir).is_some()
 }
 
-/// Written into a runtime's folder while a source build installs into it, and removed once the
-/// runtime is complete.
+/// Written into a runtime's folder by the install that creates it, and removed once the runtime
+/// is complete. Without it an unfinished folder is never taken for Enchi's to delete.
 pub(crate) const INCOMPLETE_MARK: &str = ".enchi-incomplete";
 
-/// Whether `dir` is what a cut-off build left.
+pub(crate) fn mark_incomplete(dir: &Path) -> io::Result<()> {
+    fs::create_dir_all(dir)?;
+    fs::write(dir.join(INCOMPLETE_MARK), "")
+}
+
+/// Whether `dir` is what a cut-off install left.
 pub(crate) fn is_incomplete(dir: &Path) -> bool {
     dir.join(INCOMPLETE_MARK).is_file()
 }

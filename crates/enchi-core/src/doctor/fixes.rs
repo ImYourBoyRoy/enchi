@@ -6,6 +6,7 @@ use std::env;
 
 use crate::context::AppContext;
 use crate::error::EnchiError;
+use crate::install::{Leftover, discard_interrupted, install_runtime_plan, interrupted};
 use crate::preflight::{BREW_PACKAGES, install_build_packages, missing_build_packages};
 use crate::runtime::search_path_entries;
 use crate::shim::rehash_shims;
@@ -84,6 +85,7 @@ pub fn doctor_fix_plan_with_options(ctx: &AppContext, options: DoctorOptions) ->
     }
 
     fixes.extend(selection_manual_fixes(ctx));
+    fixes.extend(interrupted_install_fixes(ctx));
 
     if platform == "windows" {
         let alias_path = super::helpers::store_alias_path_env(ctx, options.desktop_session);
@@ -255,6 +257,7 @@ pub fn apply_doctor_fixes_with_options(
         }
     }
 
+    applied.extend(repair_interrupted_installs(ctx));
     applied.push(rehash_shims(ctx)?.describe());
 
     // Last, so that a cancelled password prompt does not cost the repairs above.
@@ -345,6 +348,52 @@ fn non_windows_manual_dependency_fixes(ctx: &AppContext, platform: &str) -> Vec<
         description: fix_text_arg("doctor-fix-source-deps", "platform", platform),
         command_hint: Some(command_hint),
     }]
+}
+
+fn interrupted_install_fixes(ctx: &AppContext) -> Vec<DoctorFix> {
+    let (unsure, repairable): (Vec<_>, Vec<_>) = interrupted(&ctx.versions_dir())
+        .into_iter()
+        .partition(|(_, leftover)| *leftover == Leftover::Unsure);
+    let mut fixes = Vec::new();
+    if !repairable.is_empty() {
+        let versions = repairable
+            .into_iter()
+            .map(|(name, _)| name)
+            .collect::<Vec<_>>()
+            .join(", ");
+        fixes.push(DoctorFix {
+            key: "interrupted-installs".to_string(),
+            automated: true,
+            description: fix_text_arg("doctor-fix-interrupted-installs", "versions", versions),
+            command_hint: None,
+        });
+    }
+    fixes.extend(unsure.into_iter().map(|(name, _)| DoctorFix {
+        key: format!("unsure-install-{name}"),
+        automated: false,
+        description: fix_text_arg("doctor-fix-unsure-install", "versions", &name),
+        command_hint: Some(format!("enchi install --force {name}")),
+    }));
+    fixes
+}
+
+/// Remove what cannot be finished, then finish the rest. A failure is reported, not fatal.
+fn repair_interrupted_installs(ctx: &AppContext) -> Vec<String> {
+    let versions_dir = ctx.versions_dir();
+    let mut applied = discard_interrupted(&versions_dir)
+        .into_iter()
+        .map(|name| format!("Removed what an interrupted install of {name} left behind"))
+        .collect::<Vec<_>>();
+    for (name, leftover) in interrupted(&versions_dir) {
+        let Leftover::Finishable(plan) = leftover else {
+            continue;
+        };
+        applied.push(match install_runtime_plan(ctx, &plan, false) {
+            Ok(_) => format!("Finished the interrupted install of {name}"),
+            Err(error) => format!("Could not finish installing {name}: {error}"),
+        });
+    }
+    applied
 }
 
 fn selection_manual_fixes(ctx: &AppContext) -> Vec<DoctorFix> {

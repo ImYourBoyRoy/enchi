@@ -170,6 +170,14 @@ pub(crate) fn data_items(layout: &InstallLayout) -> Vec<Item> {
         {
             items.push(tree(&versions, path));
         }
+        // The record and lock of an install that was cut off.
+        let record = name.starts_with(".install-")
+            && [".json", ".lock", ".tmp"]
+                .iter()
+                .any(|end| name.ends_with(end));
+        if record && is_file_or_link(&path) {
+            items.push(Item::File(path));
+        }
     }
 
     let venvs = root.join("venvs");

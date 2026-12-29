@@ -7,6 +7,7 @@ use std::path::PathBuf;
 use crate::catalog::latest_installed_version;
 use crate::context::AppContext;
 use crate::error::EnchiError;
+use crate::install::is_incomplete;
 use crate::path_safety::{is_safe_relative_path, path_stays_under};
 use crate::venv_paths::managed_venv_dir_from_spec;
 
@@ -119,7 +120,10 @@ fn version_exists(ctx: &AppContext, version: &str) -> bool {
         return false;
     }
     let version_dir = installed_version_dir(ctx, version);
-    if path_stays_under(&ctx.versions_dir(), &version_dir) && version_dir.is_dir() {
+    if path_stays_under(&ctx.versions_dir(), &version_dir)
+        && version_dir.is_dir()
+        && !is_incomplete(&version_dir)
+    {
         return true;
     }
     if managed_venv_dir_from_spec(ctx, version).is_some_and(|path| path.is_dir()) {

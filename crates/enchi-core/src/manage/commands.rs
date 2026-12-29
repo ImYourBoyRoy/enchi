@@ -7,7 +7,8 @@ use std::path::PathBuf;
 use crate::command::CommandReport;
 use crate::context::AppContext;
 use crate::error::EnchiError;
-use crate::path_safety::is_safe_relative_path;
+use crate::install::interrupted_notes;
+use crate::path_safety::{is_safe_relative_path, path_stays_under};
 use crate::plugin::run_hook_scripts;
 use crate::removal;
 use crate::runtime::{collect_shim_names_from_prefix, inventory_roots_for_version};
@@ -104,7 +105,10 @@ pub fn cmd_versions(ctx: &AppContext, options: &VersionsCommandOptions) -> Comma
         );
     }
 
-    CommandReport::success(stdout)
+    CommandReport {
+        stderr: interrupted_notes(&ctx.versions_dir()),
+        ..CommandReport::success(stdout)
+    }
 }
 
 /// `enchi versions --json`: every selectable version with whether it is currently active.

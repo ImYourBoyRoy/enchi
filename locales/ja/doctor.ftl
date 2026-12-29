@@ -61,3 +61,6 @@ doctor-fix-build-packages = Python のビルドに必要なシステムパッケ
 doctor-fix-source-deps = { $platform } で必要なネイティブソースビルド前提条件をインストールする
 doctor-fix-missing-venv = 欠けている管理対象 venv の選択 `{ $value }` を再作成または再指定する
 doctor-set-aside-copies = 中断された再インストールで以前のコピーが残っています: { $paths }。名前を元に戻すか、不要になったら削除してください
+doctor-interrupted-installs = 中断されたインストール: { $versions }
+doctor-fix-interrupted-installs = 中断された { $versions } のインストールを完了するか削除する
+doctor-fix-unsure-install = { $versions } は一部しかインストールされていない可能性があります。再インストールすると置き換えられます

@@ -61,3 +61,6 @@ doctor-fix-build-packages = Установить системные пакеты
 doctor-fix-source-deps = Установить нативные предварительные условия сборки из исходников, нужные на { $platform }
 doctor-fix-missing-venv = Пересоздать или заново указать отсутствующий выбор управляемого venv `{ $value }`
 doctor-set-aside-copies = прерванная переустановка оставила прежнюю копию: { $paths }. Верните ей имя или удалите, когда она не нужна
+doctor-interrupted-installs = Прерванные установки: { $versions }
+doctor-fix-interrupted-installs = Завершить или удалить прерванные установки: { $versions }
+doctor-fix-unsure-install = { $versions }: возможно, установлено не полностью; повторная установка заменит эту версию

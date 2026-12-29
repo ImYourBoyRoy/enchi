@@ -8,6 +8,7 @@ use std::path::PathBuf;
 use crate::catalog::{compare_version_names, latest_installed_version};
 use crate::context::AppContext;
 use crate::error::EnchiError;
+use crate::install::is_incomplete;
 use crate::path_safety::{is_safe_relative_path, path_stays_under};
 use crate::removal;
 use crate::venv_paths::{
@@ -164,6 +165,7 @@ pub fn resolve_installed_runtime_version(
     }
 
     if version_dir.is_dir()
+        && !is_incomplete(&version_dir)
         && let Some(name) = version_dir
             .parent()
             .and_then(|parent| removal::entry_name(parent, normalized))

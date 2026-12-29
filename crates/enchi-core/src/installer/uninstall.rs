@@ -162,7 +162,7 @@ fn preview_uninstall(
     for path in owned::remaining(layout, &items) {
         reporter.plain(&format!("Would keep {}", path.display()));
     }
-    let versions = count_entries(&layout.versions_dir());
+    let versions = count_versions(&layout.versions_dir());
     let venvs = count_venvs(&layout.root().join("venvs"));
     if options.remove_data {
         reporter.plain(&format!(
@@ -188,6 +188,18 @@ fn preview_uninstall(
 fn count_entries(dir: &Path) -> usize {
     fs::read_dir(dir)
         .map(|entries| entries.flatten().count())
+        .unwrap_or(0)
+}
+
+/// Leaves out an install's own working folders, which start with a dot.
+fn count_versions(dir: &Path) -> usize {
+    fs::read_dir(dir)
+        .map(|entries| {
+            entries
+                .flatten()
+                .filter(|entry| !entry.file_name().to_string_lossy().starts_with('.'))
+                .count()
+        })
         .unwrap_or(0)
 }
 

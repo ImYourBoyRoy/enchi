@@ -61,3 +61,6 @@ doctor-fix-build-packages = Installer les paquets système pour compiler Python 
 doctor-fix-source-deps = Installer les prérequis natifs de compilation source requis sur { $platform }
 doctor-fix-missing-venv = Recréer ou réorienter la sélection de venv géré manquante `{ $value }`
 doctor-set-aside-copies = une réinstallation interrompue a laissé une ancienne copie : { $paths }. Redonnez-lui son nom, ou supprimez-la quand vous n’en avez plus besoin
+doctor-interrupted-installs = Installations interrompues : { $versions }
+doctor-fix-interrupted-installs = Terminer ou supprimer les installations interrompues de { $versions }
+doctor-fix-unsure-install = { $versions } n’est peut-être installé qu’en partie ; une nouvelle installation le remplace

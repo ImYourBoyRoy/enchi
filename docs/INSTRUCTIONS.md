@@ -818,7 +818,7 @@ Without `ssl`, `pip` cannot download anything, and a new system's OpenSSL can be
 | 2.7.13 and newer 2.7, 3.5.3 and newer | the newest **3.5** release (long-term support until April 2030) |
 | 2.7.12 and older, 3.4 and older, 3.5.0 to 3.5.2 | **1.0.2u**, the last 1.0.2 |
 
-On Apple silicon, CPython 2.7 and 3.6 and older do not build at all: their `configure` does not know the processor. On an Intel Mac, 3.1 and older may not build either.
+On Apple silicon, CPython 2.7 and 3.6 and older do not build at all: their `configure` does not know the processor.
 
 OpenSSL 1.0.2 has had no public security fixes since 2019. Enchi warns when it uses it: **do not trust that Python's HTTPS on a network you do not trust.**
 

@@ -2,7 +2,8 @@
 use std::fs;
 
 use super::super::openssl::{
-    Line, line_for, newest_in_line, parse_sha256, with_apple_silicon_target,
+    FALLBACK_SHA256, FALLBACK_VERSION, Line, line_for, newest_in_line, parse_sha256,
+    with_apple_silicon_target,
 };
 
 #[test]
@@ -66,4 +67,10 @@ fn openssl_1_0_2_gets_an_apple_silicon_target_in_its_table() {
     assert!(lines[1].ends_with(".dylib\","));
     assert_eq!(lines[2], "\"darwin64-x86_64-cc\",\"cc:-arch x86_64\",");
     assert_eq!(with_apple_silicon_target("my %table=();\n"), None);
+}
+
+#[test]
+fn the_built_in_release_is_usable_without_the_release_list() {
+    assert!(FALLBACK_VERSION.starts_with("3.5."));
+    assert!(parse_sha256(FALLBACK_SHA256).is_some());
 }

@@ -29,6 +29,11 @@ use super::report::io_error;
 /// The newest OpenSSL 3.x line that is still maintained, supported until April 2030. Releases that
 /// cannot use OpenSSL 4 use this one.
 const MAINTAINED_LINE: &str = "3.5";
+/// A release of that line and its published SHA-256, for when the list of releases cannot be read:
+/// GitHub limits how often one network address may ask, which shared addresses run into.
+pub(super) const FALLBACK_VERSION: &str = "3.5.10";
+pub(super) const FALLBACK_SHA256: &str =
+    "809c73022dfbda5dc7c6c6908cb838d59cbbace61c02f4e6b5cbf0b3c456ca03";
 /// The last OpenSSL 1.0.2. It gets no more public fixes, so its checksum can be written down here.
 const LEGACY_VERSION: &str = "1.0.2u";
 const LEGACY_SHA256: &str = "ecd0c6ffb493dd06707d38b14bb4d8c2288bb7033735606569d8f90f89669d16";
@@ -123,19 +128,21 @@ pub(super) fn provide(
     };
     let version = match wanted_version(line) {
         Ok(version) => version,
-        // Without the list of releases, a copy that is already there still works.
-        Err(error) => match installed {
-            Some(version) => {
-                say(
-                    on_progress,
-                    &format!(
-                        "warning: could not check for a newer OpenSSL ({error}); using {version}"
-                    ),
-                );
+        // Without the list of releases, a copy that is already there still works, and so does
+        // the release written down here.
+        Err(error) => {
+            let version = installed
+                .clone()
+                .unwrap_or_else(|| FALLBACK_VERSION.to_string());
+            say(
+                on_progress,
+                &format!("warning: could not check for a newer OpenSSL ({error}); using {version}"),
+            );
+            if installed.is_some() {
                 return Ok(have(version));
             }
-            None => return Err(error),
-        },
+            version
+        }
     };
     if installed.as_deref() == Some(version.as_str()) {
         return Ok(have(version));
@@ -236,6 +243,7 @@ fn release(line: Line, version: &str) -> Result<Release, EnchiError> {
     };
     let sha256 = match line {
         Line::Legacy => parse_sha256(LEGACY_SHA256),
+        Line::Maintained if version == FALLBACK_VERSION => parse_sha256(FALLBACK_SHA256),
         Line::Maintained => parse_sha256(&http_text(&format!("{url}.sha256"))?),
     }
     .ok_or_else(|| {

@@ -47,6 +47,26 @@ const ASN1_ACCESSORS: &[(&str, &str)] = &[
     ("uri->length", "ASN1_STRING_length(uri)"),
 ];
 
+/// The accessor the replacements above use is new in OpenSSL 1.1, and releases back to 2.7 can be
+/// built with 1.0.
+const ASN1_GET0_DATA_FOR_1_0: &str = "\
+/* Added by Enchi: OpenSSL 1.0 only has the older name of this accessor. */
+#if OPENSSL_VERSION_NUMBER < 0x10100000L
+#  define ASN1_STRING_get0_data(x) ((const unsigned char *)ASN1_STRING_data(x))
+#endif
+";
+
+/// Puts the OpenSSL 1.0 spelling after the last header every release includes unconditionally.
+fn define_get0_data_for_1_0(source: &mut String) {
+    let Some(header) = source.find("openssl/rand.h") else {
+        return;
+    };
+    let Some(end) = source[header..].find('\n') else {
+        return;
+    };
+    source.insert_str(header + end + 1, ASN1_GET0_DATA_FOR_1_0);
+}
+
 /// Makes `Modules/_ssl.c` of older releases work with OpenSSL 4, where they either do not
 /// compile, or compile and then fail to import with `undefined symbol: TLSv1_method`.
 /// Older OpenSSL versions are unaffected: the compiler decides what applies, whichever OpenSSL
@@ -71,6 +91,9 @@ pub(super) fn patch_ssl_for_openssl4(source_dir: &Path) -> io::Result<bool> {
 
     if patched == source {
         return Ok(false);
+    }
+    if patched.contains("ASN1_STRING_get0_data(") {
+        define_get0_data_for_1_0(&mut patched);
     }
     fs::write(&path, patched)?;
     Ok(true)

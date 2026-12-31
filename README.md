@@ -92,6 +92,8 @@ Managed venvs live under `<root>/venvs/<runtime>/<name>`, where the root is `ENC
 
 CPython alpha, beta, and release-candidate builds are discovered dynamically, labeled by channel, and installable by their exact version (for example, `enchi install 3.16.0a1`). Stable prefixes do not silently select prereleases.
 
+Older CPython releases still install on newer systems (on Apple silicon, 3.7 and newer). Enchi adds the compiler settings their code needs, and on Linux and macOS, when a release cannot use the system's OpenSSL, builds one for it under `<root>/libraries` (the newest 3.5, or 1.0.2 for releases that predate OpenSSL 1.1, which no longer gets public security fixes). See [A build that fails](./docs/INSTRUCTIONS.md#a-build-that-fails).
+
 Managed venvs can be migrated to another installed Python with `enchi venv upgrade app 3.15`. The toolkit snapshots package requirement lines, tries to preserve exact versions, and automatically retries ordinary version pins as lower bounds when the target Python rejects an old release. It verifies the staged environment with `pip check`, finalizes the replacement transactionally, and preserves the managed environment name. Failed inventory, compatibility resolution, or verification leaves the source environment intact.
 
 ---

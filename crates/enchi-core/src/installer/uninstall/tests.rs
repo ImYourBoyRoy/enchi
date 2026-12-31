@@ -26,6 +26,9 @@ fn fake_install(temp: &TempDir) -> InstallLayout {
     write(root.join("logs/install-20260101.log"));
     write(root.join("shims/.enchi-shims.json"));
     write(root.join("share/enchi/notes"));
+    write(root.join("libraries/openssl-3.5/.enchi-library"));
+    write(root.join("libraries/openssl-3.5/lib/libssl.so.3"));
+    write(root.join("libraries/.openssl-3.5.lock"));
     write(root.join("version"));
     write(root.join("config.toml"));
     layout
@@ -44,6 +47,7 @@ fn user_files(root: &Path) -> Vec<PathBuf> {
         "share/applications/other.desktop",
         "share/icons/hicolor/32x32/apps/other.png",
         "versions/handmade/important.txt",
+        "libraries/my-own/libfoo.so",
         "venvs/3.12.0/not-a-venv/data.csv",
         "venvs/readme.txt",
         "cache/pip/wheel.whl",
@@ -138,6 +142,7 @@ fn by_default_only_the_programs_go() {
         "versions/3.12.0/lib/site-packages/requests.py",
         "venvs/3.12.0/api/pyvenv.cfg",
         "cache/packages/Python-3.12.0.tgz",
+        "libraries/openssl-3.5/lib/libssl.so.3",
         "version",
         "config.toml",
     ] {
@@ -160,6 +165,8 @@ fn removing_data_still_leaves_everything_enchi_did_not_create() {
         "cache/packages",
         "logs/install-20260101.log",
         "share/enchi",
+        "libraries/openssl-3.5",
+        "libraries/.openssl-3.5.lock",
         "version",
         "config.toml",
     ] {

@@ -10,6 +10,7 @@ use crate::command::CommandReport;
 use crate::context::AppContext;
 use crate::error::EnchiError;
 use crate::fs_util::{prune_empty_parents, remove_dir_all_with_retry, rename_with_retry};
+use crate::pip::prepare_self_upgrade;
 use crate::removal::{self, SetAside};
 use crate::shim::rehash_after_change;
 use crate::venv_paths::{managed_venv_dir, managed_venv_spec, managed_venvs_root};
@@ -522,19 +523,17 @@ fn create_managed_venv(
 
     if let Some(python_path) = info.python_path.as_ref() {
         progress_steps.push("pip: upgrading pip to the latest release".to_string());
-        let pip_upgrade = Command::new(python_path)
-            .headless()
-            .args(["-m", "pip", "install", "-U", "pip"])
-            .output()
-            .map(|output| output.status);
-        match pip_upgrade {
-            Ok(status) if status.success() => {
-                progress_steps.push("pip: pip upgraded successfully".to_string());
-            }
-            _ => progress_steps.push(
-                "pip: pip upgrade skipped or failed; continuing with bundled pip".to_string(),
-            ),
-        }
+        let upgraded = prepare_self_upgrade(python_path)
+            && Command::new(python_path)
+                .headless()
+                .args(["-m", "pip", "install", "-U", "pip"])
+                .output()
+                .is_ok_and(|output| output.status.success());
+        progress_steps.push(if upgraded {
+            "pip: pip upgraded successfully".to_string()
+        } else {
+            "pip: pip upgrade skipped or failed; continuing with bundled pip".to_string()
+        });
     }
 
     let local_written = if set_local {

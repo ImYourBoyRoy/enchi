@@ -11,7 +11,7 @@ use crate::removal;
 use super::super::archive::{download_package, extract_archive};
 use super::super::pending::{Claim, Stage};
 use super::super::report::io_error;
-use super::super::runtime_support::build_cpython_source_install;
+use super::super::runtime_support::{Libraries, build_cpython_source_install};
 use super::super::types::{InstallOutcome, InstallPlan};
 use super::shared::{
     ProgressTracker, cleanup_paths, complete_install, run_before_install_hooks, seed_progress,
@@ -66,6 +66,10 @@ pub(super) fn install_runtime_via_cpython_source(
             &source_dir,
             &build_dir,
             &ctx.root.join("logs"),
+            &Libraries {
+                root: ctx.root.clone(),
+                cache_dir: ctx.cache_dir(),
+            },
             Some(&mut build_progress),
         )?;
         claim.record(Stage::Placed, plan)?;

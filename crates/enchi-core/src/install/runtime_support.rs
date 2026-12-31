@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, ExitStatus};
 
 use crate::error::EnchiError;
+use crate::pip::prepare_self_upgrade;
 use crate::preflight::{
     add_posix_shm, android_source_build_env, compiler_api_level, is_termux_environment,
     macos_source_build_env, resolve_termux_prefix,
@@ -16,6 +17,7 @@ use crate::removal;
 use super::archive::run_python;
 use super::build_log::{BuildLog, StepFailure, failed_modules, ssl_module_problem, transcript};
 use super::compiler_compat::{CompilerFix, compiler_command, fixes_for, flags, remaining_fixes};
+use super::openssl::{self, Library, Line};
 use super::report::io_error;
 use super::source_patches::{patch_math_sinpi, patch_ssl_for_openssl4};
 use super::types::InstallPlan;
@@ -25,6 +27,7 @@ pub(super) fn build_cpython_source_install(
     source_dir: &Path,
     build_dir: &Path,
     log_dir: &Path,
+    libraries: &Libraries,
     on_progress: Option<&mut dyn FnMut(&str)>,
 ) -> Result<(), EnchiError> {
     let configure_script = source_dir.join("configure");
@@ -48,6 +51,8 @@ pub(super) fn build_cpython_source_install(
     };
 
     let mut on_progress = on_progress;
+    // Read before the source is patched: what Enchi adds would look like OpenSSL 1.1 support.
+    let line = openssl::line_for(source_dir);
     if patch_ssl_for_openssl4(source_dir).map_err(io_error)? {
         emit(
             &mut on_progress,
@@ -63,7 +68,21 @@ pub(super) fn build_cpython_source_install(
         );
     }
     let log = BuildLog::create(log_dir, &plan.resolved_version);
-    build_adapting_to_compiler(plan, &configure_script, build_dir, &log, &mut on_progress)
+    build_adapting_to_compiler(
+        plan,
+        &configure_script,
+        line,
+        build_dir,
+        &log,
+        libraries,
+        &mut on_progress,
+    )
+}
+
+/// Where Enchi keeps the libraries it builds for itself, and their downloads.
+pub(super) struct Libraries {
+    pub root: PathBuf,
+    pub cache_dir: PathBuf,
 }
 
 /// One run of `configure`, `make` and `make install`.
@@ -71,7 +90,7 @@ struct Attempt {
     result: Result<(), EnchiError>,
     /// What the compiling steps printed, to look for settings that would have helped.
     transcript: String,
-    /// It compiled, but without `ssl`. No compiler setting brings that back.
+    /// `ssl` did not build, and not because of a compiler setting still to be tried.
     without_ssl: bool,
     /// Other modules that were left out.
     failed_modules: Vec<String>,
@@ -88,24 +107,37 @@ impl From<StepFailure> for Attempt {
     }
 }
 
-/// Builds, and does it again from a clean build folder for as long as the compiler's complaints
-/// point at a setting that has not been tried.
+/// Builds, and does it again from a clean build folder for as long as something that went wrong
+/// has an answer not tried yet: a setting for the compiler, or another OpenSSL.
 fn build_adapting_to_compiler(
     plan: &InstallPlan,
     configure_script: &Path,
+    line: Line,
     build_dir: &Path,
     log: &BuildLog,
+    libraries: &Libraries,
     on_progress: &mut Option<&mut dyn FnMut(&str)>,
 ) -> Result<(), EnchiError> {
     let mut fixes: Vec<&'static CompilerFix> = Vec::new();
+    // Set once this system's OpenSSL has turned out not to suit the release.
+    let mut library: Option<Library> = None;
     loop {
-        let attempt = build_once(plan, configure_script, build_dir, log, &fixes, on_progress);
+        let attempt = build_once(
+            plan,
+            configure_script,
+            build_dir,
+            log,
+            &fixes,
+            library.as_ref(),
+            on_progress,
+        );
         // A module that does not compile does not fail `make`, so look at successes too.
         let mut more = fixes_for(&attempt.transcript, &fixes);
         if more.is_empty() && attempt.result.is_err() && !attempt.without_ssl && !fixes.is_empty() {
             more = remaining_fixes(&fixes);
         }
-        if more.is_empty() {
+        let needs_library = attempt.without_ssl && library.is_none() && openssl::can_provide();
+        if more.is_empty() && !needs_library {
             if attempt.result.is_ok()
                 && !attempt.failed_modules.is_empty()
                 && let Some(callback) = on_progress.as_mut()
@@ -118,35 +150,142 @@ fn build_adapting_to_compiler(
                 ));
             }
             return attempt.result.map_err(|error| {
-                if fixes.is_empty() {
+                let mut message = error.to_string();
+                if let Some(library) = &library {
+                    message.push_str(&format!(
+                        "\nbuilt against Enchi's own OpenSSL {}",
+                        library.version
+                    ));
+                }
+                if !fixes.is_empty() {
+                    message.push_str(&format!(
+                        "\nalso tried for this system's compiler: {}",
+                        flags(&fixes)
+                    ));
+                }
+                if library.is_none() && fixes.is_empty() {
                     error
                 } else {
-                    EnchiError::Io(format!(
-                        "{error}\nalso tried for this system's compiler: {}",
-                        flags(&fixes)
-                    ))
+                    EnchiError::Io(message)
                 }
             });
         }
 
-        let note = format!(
-            "this compiler rejects some of Python {}'s code; building again with {}",
-            plan.resolved_version,
-            flags(&more)
-        );
-        log.note(&note);
-        if let Some(callback) = on_progress.as_mut() {
-            callback(&format!("compatibility: {note}"));
+        if needs_library {
+            let own = provide_openssl(plan, line, log, libraries, on_progress);
+            library = match own {
+                Ok(library) => Some(library),
+                Err(error) => {
+                    return Err(EnchiError::Io(format!(
+                        "{}\nEnchi could not build an OpenSSL of its own either: {error}",
+                        attempt
+                            .result
+                            .err()
+                            .map(|e| e.to_string())
+                            .unwrap_or_default()
+                    )));
+                }
+            };
         }
-        fixes.extend(more);
+        if !more.is_empty() {
+            let note = format!(
+                "this compiler rejects some of Python {}'s code; building again with {}",
+                plan.resolved_version,
+                flags(&more)
+            );
+            log.note(&note);
+            if let Some(callback) = on_progress.as_mut() {
+                callback(&format!("compatibility: {note}"));
+            }
+            fixes.extend(more);
+        }
         // `configure` has to run again: its own test programs are compiled with these too.
-        fs::remove_dir_all(build_dir).map_err(io_error)?;
+        removal::remove_tree(build_dir.parent().unwrap_or(build_dir), build_dir)
+            .map_err(io_error)?;
         fs::create_dir_all(build_dir).map_err(io_error)?;
+        // Keep the folder, and the mark that says this install made it.
         if plan.install_dir.exists() {
-            fs::remove_dir_all(&plan.install_dir).map_err(io_error)?;
+            removal::remove_tree(
+                plan.install_dir.parent().unwrap_or(&plan.install_dir),
+                &plan.install_dir,
+            )
+            .map_err(io_error)?;
+            removal::mark_incomplete(&plan.install_dir).map_err(io_error)?;
         }
-        // Emptied for the next attempt, and still this install's.
-        removal::mark_incomplete(&plan.install_dir).map_err(io_error)?;
+    }
+}
+
+/// Builds, or finds, the OpenSSL this release can use, and says what that means.
+fn provide_openssl(
+    plan: &InstallPlan,
+    line: Line,
+    log: &BuildLog,
+    libraries: &Libraries,
+    on_progress: &mut Option<&mut dyn FnMut(&str)>,
+) -> Result<Library, EnchiError> {
+    let library = openssl::provide(
+        line,
+        &libraries.root,
+        &libraries.cache_dir,
+        log,
+        on_progress,
+    )?;
+    let note = format!(
+        "Python {} cannot use this system's OpenSSL; building with Enchi's own OpenSSL {}",
+        plan.resolved_version, library.version
+    );
+    log.note(&note);
+    if let Some(callback) = on_progress.as_mut() {
+        callback(&format!("openssl: {note}"));
+        if line == Line::Legacy {
+            callback(&format!(
+                "warning: Python {} needs OpenSSL 1.0.2, which has had no public security fixes \
+                 since 2019; do not trust its HTTPS on a network you do not trust",
+                plan.resolved_version
+            ));
+        }
+    }
+    Ok(library)
+}
+
+/// Points the build at Enchi's OpenSSL, ahead of anything the environment names, and records
+/// where the built modules find it when they run.
+fn apply_library(command: &mut Command, library: Option<&Library>) {
+    let Some(library) = library else {
+        return;
+    };
+    let include = library.prefix.join("include");
+    let lib = library.prefix.join("lib");
+    // A macOS library names its own full path. Old releases target macOS 10.4 there, where the
+    // linker refuses `-rpath` and `configure` then fails.
+    let link = if cfg!(target_os = "macos") {
+        format!("-L{}", lib.display())
+    } else {
+        format!("-L{} -Wl,-rpath,{}", lib.display(), lib.display())
+    };
+    for (name, value, separator) in [
+        ("CPPFLAGS", format!("-I{}", include.display()), ' '),
+        ("LDFLAGS", link, ' '),
+        (
+            "PKG_CONFIG_PATH",
+            lib.join("pkgconfig").display().to_string(),
+            ':',
+        ),
+    ] {
+        let current = environment_value(command, name);
+        let joined = match current.filter(|current| !current.is_empty()) {
+            Some(current) => format!("{value}{separator}{current}"),
+            None => value,
+        };
+        command.env(name, joined);
+    }
+}
+
+/// What `command` would pass on as `name`.
+fn environment_value(command: &Command, name: &str) -> Option<String> {
+    match command.get_envs().find(|(key, _)| *key == name) {
+        Some((_, value)) => value.map(|value| value.to_string_lossy().into_owned()),
+        None => std::env::var(name).ok(),
     }
 }
 
@@ -156,6 +295,7 @@ fn build_once(
     build_dir: &Path,
     log: &BuildLog,
     fixes: &[&'static CompilerFix],
+    library: Option<&Library>,
     on_progress: &mut Option<&mut dyn FnMut(&str)>,
 ) -> Attempt {
     let emit = |on_progress: &mut Option<&mut dyn FnMut(&str)>, phase: &str, detail: String| {
@@ -177,6 +317,13 @@ fn build_once(
     }
     apply_source_build_env(&mut configure);
     apply_compiler_fixes(&mut configure, fixes);
+    apply_library(&mut configure, library);
+    // Releases from 3.7 on take the folder directly; older ones search the flags above.
+    if let Some(library) = library
+        && fs::read_to_string(configure_script).is_ok_and(|text| text.contains("--with-openssl"))
+    {
+        configure.arg(format!("--with-openssl={}", library.prefix.display()));
+    }
     emit(
         on_progress,
         "configure",
@@ -192,8 +339,13 @@ fn build_once(
         return failure.into();
     }
 
-    if let Err(failure) = compile_ssl_first(plan, build_dir, log, fixes, on_progress) {
-        return failure.into();
+    if let Err(failure) = compile_ssl_first(plan, build_dir, log, fixes, library, on_progress) {
+        // A compiler setting still to be tried may be all it needs.
+        let without_ssl = fixes_for(&failure.output, fixes).is_empty();
+        return Attempt {
+            without_ssl,
+            ..failure.into()
+        };
     }
 
     let jobs = std::thread::available_parallelism()
@@ -205,6 +357,7 @@ fn build_once(
         .arg(format!("-j{jobs}"));
     apply_source_build_env(&mut make);
     apply_compiler_fixes(&mut make, fixes);
+    apply_library(&mut make, library);
     apply_make_shell(&mut make);
     emit(
         on_progress,
@@ -221,12 +374,7 @@ fn build_once(
     // Stop here: pip cannot download anything without `ssl`.
     if let Some(reason) = ssl_module_problem(&built.stdout, &built.stderr) {
         return Attempt {
-            result: Err(EnchiError::Io(format!(
-                "enchi: Python {} built without a working `ssl` module, so it was not installed\n  \
-                 {reason}{}\n{SSL_ADVICE}",
-                plan.resolved_version,
-                log.pointer()
-            ))),
+            result: Err(missing_ssl(plan, log, &reason)),
             transcript: transcript(&built),
             without_ssl: true,
             failed_modules: Vec::new(),
@@ -237,6 +385,7 @@ fn build_once(
     install.headless().current_dir(build_dir).arg("install");
     apply_source_build_env(&mut install);
     apply_compiler_fixes(&mut install, fixes);
+    apply_library(&mut install, library);
     apply_make_shell(&mut install);
     emit(
         on_progress,
@@ -256,11 +405,24 @@ fn build_once(
         ),
     );
     let mut all = transcript(&built);
+    let mut without_ssl = false;
     // `make install` runs the new interpreter and ignores some of its failures.
     let result = match installed {
         Ok(output) => {
             all.push_str(&transcript(&output));
-            check_interpreter_runs(plan, &mut all, log)
+            check_interpreter_runs(plan, &mut all, log).and_then(|()| {
+                // What `make` prints does not always name a module that failed to import.
+                without_ssl = !ssl_imports(plan);
+                if without_ssl {
+                    Err(missing_ssl(
+                        plan,
+                        log,
+                        "its `ssl` module cannot be imported",
+                    ))
+                } else {
+                    Ok(())
+                }
+            })
         }
         Err(failure) => {
             all.push_str(&failure.output);
@@ -270,9 +432,33 @@ fn build_once(
     Attempt {
         result,
         transcript: all,
-        without_ssl: false,
+        without_ssl,
         failed_modules: failed_modules(&built.stdout, &built.stderr),
     }
+}
+
+fn missing_ssl(plan: &InstallPlan, log: &BuildLog, reason: &str) -> EnchiError {
+    EnchiError::Io(format!(
+        "enchi: Python {} built without a working `ssl` module, so it was not installed\n  \
+         {reason}{}\n{SSL_ADVICE}",
+        plan.resolved_version,
+        log.pointer()
+    ))
+}
+
+/// Whether the installed interpreter has `ssl`, without which pip cannot download anything.
+fn ssl_imports(plan: &InstallPlan) -> bool {
+    let Some(python) = first_existing_file(&[
+        plan.install_dir.join("bin/python3"),
+        plan.install_dir.join("bin/python"),
+    ]) else {
+        return true;
+    };
+    let mut command = Command::new(python);
+    command.headless().args(["-c", "import ssl"]);
+    command
+        .output()
+        .map_or(true, |output| output.status.success())
 }
 
 /// What a new interpreter has to get through. Whether a miscompiled one crashes can depend on
@@ -302,18 +488,23 @@ fn check_interpreter_runs(
     ]) else {
         return Ok(());
     };
-    let mut command = Command::new(python);
-    command.headless().args(["-c", EXERCISE_INTERPRETER]);
-    let Ok(output) = command.output() else {
+    // The second is what the install does next. CPython 3.5.2 gets through `import pip` and then
+    // crashes there.
+    let crash = [
+        &["-c", EXERCISE_INTERPRETER][..],
+        &["-m", "pip", "--version"],
+    ]
+    .into_iter()
+    .find_map(|args| {
+        let mut command = Command::new(&python);
+        command.headless().args(args);
+        let status = command.output().ok()?.status;
+        crashed(&status).then_some(status)
+    });
+    let Some(status) = crash else {
         return Ok(());
     };
-    if !crashed(&output.status) {
-        return Ok(());
-    }
-    let report = format!(
-        "Segmentation fault: the new interpreter ended with {}",
-        output.status
-    );
+    let report = format!("Segmentation fault: the new interpreter ended with {status}");
     log.note(&report);
     transcript_so_far.push_str(&report);
     Err(EnchiError::Io(format!(
@@ -352,9 +543,9 @@ fn apply_compiler_fixes(command: &mut Command, fixes: &[&'static CompilerFix]) {
     command.env("CC", compiler_command(base.as_deref(), fixes));
 }
 
-const SSL_ADVICE: &str = "This release does not work with this system's OpenSSL. Install a newer \
-Python, or point PKG_CONFIG_PATH, CPPFLAGS and LDFLAGS at an OpenSSL that this release supports, \
-then install again.";
+const SSL_ADVICE: &str = "This release could not build `ssl` against the OpenSSL it was given. \
+Install a newer Python, or point PKG_CONFIG_PATH, CPPFLAGS and LDFLAGS at an OpenSSL that this \
+release supports, then install again.";
 
 /// An OpenSSL that is too new for a release shows up when `_ssl` is compiled. Do that first,
 /// which takes seconds, rather than after the whole interpreter is built.
@@ -363,6 +554,7 @@ fn compile_ssl_first(
     build_dir: &Path,
     log: &BuildLog,
     fixes: &[&'static CompilerFix],
+    library: Option<&Library>,
     on_progress: &mut Option<&mut dyn FnMut(&str)>,
 ) -> Result<(), StepFailure> {
     // Before 3.11, `setup.py` builds these modules and the Makefile has no rule for them.
@@ -388,6 +580,7 @@ fn compile_ssl_first(
     make.headless().current_dir(build_dir).args(&objects);
     apply_source_build_env(&mut make);
     apply_compiler_fixes(&mut make, fixes);
+    apply_library(&mut make, library);
     apply_make_shell(&mut make);
     log.run(
         make,
@@ -553,5 +746,6 @@ pub(super) fn ensure_pip_available(python_executable: &Path) -> Result<bool, Enc
 
 /// Best-effort `python -m pip install -U pip` after a fresh interpreter or venv is created.
 pub(super) fn upgrade_pip_latest(python_executable: &Path) -> bool {
-    run_python(python_executable, &["-m", "pip", "install", "-U", "pip"]).is_ok()
+    prepare_self_upgrade(python_executable)
+        && run_python(python_executable, &["-m", "pip", "install", "-U", "pip"]).is_ok()
 }

@@ -174,3 +174,44 @@ print("ok")
         String::from_utf8_lossy(&output.stderr)
     );
 }
+
+/// An interpreter whose pip is old, and which records what it is asked to install.
+#[cfg(unix)]
+fn old_pip_stand_in(dir: &std::path::Path, install_exit: i32) -> std::path::PathBuf {
+    let python = dir.join("python");
+    // Written by a child process: a file this process holds open cannot be run.
+    let status = std::process::Command::new("sh")
+        .args([
+            "-c",
+            r##"printf '#!/bin/sh\n[ "$1" = -c ] && exit 3\necho "$*" >> "%s/asked"\nexit %s\n' "$1" "$2" > "$1/python" && chmod +x "$1/python""##,
+            "sh",
+        ])
+        .arg(dir)
+        .arg(install_exit.to_string())
+        .status()
+        .expect("sh");
+    assert!(status.success());
+    python
+}
+
+/// CPython 3.5.2 ships pip 8, which would install a pip that only runs on a newer Python.
+#[cfg(unix)]
+#[test]
+fn an_old_pip_reaches_pip_9_before_it_upgrades_itself() {
+    let temp = tempfile::tempdir().expect("tempdir");
+    let python = old_pip_stand_in(temp.path(), 0);
+
+    assert!(super::prepare_self_upgrade(&python));
+
+    let asked = std::fs::read_to_string(temp.path().join("asked")).expect("asked");
+    assert_eq!(asked.trim(), "-m pip install pip>=9,<10");
+}
+
+#[cfg(unix)]
+#[test]
+fn an_old_pip_that_cannot_reach_pip_9_is_left_alone() {
+    let temp = tempfile::tempdir().expect("tempdir");
+    let python = old_pip_stand_in(temp.path(), 1);
+
+    assert!(!super::prepare_self_upgrade(&python));
+}

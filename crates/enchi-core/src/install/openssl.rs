@@ -36,6 +36,10 @@ const LEGACY_SHA256: &str = "ecd0c6ffb493dd06707d38b14bb4d8c2288bb7033735606569d
 const RELEASES_API: &str = "https://api.github.com/repos/openssl/openssl/releases?per_page=100";
 const DOWNLOADS: &str = "https://github.com/openssl/openssl/releases/download";
 
+/// OpenSSL 1.0.2 predates Apple silicon. This is its ordinary 64-bit macOS target for `arm64`,
+/// without assembly, which it has none of for that processor.
+const APPLE_SILICON_TARGET: &str = r#""darwin64-arm64-cc","cc:-arch arm64 -O3 -DL_ENDIAN -Wall::-D_REENTRANT:MACOSX:-Wl,-search_paths_first%:SIXTY_FOUR_BIT_LONG RC4_CHAR RC4_CHUNK DES_INT DES_UNROLL BF_PTR:${no_asm}:dlfcn:darwin-shared:-fPIC -fno-common:-arch arm64 -dynamiclib:.\$(SHLIB_MAJOR).\$(SHLIB_MINOR).dylib","#;
+
 /// Holds the version a library folder was built from. Its presence marks the folder as Enchi's.
 pub(crate) const VERSION_FILE: &str = ".enchi-library";
 
@@ -356,13 +360,24 @@ fn build_in(
     let what = format!("build OpenSSL {}", release.version);
 
     let prefix = folder.display();
-    // 3.x configures with a Perl script, 1.0.2 with a shell script that calls one.
-    let (interpreter, script) = match line {
-        Line::Maintained => ("perl", "Configure"),
-        Line::Legacy => ("sh", "config"),
+    // 3.x configures with a Perl script. 1.0.2 also has a shell script that guesses the target,
+    // but on macOS it guesses a 32-bit one, which no current SDK can link, so it is named there.
+    let mac_target = match line {
+        Line::Legacy if cfg!(target_os = "macos") => Some(if cfg!(target_arch = "aarch64") {
+            add_apple_silicon_target(&source)?;
+            "darwin64-arm64-cc"
+        } else {
+            "darwin64-x86_64-cc"
+        }),
+        _ => None,
+    };
+    let (interpreter, script) = match (line, mac_target) {
+        (Line::Legacy, None) => ("sh", "config"),
+        _ => ("perl", "Configure"),
     };
     let mut configure = Command::new(interpreter);
     configure.arg(script);
+    configure.args(mac_target);
     configure
         .arg(format!("--prefix={prefix}"))
         // Its own folder, so that nothing outside the library is written or read.
@@ -401,6 +416,22 @@ fn build_in(
     link_certificates(&staged.join("ssl"))?;
     fs::write(staged.join(VERSION_FILE), format!("{}\n", release.version)).map_err(io_error)?;
     Ok(staged)
+}
+
+fn add_apple_silicon_target(source: &Path) -> Result<(), EnchiError> {
+    let path = source.join("Configure");
+    let script = fs::read_to_string(&path).map_err(io_error)?;
+    let script = with_apple_silicon_target(&script).ok_or_else(|| {
+        EnchiError::Io("enchi: OpenSSL's Configure has no macOS target to add to".to_string())
+    })?;
+    fs::write(&path, script).map_err(io_error)
+}
+
+/// `Configure` with the Apple silicon target listed ahead of the Intel one.
+pub(super) fn with_apple_silicon_target(script: &str) -> Option<String> {
+    let at = script.find("\n\"darwin64-x86_64-cc\",")? + 1;
+    let (before, after) = script.split_at(at);
+    Some(format!("{before}{APPLE_SILICON_TARGET}\n{after}"))
 }
 
 fn run_step(

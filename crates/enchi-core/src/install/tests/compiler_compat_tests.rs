@@ -81,6 +81,7 @@ fn build_stand_in(configure: &str) -> (Vec<String>, Result<(), String>, String) 
 }
 
 /// `prepare` gets the source folder and the Enchi root, to put more into either.
+#[cfg(unix)]
 fn build_stand_in_with(
     configure: &str,
     prepare: impl FnOnce(&std::path::Path, &std::path::Path),

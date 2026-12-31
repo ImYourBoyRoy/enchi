@@ -40,12 +40,14 @@ const DOWNLOADS: &str = "https://github.com/openssl/openssl/releases/download";
 pub(crate) const VERSION_FILE: &str = ".enchi-library";
 
 /// Where a system keeps its certificate authorities: the file, and the folder of hashed files.
+#[cfg(unix)]
 const CA_FILES: &[&str] = &[
     "/etc/ssl/certs/ca-certificates.crt",
     "/etc/pki/tls/certs/ca-bundle.crt",
     "/etc/ssl/ca-bundle.pem",
     "/etc/ssl/cert.pem",
 ];
+#[cfg(unix)]
 const CA_FOLDERS: &[&str] = &["/etc/ssl/certs", "/etc/pki/tls/certs"];
 
 /// Which OpenSSL a source tree can be built with.

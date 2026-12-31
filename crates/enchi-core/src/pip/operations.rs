@@ -20,6 +20,23 @@ use crate::version::installed_version_dir;
 
 use super::types::{DependencyConflict, OutdatedPackage, PipPackage};
 
+/// Gets pip ready to upgrade itself. pip before 9 does not read which Pythons a release
+/// supports, so `pip install -U pip` there fetches a pip that cannot run. pip 9 does read it,
+/// and then picks the newest release that works. Returns whether the upgrade is safe to run.
+pub(crate) fn prepare_self_upgrade(py_path: &Path) -> bool {
+    let run = |args: &[&str]| Command::new(py_path).headless().args(args).output();
+    const IS_OLD: i32 = 3;
+    let version_check = format!(
+        "import pip, sys; sys.exit({IS_OLD} if int(pip.__version__.split('.')[0]) < 9 else 0)"
+    );
+    match run(&["-c", &version_check]) {
+        Ok(output) if output.status.code() == Some(IS_OLD) => {
+            run(&["-m", "pip", "install", "pip>=9,<10"]).is_ok_and(|output| output.status.success())
+        }
+        _ => true,
+    }
+}
+
 /// Build a pip subprocess with flags/env that keep stdout machine-readable.
 /// Never pass `pip -q` here: quiet mode on pip 26+ swallows `--format=json` output.
 pub(super) fn pip_subcommand(py_path: &Path) -> Command {
@@ -776,6 +793,16 @@ fn pip_update(ctx: &AppContext, target: &str, packages: &[String], all: bool) ->
     // 1. Cozy self-update for pip if and only if pip has an update
     if update_pip_first {
         stdout.push("Self-updating pip first as an upgrade is available...".to_string());
+        if !prepare_self_upgrade(&py_path) {
+            return CommandReport::failure(
+                vec![
+                    "enchi: pip self-update process failed.".to_string(),
+                    "this pip is too old to upgrade safely, and pip 9 could not be installed first"
+                        .to_string(),
+                ],
+                1,
+            );
+        }
         let pip_up_output = match Command::new(&py_path)
             .headless()
             .args(["-m", "pip", "install", "-U", "pip"])

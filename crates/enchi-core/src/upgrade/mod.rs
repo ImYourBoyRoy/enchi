@@ -15,7 +15,7 @@ use crate::catalog::{compare_version_names, installed_version_names};
 use crate::command::CommandReport;
 use crate::context::AppContext;
 use crate::error::EnchiError;
-use crate::install::{install_runtime_plan_with_progress, resolve_install_plan};
+use crate::install::{install_runtime_plan_with_progress, refresh_libraries, resolve_install_plan};
 use crate::manage::cmd_uninstall;
 use crate::venv::{carry_runtime_packages, cmd_venv_upgrade_noninteractive, list_managed_venvs};
 use crate::version::version_file_path;
@@ -197,6 +197,17 @@ pub fn run_upgrades(
         .filter(|item| item.status == UpgradeStatus::Available)
     {
         upgrade_one(ctx, options, item, on_progress);
+    }
+    // Old releases built against an OpenSSL of Enchi's own get its security fixes here.
+    if let Err(error) = refresh_libraries(
+        &ctx.root,
+        &ctx.cache_dir(),
+        &ctx.root.join("logs"),
+        on_progress,
+    ) {
+        on_progress(&format!(
+            "warning: could not update Enchi's OpenSSL: {error}"
+        ));
     }
     Ok(UpgradeReport {
         dry_run: false,

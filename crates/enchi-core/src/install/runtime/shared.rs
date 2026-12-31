@@ -1,9 +1,11 @@
 // ./crates/enchi-core/src/install/runtime/shared.rs
 //! Shared install-flow helpers for hooks, staging paths, progress, and cleanup.
 
+use std::cmp::Ordering;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use crate::catalog::compare_version_names;
 use crate::context::AppContext;
 use crate::error::EnchiError;
 use crate::plugin::run_hook_scripts;
@@ -155,6 +157,12 @@ fn create_base_venv_if_requested(
     Ok(base_venv_created)
 }
 
+/// Releases before 2.7.9 and 3.4 have no `ensurepip`, so there is nothing to get pip from.
+fn predates_bundled_pip(plan: &InstallPlan) -> bool {
+    compare_version_names(&plan.runtime_version, "3.4") == Ordering::Less
+        && run_python(&plan.python_executable, &["-c", "import ensurepip"]).is_err()
+}
+
 fn bootstrap_pip_with_upgrade(
     plan: &InstallPlan,
     progress: &mut ProgressTracker<'_>,
@@ -164,7 +172,21 @@ fn bootstrap_pip_with_upgrade(
     }
 
     progress.push("pip", "ensuring pip is available");
-    let pip_available = ensure_pip_available(&plan.python_executable)?;
+    let pip_available = match ensure_pip_available(&plan.python_executable) {
+        Ok(available) => available,
+        Err(_) if predates_bundled_pip(plan) => {
+            progress.push(
+                "pip",
+                format!(
+                    "warning: Python {} comes without pip (2.7.9 and 3.4 were the first to \
+                     include it); installed without it",
+                    plan.runtime_version
+                ),
+            );
+            false
+        }
+        Err(error) => return Err(error),
+    };
     if plan.provider.starts_with("windows-") {
         ensure_pip_wrappers(plan)?;
     }

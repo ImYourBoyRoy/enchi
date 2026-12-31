@@ -22,6 +22,7 @@ pub(crate) use android::{
     compiler_api_level, inspect_android_toolchain, is_termux_environment, resolve_termux_prefix,
 };
 pub(crate) use gate::ensure_source_build_ready;
+pub(crate) use linux::on_path;
 pub(crate) use macos::{inspect_macos_toolchain, macos_source_build_env};
 pub(crate) use packages::{
     BREW_PACKAGES, install_build_packages, missing_build_packages, offer_build_packages,

@@ -6,6 +6,7 @@ mod build_log;
 pub(crate) mod checksum;
 mod compiler_compat;
 mod fetch;
+mod openssl;
 mod pending;
 mod plans;
 mod platform;
@@ -16,6 +17,7 @@ mod runtime_support;
 mod source_patches;
 mod types;
 
+pub(crate) use openssl::{VERSION_FILE as LIBRARY_VERSION_FILE, refresh as refresh_libraries};
 pub(crate) use pending::{
     Leftover, discard_interrupted, interrupted, interrupted_notes, is_incomplete,
 };

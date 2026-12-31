@@ -196,6 +196,21 @@ pub(crate) fn data_items(layout: &InstallLayout) -> Vec<Item> {
         }
     }
 
+    // The libraries Enchi built, each marked with its version, and what a build left behind.
+    let libraries = root.join("libraries");
+    for path in entries(&libraries) {
+        let name = file_name(&path);
+        let ours = path.join(crate::install::LIBRARY_VERSION_FILE).is_file()
+            || name.starts_with(".building-openssl-")
+            || name.starts_with(".replaced-openssl-");
+        if is_plain_dir(&path) && ours {
+            items.push(tree(&libraries, path.clone()));
+        }
+        if name.starts_with(".openssl-") && name.ends_with(".lock") && is_file_or_link(&path) {
+            items.push(Item::File(path));
+        }
+    }
+
     let venvs = root.join("venvs");
     for runtime in entries(&venvs)
         .into_iter()
@@ -254,6 +269,7 @@ fn containers(layout: &InstallLayout) -> Vec<PathBuf> {
     dirs.extend(entries(&venvs));
     dirs.extend([
         venvs,
+        root.join("libraries"),
         layout.versions_dir(),
         layout.cache_dir(),
         layout.logs_dir(),

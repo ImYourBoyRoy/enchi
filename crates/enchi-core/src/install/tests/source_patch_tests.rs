@@ -103,3 +103,29 @@ fn an_old_math_module_stops_clashing_with_the_c_library_over_sinpi() {
     assert!(!patch_math_sinpi(temp.path()).unwrap());
     assert_eq!(fs::read_to_string(&path).unwrap(), patched);
 }
+
+/// CPython 3.4 and 3.5.2 build against OpenSSL 1.0, which has no `ASN1_STRING_get0_data`.
+#[test]
+fn the_new_accessor_keeps_working_with_openssl_1_0() {
+    let temp = TempDir::new().unwrap();
+    let modules = temp.path().join("Modules");
+    std::fs::create_dir_all(&modules).unwrap();
+    let path = modules.join("_ssl.c");
+    std::fs::write(
+        &path,
+        "#include \"openssl/err.h\"\n#include \"openssl/rand.h\"\n\nuse((char *)uri->data, uri->length);\n",
+    )
+    .unwrap();
+
+    assert!(patch_ssl_for_openssl4(temp.path()).unwrap());
+
+    let patched = std::fs::read_to_string(&path).unwrap();
+    let define = patched
+        .find("#  define ASN1_STRING_get0_data(x)")
+        .expect("define");
+    assert!(
+        patched.find("openssl/rand.h").unwrap() < define,
+        "{patched}"
+    );
+    assert!(define < patched.find("use(").unwrap(), "{patched}");
+}

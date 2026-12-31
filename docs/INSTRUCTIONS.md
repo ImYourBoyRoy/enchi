@@ -811,7 +811,18 @@ Older releases were written for older compilers and libraries, so Enchi adapts t
 - **Source changes.** Enchi renames the `math` module's own `sinpi`, which the C library now declares, and prepares `ssl` for OpenSSL 4.
 - **A module cannot be built.** The install carries on and names it in a warning, except `ssl`: without it `pip` cannot download anything, so the install stops.
 
-`ssl` is the limit on what old releases can do. CPython 3.4 and older need OpenSSL 1.0, and releases up to 3.9 (2.7 included) need OpenSSL 3 or older. On a system with OpenSSL 4, point `PKG_CONFIG_PATH`, `CPPFLAGS` and `LDFLAGS` at an older OpenSSL to install them.
+Without `ssl`, `pip` cannot download anything, and a new system's OpenSSL can be too new for an old release: CPython 3.4 and older need OpenSSL 1.0, and releases up to 3.9 (2.7 included) need OpenSSL 3 or older. Enchi always tries the system's OpenSSL first, because your system keeps it patched. Only when a release cannot build `ssl` with it does Enchi build an OpenSSL of its own, once, under `<root>/libraries`, and say so (Linux and macOS):
+
+| Release | OpenSSL Enchi builds for it |
+| --- | --- |
+| 2.7.13 and newer 2.7, 3.5.3 and newer | the newest **3.5** release (long-term support until April 2030) |
+| 2.7.12 and older, 3.4 and older, 3.5.0 to 3.5.2 | **1.0.2u**, the last 1.0.2 |
+
+OpenSSL 1.0.2 has had no public security fixes since 2019. Enchi warns when it uses it: **do not trust that Python's HTTPS on a network you do not trust.**
+
+Releases before 2.7.9 and 3.4.3 also do not check a server's certificate unless the program asks for it, whichever OpenSSL they use. Python 3.1 cannot send the server name (SNI), so many HTTPS sites refuse it.
+
+The source is checked against OpenSSL's published SHA-256 before it is built, and building it needs `perl`. The copy trusts the system's certificate authorities and writes nothing outside the Enchi root. `enchi upgrade` moves the 3.5 copy to its newest patch release, and `enchi self-uninstall --remove-data` removes both. Releases before 2.7.9 and 3.4 did not include pip, so they are installed without it. A release with a pip older than 9 gets pip 9 first and only then the newest pip that runs on it; upgrading straight from such a pip installs one that cannot start.
 
 CPython 3.14.11 and older do not know OpenSSL 4. Their `ssl` module compiles and then fails to import with `undefined symbol: TLSv1_method`; releases before 3.14.1 and 3.13.10 do not compile it at all. When Enchi builds one of these it first makes CPython's own later changes to the source, which change nothing with an older OpenSSL. If `ssl` still cannot be built, the install stops and says why, because `pip` could not download anything without it.
 

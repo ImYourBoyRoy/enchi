@@ -256,13 +256,16 @@ fn apply_library(command: &mut Command, library: Option<&Library>) {
     };
     let include = library.prefix.join("include");
     let lib = library.prefix.join("lib");
+    // A macOS library names its own full path. Old releases target macOS 10.4 there, where the
+    // linker refuses `-rpath` and `configure` then fails.
+    let link = if cfg!(target_os = "macos") {
+        format!("-L{}", lib.display())
+    } else {
+        format!("-L{} -Wl,-rpath,{}", lib.display(), lib.display())
+    };
     for (name, value, separator) in [
         ("CPPFLAGS", format!("-I{}", include.display()), ' '),
-        (
-            "LDFLAGS",
-            format!("-L{} -Wl,-rpath,{}", lib.display(), lib.display()),
-            ' ',
-        ),
+        ("LDFLAGS", link, ' '),
         (
             "PKG_CONFIG_PATH",
             lib.join("pkgconfig").display().to_string(),

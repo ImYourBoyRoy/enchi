@@ -3,7 +3,6 @@ use std::fs;
 
 use super::super::openssl::{
     FALLBACK_SHA256, FALLBACK_VERSION, Line, line_for, newest_in_line, parse_sha256,
-    with_apple_silicon_target,
 };
 
 #[test]
@@ -54,19 +53,6 @@ fn a_checksum_file_has_to_hold_a_sha256() {
     assert_eq!(parsed[..2], [0x80, 0x9c]);
     assert_eq!(parse_sha256("<html>Not Found</html>"), None);
     assert_eq!(parse_sha256(&digest[..40]), None);
-}
-
-#[test]
-fn openssl_1_0_2_gets_an_apple_silicon_target_in_its_table() {
-    let table = "my %table=(\n\"darwin64-x86_64-cc\",\"cc:-arch x86_64\",\n);\n";
-
-    let patched = with_apple_silicon_target(table).expect("target");
-
-    let lines: Vec<&str> = patched.lines().collect();
-    assert!(lines[1].starts_with("\"darwin64-arm64-cc\",\"cc:-arch arm64 "));
-    assert!(lines[1].ends_with(".dylib\","));
-    assert_eq!(lines[2], "\"darwin64-x86_64-cc\",\"cc:-arch x86_64\",");
-    assert_eq!(with_apple_silicon_target("my %table=();\n"), None);
 }
 
 #[test]

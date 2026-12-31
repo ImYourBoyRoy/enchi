@@ -273,7 +273,12 @@ MAKE
             .any(|step| step.starts_with("warning:") && step.contains("since 2019")),
         "{steps:?}"
     );
-    assert!(built_with.contains("-rpath"), "{built_with}");
+    // macOS libraries name their own path, and `-rpath` breaks old releases' `configure` there.
+    assert_eq!(
+        built_with.contains("-rpath,"),
+        !cfg!(target_os = "macos"),
+        "{built_with}"
+    );
     assert!(
         built_with.contains("/libraries/openssl-1.0.2/include"),
         "{built_with}"
